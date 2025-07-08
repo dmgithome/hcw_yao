@@ -158,16 +158,29 @@ export function Login(payload: {
  * // yao run scripts.amis.user.Info
  * @returns 包含用户ID、用户名和用户角色的对象
  */
-export function Info() {
-  const user_id = Process('session.get', 'user_id');
-  const user = Process('session.get', 'user');
+// export function Info() {
+//   const user_id = Process('session.get', 'user_id');
+//   const user = Process('session.get', 'user');
 
-  return {
+//   return {
+//     userId: user_id,
+//     userName: user.name,
+//     userRole: user.role || "user",
+//     deptName: user.deptName || "",
+//   };
+// }
+
+// 高值柜版 - 获取用户信息
+function Info() {
+  let user_id = Process("session.get", "user_id");
+  let user = Process("session.get", "user");
+
+  return Process("scripts.return.Success", {
     userId: user_id,
     userName: user.name,
     userRole: user.role || "user",
     deptName: user.deptName || "",
-  };
+  });
 }
 
 /**
