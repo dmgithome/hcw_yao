@@ -128,14 +128,22 @@ export function Login(payload: {
     TIMEOUT,
     sessionId
   );
-
-  return {
+   return Process("scripts.return.Success", {
     sid: sessionId,
     user: userData,
-    menus: Process('scripts.admin.menu_node.xgenMenu'),
+    menus: Process("scripts.admin.menu_node.xgenMenu"),
     token: jwt.token,
-    expires_at: jwt.expires_at
-  };
+    expires_at: jwt.expires_at,
+
+  });
+
+  // return {
+  //   sid: sessionId,
+  //   user: userData,
+  //   menus: Process('scripts.admin.menu_node.xgenMenu'),
+  //   token: jwt.token,
+  //   expires_at: jwt.expires_at
+  // };
   // return Process('scripts.return.RSuccess', {
   //   sid: sessionId,
   //   user: userData,

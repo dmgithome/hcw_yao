@@ -30,3 +30,4 @@ public/amis-admin/scripts/lib
 db/*
 !.gitkeep
 amis_old
+soy-admin2
