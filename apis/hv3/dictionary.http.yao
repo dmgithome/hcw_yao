@@ -1,0 +1,105 @@
+{
+    "name": "耗材字典相关的接口",
+    "version": "1.0.0",
+    "description": "耗材字典相关的接口",
+    "group": "dictionary",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "获取所有耗材字典信息",
+            "method": "POST",
+            "path": "/getAllConsumables",
+            "description": "获取所有耗材字典信息",
+            "process": "scripts.hv3.dictionary.all.getLocalSpdInfo",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "同步spd 所有在用耗材字典信息",
+            "method": "GET",
+            "path": "/updateAllConsumables",
+            "description": "同步spd 所有在用耗材字典信息",
+            "process": "scripts.hv3.dictionary.all.syncGoodsFromSpd",
+            "in": [
+                "$query.startDate"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "清空所有耗材字典信息",
+            "method": "GET",
+            "path": "/clearAllConsumables",
+            "description": "清空所有耗材字典信息",
+            "process": "scripts.hv3.dictionary.all.clearAllSpdInfo",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "向本地耗材字典添加耗材信息",
+            "method": "POST",
+            "path": "/addLocalConsumables",
+            "description": "向本地耗材字典添加耗材信息",
+            "process": "scripts.hv3.dictionary.location.addLocalStockDict",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "(分页)获取本地耗材字典信息",
+            "method": "POST",
+            "path": "/getAllLocalConsumables",
+            "description": "(分页)获取本地耗材字典信息",
+            "process": "scripts.hv3.dictionary.location.getLocalStockDictAll",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "根据ID删除本地耗材字典信息",
+            "method": "POST",
+            "path": "/deleteLocalConsumablesByIDs",
+            "description": "根据ID删除本地耗材字典信息",
+            "process": "scripts.hv3.dictionary.location.deleteLocalStockDict",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "根据ID更新本地耗材字典信息",
+            "method": "GET",
+            "path": "/importMaterialFromLocalDict",
+            "description": "根据ID更新本地耗材字典信息",
+            "process": "scripts.hv3.dictionary.location.importLocalStockDict",
+            "in": [
+                "$query.targetModel"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

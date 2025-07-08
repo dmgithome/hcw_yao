@@ -56,3 +56,16 @@ export function ErrorMessage(code: number, message: string) {
     data: {}
   };
 }
+
+//scripts.return.Success
+function Success(data, message) {
+  let vmessage = message;
+  if (!vmessage) {
+    vmessage = "处理成功";
+  }
+  return {
+    status: 200,
+    message: vmessage,
+    data: data,
+  };
+}

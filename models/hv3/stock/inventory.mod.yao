@@ -1,0 +1,167 @@
+{
+  "name": "库存",
+  "table": {
+    "name": "inventory",
+    "comment": "库存表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id"
+    },
+    {
+      "label": "关联spd 字典ID",
+      "name": "dictionaryID",
+      "type": "integer",
+      "nullable": true,
+      "comment": "*"
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "unique": true,
+      "comment": "*"
+    },
+    {
+      "label": "批次",
+      "name": "batch",
+      "type": "string",
+      "length": 255,
+      "comment": "*"
+    },
+    {
+      "label": "有效期至",
+      "name": "expiryDate",
+      "type": "string",
+      "length": 255,
+      "comment": "*"
+    },
+    {
+      "label": "生产日期",
+      "name": "productionDate",
+      "type": "string",
+      "length": 255,
+      "comment": "*"
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "comment": " "
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "价格",
+      "name": "price",
+      "type": "string",
+      "nullable": true,
+      "length": 255
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "nullable": true,
+      "length": 255
+    },
+    {
+      "label": "数量",
+      "name": "number",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "comment": "*外键，关联货柜表",
+      "index": true
+    },
+    {
+      "label": "类型",
+      "name": "type",
+      "type": "enum",
+      "option": [
+        "inStock",
+        "outOfStock",
+        "consumed",
+        "return"
+      ],
+      "comment": "inStock-在库;outOfStock-出库;consumed -已消耗;return-退库"
+    },
+    {
+      "label": "效期状态",
+      "name": "expiryStatus",
+      "type": "enum",
+      "option": [
+        "nearExpiry",
+        "expired",
+        "normal"
+      ],
+      "comment": "近效期；已过期；正常"
+    },
+    {
+      "label": "近效期天数",
+      "name": "nearExpiryDays",
+      "type": "double",
+      "nullable": true
+    }
+  ],
+  "relations": {
+    "cabinet": {
+      "type": "hasOne",
+      "model": "hv3.cabinet.cabinet",
+      "foreign": "cabinetID",
+      "key": "id",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "dictionary": {
+      "type": "hasOne",
+      "model": "hv3.dictionary.all",
+      "foreign": "dictionaryID",
+      "key": "id",
+      "query": {
+        "select": [
+          "id",
+          "name",
+          "dictionaryStatus"
+        ]
+      }
+    }
+  },
+  "option": {
+    "timestamps": true
+  }
+}

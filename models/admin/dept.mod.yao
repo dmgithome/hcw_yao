@@ -1,5 +1,3 @@
-//部门管理
-// yao migrate -n admin.dept --reset
 {
   "name": "部门管理",
   "table": {
@@ -10,8 +8,7 @@
       "name": "id",
       "type": "ID",
       "label": "编号",
-      "comment": "编号",
-      "primary": true
+      "comment": "编号"
     },
     {
       "name": "name",
@@ -32,6 +29,22 @@
       "type": "boolean",
       "default": true,
       "comment": "状态"
+    },
+    {
+      "label": "科室地址",
+      "name": "address",
+      "type": "string",
+      "nullable": true,
+      "comment": "科室地址"
+    }
+  ],
+  "values": [
+    {
+      "id": 1,
+      "name": "科室A",
+      "parent": 0,
+      "status": true,
+      "address": "科室A地址"
     }
   ],
   "option": {

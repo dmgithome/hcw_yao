@@ -20,7 +20,7 @@ export function startup(config: object, action: string) {
 
     Process('scripts.system.model.importDBModelsToCache');
 
-    Process('scripts.app.email.client.checkEmailAccount');
+    //Process('scripts.app.email.client.checkEmailAccount');
   }
 }
 export function initCheck() {

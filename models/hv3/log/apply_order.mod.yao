@@ -1,0 +1,95 @@
+{
+  "name": "申领日志",
+  "table": {
+    "name": "apply_order",
+    "comment": "申领记录表",
+    "engine": "InnoDB"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "primary": true,
+      "comment": "ID 编号"
+    },
+    {
+      "label": "申请编号",
+      "name": "applyNo",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "用户名称",
+      "name": "userName",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "用户ID",
+      "name": "userID",
+      "type": "integer",
+      "index": true
+    },
+    {
+      "label": "数量",
+      "name": "number",
+      "type": "integer"
+    },
+    {
+      "label": "仓库ID",
+      "name": "rpId",
+      "type": "integer"
+    },
+     {
+      "label": "仓库名称",
+      "name": "repositoryName",
+      "type": "string"
+    },
+    {
+      "label": "结果",
+      "name": "result",
+      "type": "enum",
+      "option": [
+        "true",
+        "false"
+      ],
+      "comment": "成功；失败"
+    },
+    {
+      "label": "类型",
+      "name": "type",
+      "type": "enum",
+      "option": [
+        "manual",
+        "auto"
+      ],
+      "comment": "手动申领；自动申领"
+    },
+    {
+      "label": "结果说明",
+      "name": "resultComment",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "comment": "填写申领失败的原因"
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "length": 255
+    }
+  ],
+  "relations": {
+    "user": {
+      "type": "hasOne",
+      "foreign": "id",
+      "key": "userID",
+      "model": "admin.user"
+    }
+  },
+  "option": {
+    "timestamps": true
+  }
+}

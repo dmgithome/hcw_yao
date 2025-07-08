@@ -1,0 +1,127 @@
+{
+  "name": "待入库订单",
+  "table": {
+    "name": "pendingInboundOrder",
+    "comment": "待入库订单表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "订单号",
+      "name": "orderNo",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "comment": "订单编号"
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "comment": "耗材名称"
+    },
+    {
+      "label": "耗材子码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "comment": "耗材子码"
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "批次",
+      "name": "batch",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "生产日期",
+      "name": "productionDate",
+      "type": "date",
+      "nullable": false
+    },
+    {
+      "label": "有效期",
+      "name": "expiryDate",
+      "type": "date",
+      "nullable": false
+    },
+    {
+      "label": "数量",
+      "name": "quantity",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "状态",
+      "name": "type",
+      "type": "enum",
+      "option": [
+        "completed",
+        "pending"
+      ],
+      "nullable": false,
+      "comment": "completed - 已完成；pending - 待完成"
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "耗材取用权限",
+      "name": "consumePermission",
+      "type": "json",
+      "comment": "保存用户ID，以逗号做间隔",
+      "nullable": true
+  }
+  ],
+  "relations": {
+    "cabinet": {
+      "type": "hasOne",
+      "model": "hv3.cabinet.cabinet",
+      "foreign": "cabinetID",
+      "key": "id",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    }
+  },
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}

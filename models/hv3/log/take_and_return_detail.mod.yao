@@ -1,0 +1,119 @@
+{
+  "name": "操作明细（取用和归还）",
+  "table": {
+    "name": "TakeAndReturnLogDetail",
+    "comment": "货柜操作明细记录表(取用和归还记录)"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "nullable": true,
+      "length": 255
+    },
+    {
+      "label": "批号",
+      "name": "batch",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "操作记录ID",
+      "name": "operationRecordId",
+      "type": "integer",
+      "comment": "外键，对应操作记录",
+      "index": true
+    },
+    {
+      "label": "操作类型",
+      "name": "type",
+      "type": "enum",
+      "option": [
+        "take",
+        "return"
+      ],
+      "comment": "取用；归还"
+    },
+    {
+      "label": "数量",
+      "name": "number",
+      "type": "double",
+      "comment": "一般为 1"
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "nullable": true,
+      "comment": "备注"
+    },
+    {
+      "label": "有效期",
+      "name": "expiryDate",
+      "type": "string",
+      "nullable": true,
+      "comment": "有效期"
+    },
+    {
+      "label": "生产日期",
+      "name": "productionDate",
+      "type": "string",
+      "nullable": true,
+      "comment": "生产日期"
+    }
+  ],
+  "relations": {
+    "operationRecord": {
+      "type": "hasOne",
+      "foreign": "operationRecordId",
+      "key": "id",
+      "model": "hv3.log.take_and_return",
+      "query": {}
+    }
+  },
+  "option": {
+    "timestamps": true
+  }
+}

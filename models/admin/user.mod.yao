@@ -1,9 +1,3 @@
-// admin.users模型一定要有以下这此字段，可以根据自己的需求增加其它的字段
-// 没有这些字段会影响yao内置的登录处理器
-// "id", "password", "name", "type", "email", "mobile", "extra", "status"
-//
-// status = enabled/disabled
-// yao migrate -n admin.user --reset
 {
   "name": "用户",
   "table": {
@@ -81,7 +75,6 @@
       "length": 50,
       "comment": "手机号",
       "nullable": true,
-      // "crypt": "AES",
       "validations": [
         {
           "method": "mobile",
@@ -144,7 +137,7 @@
         {
           "method": "pattern",
           "args": [
-            "[@#$&*\\+]+"
+            "[@#$&*!\\+]+"
           ],
           "message": "{{label}}应该至少包含一个符号"
         }
@@ -204,7 +197,7 @@
         {
           "method": "pattern",
           "args": [
-            "[@#$&*\\+]+"
+            "[@#$&*!%\\+]+"
           ],
           "message": "{{label}}应该至少包含一个符号"
         }
@@ -218,6 +211,7 @@
       "comment": "姓名",
       "index": true,
       "nullable": true,
+      "unique": true,
       "validations": [
         {
           "method": "typeof",
@@ -236,9 +230,9 @@
         {
           "method": "maxLength",
           "args": [
-            40
+            80
           ],
-          "message": "{{label}}不能超过20个字"
+          "message": "{{label}}不能超过20个汉字"
         }
       ]
     },
@@ -324,16 +318,9 @@
       "nullable": true
     },
     {
-      "label": "地区",
-      "name": "location",
-      "type": "string",
-      "comment": "所在地址",
-      "nullable": true
-    },
-    {
       "label": "角色",
-      "name": "role",
-      "type": "json",
+      "name": "roleID",
+      "type": "integer",
       "comment": "角色",
       "nullable": true
     },
@@ -364,9 +351,99 @@
           "message": "{{input}}不在许可范围, {{label}}应该为 enabled/disabled"
         }
       ]
+    },
+    {
+      "label": "人脸ID",
+      "name": "faceID",
+      "type": "integer",
+      "comment": "人脸ID",
+      "nullable": true,
+      "default": ""
+    },
+    {
+      "name": "veinID",
+      "type": "integer",
+      "comment": "静脉ID",
+      "nullable": true,
+      "default": ""
+    },
+    {
+      "name": "deptID",
+      "type": "integer",
+      "comment": "部门ID",
+      "nullable": true
+    },
+    {
+      "name": "dictionaryManagementPermission",
+      "type": "enum",
+      "comment": "byOutboundOrder-按出库单，cabinetGroup-货柜组，specifyCabinet-指定货柜",
+      "option": [
+        "byOutboundOrder",
+        "cabinetGroup",
+        "specifyCabinet"
+      ],
+      "default": "cabinetGroup"
+    },
+    {
+      "name": "specifyCabinetID",
+      "type": "json",
+      "comment": "指定货柜ID",
+      "nullable": true,
+      "default": 0
     }
   ],
-  "relations": {},
+  "relations": {
+    "face": {
+      "type": "hasOne",
+      "model": "hv3.face.detect",
+      "key": "userId",
+      "foreign": "id",
+      "query": {
+        "select": [
+          "id",
+          "face_img"
+        ]
+      }
+    },
+    "nfc": {
+      "type": "hasOne",
+      "model": "hv3.nfc.nfc_card_recognition_data",
+      "key": "userId",
+      "foreign": "id",
+      "query": {}
+    },
+    "vein": {
+      "type": "hasOne",
+      "model": "hv3.vein.vein",
+      "key": "userId",
+      "foreign": "id",
+      "query": {}
+    },
+    "dept": {
+      "type": "hasOne",
+      "model": "admin.dept",
+      "key": "id",
+      "foreign": "deptID",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "role": {
+      "type": "hasOne",
+      "model": "admin.auth.role",
+      "key": "id",
+      "foreign": "roleID",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    }
+  },
   "values": [
     {
       "name": "管理员",
@@ -379,7 +456,9 @@
       "status": "enabled",
       "extra": {
         "sex": "男"
-      }
+      },
+      "deptID": 1,
+      "roleID": 1
     }
   ],
   "option": {
@@ -387,4 +466,3 @@
     "soft_deletes": true
   }
 }
-// yao migrate -n admin.user

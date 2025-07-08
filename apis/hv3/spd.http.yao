@@ -1,0 +1,67 @@
+{
+    "name": "SPD",
+    "version": "1.0.0",
+    "description": "SPD 相关接口,获取去仓库信息，绑定仓库，解绑仓库",
+    "group": "spd",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "获取spd 仓库信息",
+            "method": "GET",
+            "path": "/getAllRepositoryTree",
+            "description": "获取spd 仓库信息",
+            "process": "scripts.hv3.spd.spd.getAllRepositoryTree",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "绑定仓库",
+            "method": "POST",
+            "path": "/bindRepository",
+            "description": "绑定仓库",
+            "process": "scripts.hv3.spd.spd.bindRepository",
+            "in": [
+                "$payload.rpId",
+                "$payload.sdCode",
+                "$payload.sdIp",
+                "$payload.sdType",
+                "$payload.rpName"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "解绑仓库",
+            "method": "POST",
+            "path": "/unbindRepository",
+            "description": "解绑仓库",
+            "process": "scripts.hv3.spd.spd.unbindRepository",
+            "in": [
+                "$payload.sdCode"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "根据唯一码查询耗材信息",
+            "method": "POST",
+            "path": "/queryStock",
+            "description": "根据唯一码查询耗材信息",
+            "process": "scripts.hv3.spd.spd.queryStock",
+            "in": [
+                "$payload.rfids"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

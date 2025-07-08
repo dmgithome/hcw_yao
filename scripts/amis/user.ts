@@ -4,31 +4,45 @@ import { Process, Exception } from '@yao/yao';
 
 function getUserInfo(type, value) {
   const supportTypes = {
-    email: 'email',
-    mobile: 'mobile'
+    email: "email",
+    mobile: "mobile",
+    id: "id",
+    name: "name"
   };
   if (!supportTypes[type]) {
     throw new Exception(`Login type :${type} is not support`);
   }
 
-  const [user] = Process('models.admin.user.get', {
+  const user = Process("models.admin.user.get", {
     select: [
-      'id',
-      'name',
-      'password',
-      'type',
-      'email',
-      'mobile',
-      'extra',
-      'status'
+      "id",
+      "name",
+      "password",
+      "type",
+      "email",
+      "mobile",
+      "extra",
+      "status",
     ],
+    withs: {
+      dept: {
+        query: {
+          select: ["id", "name"]
+        }
+      },
+      role: {
+        query: {
+          select: ["id", "name"]
+        }
+      }
+    },
     wheres: [
       { column: supportTypes[type], value: value },
-      { column: 'status', value: 'enabled' }
+      { column: "status", value: "enabled" },
     ],
-    limit: 1
-  });
-  return user;
+    limit: 1,
+  })[0];
+  return user ? { role: user?.role.name || '', deptName: user.dept.name , id: user.id, name: user.name, email: user.email, mobile: user.mobile, extra: user.extra, status: user.status, type: user.type, password: user.password } : null;
 }
 /**
  * 自定义一个用户登录的处理器,使用用户名密码登录，不需要验证码
@@ -63,7 +77,7 @@ export function Login(payload: {
   } else if (mobile != null) {
     user = getUserInfo('mobile', mobile);
   } else if (userName != null) {
-    user = getUserInfo('email', userName);
+    user = getUserInfo('name', userName);
   }
 
   if (!user) {
@@ -143,7 +157,8 @@ export function Info() {
   return {
     userId: user_id,
     userName: user.name,
-    userRole: user.type || 'user'
+    userRole: user.role || "user",
+    deptName: user.deptName || "",
   };
 }
 
@@ -170,6 +185,53 @@ export function userVerify(userName, password) {
     return { message: '密码不正确' + error.message, code: 500 };
   }
   return { message: '验证通过', code: 200, user_id: user.id };
+}
+
+/**
+ * 自定义一个用户登录的处理器,使用用户Id，不需要验证码
+ * yao run scripts.amis.user.LoginById
+ * @param int id 用户登录信息
+ * @returns 返回登录信息
+ */
+export function LoginById(id: number) {
+
+  let user = getUserInfo("id", id);
+
+  if (!user) {
+    throw new Exception("用户不存在", 400);
+  }
+
+  const TIMEOUT = 60 * 60 * 8;
+  const sessionId = Process("utils.str.UUID");
+  let userPayload = { ...user };
+  delete userPayload.password;
+  const jwtOptions = {
+    timeout: TIMEOUT,
+    sid: sessionId,
+  };
+  const jwtClaims = { user_name: user.name };
+  const jwt = Process("utils.jwt.Make", user.id, jwtClaims, jwtOptions);
+  Process("session.set", "user", userPayload, TIMEOUT, sessionId);
+  Process("session.set", "token", jwt.token, TIMEOUT, sessionId);
+  Process("session.set", "user_id", user.id, TIMEOUT, sessionId);
+
+  const userAuthObject = getUserAuthObjects(user.id);
+
+  Process(
+    "session.set",
+    "user_auth_objects",
+    userAuthObject,
+    TIMEOUT,
+    sessionId
+  );
+
+  return {
+    sid: sessionId,
+    user: userPayload,
+    menus: Process("scripts.admin.menu_node.xgenMenu"),
+    token: jwt.token,
+    expires_at: jwt.expires_at,
+  };
 }
 
 /**

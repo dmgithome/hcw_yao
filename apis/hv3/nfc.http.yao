@@ -1,0 +1,53 @@
+{
+    "name": "nfc",
+    "version": "1.0.0",
+    "description": "nfc",
+    "group": "nfc",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "注册 nfc 卡号信息",
+            "method": "POST",
+            "path": "/registerNFC",
+            "description": "注册/更新 nfc 卡号信息",
+            "process": "scripts.hv3.user.nfc.registerNfcInfo",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "解绑 nfc 卡号信息",
+            "method": "DELETE",
+            "path": "/unbindNFC",
+            "description": "解绑 nfc 卡号信息",
+            "process": "scripts.hv3.user.nfc.deleteNfcInfoByUserID",
+            "in": [
+                "$query.targetUserId"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "nfc 登录",
+            "method": "POST",
+            "path": "/loginByNFC",
+            "description": "nfc 登录",
+            "guard": "-",
+            "process": "scripts.hv3.user.nfc.nfcLogin",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+            
+        }
+    ]
+}

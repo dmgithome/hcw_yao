@@ -1,0 +1,184 @@
+{
+  "name": "系统设置",
+  "table": {
+    "name": "systemSetting",
+    "comment": "系统参数配置表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "label": "无操作退出等待时间",
+      "name": "noOperationExitLoginWaitTime",
+      "type": "integer",
+      "comment": "单位：秒"
+    },
+    {
+      "label": "货柜数据上报间隔",
+      "name": "reportCabinetDataInterval",
+      "type": "integer",
+      "comment": "单位：分钟"
+    },
+    {
+      "label": "启用站内消息",
+      "name": "isEnableInStationMessage",
+      "type": "boolean",
+      "default": true,
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "启用定时重启",
+      "name": "isEnableScheduledRestart",
+      "type": "boolean",
+      "default": false,
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "重启时间",
+      "name": "restartTime",
+      "type": "string",
+      "default": "00:00:00",
+      "length": 255
+    },
+    {
+      "label": "系统名字",
+      "name": "systemName",
+      "type": "string",
+      "default": "",
+      "length": 50
+    },
+    {
+      "label": "系统应用场景",
+      "name": "systemApplicationScene",
+      "type": "enum",
+      "option": [
+        "highValueCabinet",
+        "lowValueCabinet",
+        "consumableHouse"
+      ],
+      "default": "highValueCabinet",
+      "comment": "highValueCabinet-高值柜,lowValueCabinet-低值柜,consumableHouse-耗材屋"
+    },
+    {
+      "label": "登录方式",
+      "name": "systemLoginMethods",
+      "type": "json",
+      "default": "[\"nfc\"]",
+      "comment": "nfc-NFC卡,face-人脸,finger-指纹,vein-指静脉"
+    },
+    {
+      "label": "退登显示页面",
+      "name": "systemExitLoginDisplayPage",
+      "type": "string",
+      "default": "loginpage",
+      "comment": "loginpage-登录页,homepage-首页"
+    },
+    {
+      "label": "盘点方式",
+      "name": "inventoryCountingMethod",
+      "type": "enum",
+      "option": [
+        "RFID",
+        "scanner"
+      ],
+      "default": "RFID",
+      "comment": "RFID-RFID,scanner-扫码枪"
+    },
+    {
+      "label": "库存盘点时长",
+      "name": "inventoryCountingTime",
+      "type": "integer",
+      "default": 6,
+      "comment": "单位：秒"
+    },
+    {
+      "label": "库存盘点轮次",
+      "name": "inventoryCountingCycle",
+      "type": "integer",
+      "default": 1,
+      "comment": "-1-不限制，0-不盘点，大于0-轮次"
+    },
+    {
+      "label": "是否确认前一日取用确认单",
+      "name": "previousDayTakeConfirm",
+      "type": "boolean",
+      "default": false,
+      "comment": "true-需要确认，false-无需确认"
+    },
+    {
+      "label": "更新取用归还确认时间",
+      "name": "takeOrReturnConfirmTime",
+      "type": "string",
+      "default": "04:00",
+      "comment": "设定更新取用归还确认的时间"
+    },
+    {
+      "label": "获取消耗单记录的间隔",
+      "name": "consumeRecord",
+      "type": "integer",
+      "default": 1,
+      "comment": "获取商品消耗记录的时间间隔（n<1440），单位：分钟"
+    },
+    {
+      "label": "获取待上架信息的间隔",
+      "name": "pendingTime",
+      "type": "integer",
+      "default": 1,
+      "comment": "获取待上架时间的间隔（n<1440），单位：分钟"
+    },
+    {
+      "label": "全量更新字典时间",
+      "name": "dictionaryTime",
+      "type": "string",
+      "default": "02:00",
+      "comment": "全量更新字典时间"
+    },
+    {
+      "label": "字典增量更新间隔（分钟）",
+      "name": "dictionaryInterval",
+      "type": "integer",
+      "default": 10,
+      "comment": "字典更新间隔（分钟）"
+    },
+    {
+      "label": "效期状态更新时间",
+      "name": "expiryStatusTime",
+      "type": "string",
+      "default": "03:00:00",
+      "comment": "效期状态更新时间配置"
+    }
+  ],
+  "values": [
+    {
+      "id": 1,
+      "noOperationExitLoginWaitTime": 60,
+      "reportCabinetDataInterval": 10,
+      "isEnableInStationMessage": true,
+      "isEnableScheduledRestart": true,
+      "restartTime": "00:00:00",
+      "systemName": "",
+      "systemApplicationScene": "highValueCabinet",
+      "systemLoginMethods": [
+        "vein",
+        "nfc"
+      ],
+      "systemExitLoginDisplayPage": "loginpage",
+      "inventoryCountingMethod": "RFID",
+      "inventoryCountingCycle": 1,
+      "inventoryCountingTime": 6,
+      "previousDayTakeConfirm": false,
+      "takeOrReturnConfirmTime": "04:00",
+      "consumeRecord": 1,
+      "pendingTime": 1,
+      "dictionaryTime": "02:00",
+      "dictionaryInterval": 10,
+      "expiryStatusTime": "03:00:00"
+    }
+  ],
+  "option": {
+    "timestamps": false
+  }
+}

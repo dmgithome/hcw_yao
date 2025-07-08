@@ -1,4 +1,4 @@
-import { Exception, Process } from '@yaoapps/client';
+/*import { Exception, Process } from '@yaoapps/client';
 import { parse } from 'node-html-parser';
 function isHTML(text: string) {
   // 定义一个正则表达式，用于匹配HTML标签
@@ -168,3 +168,4 @@ function removeSpanInsideCode(html: string): string {
 // let source = getWebPageContent(
 //   'https://help.sap.com/http.svc/pagecontent?deliverableInfo=0&deliverable_id=20087850&file_path=31601f28442a40978d770783820aa234.html&buildNo=87'
 // );
+*/

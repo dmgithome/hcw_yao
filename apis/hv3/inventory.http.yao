@@ -1,0 +1,42 @@
+{
+    "name": "货柜盘点相关的接口",
+    "version": "1.0.0",
+    "description": "货柜盘点相关的接口",
+    "group": "inventory",
+    "guard": "-",
+    "paths": [
+         {
+            "label": "根据货柜IP调用货柜定时盘点程序",
+            "method": "GET",
+            "path": "/callInventory",
+            "description": "根据货柜IP调用货柜盘点程序",
+            "process": "scripts.hv3.door.callTimedInventory",
+            "in": [
+                "$query.IP",
+                "$query.duration"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        
+        }
+        ,
+         {
+            "label": "根据货柜IP调用货柜停止盘点程序",
+            "method": "GET",
+            "path": "/stopInventory",
+            "description": "根据货柜IP调用货柜停止盘点程序",
+            "process": "scripts.hv3.door.callStopInventory",
+            "in": [
+                "$query.IP"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        
+        }
+    ]
+
+}

@@ -1,0 +1,6 @@
+{
+  "name": "第分钟检查是否自动申领，按系统设定时间触发",
+  "process": "scripts.hv3.schedules.autoApply.timedApply",
+  "schedule": "*/1 * * * *",
+  "args": []
+}

@@ -1,0 +1,131 @@
+//按系统设定更新上架单和退库单
+function update() {
+  try {
+    const systemSetting = Process("models.hv3.setting.system.Get", {
+      limit: 1,
+    })[0];
+    if (!systemSetting) {
+      return;
+    }
+    const interval = systemSetting?.pendingTime;
+
+    if (!interval) {
+      return;
+    }
+    //获取上次更新消耗单的时间
+    const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+      wheres: [{ column: "name", value: "lastupdatependingorderdate" }],
+      limit: 1,
+    })[0];
+
+    let lastTime = sysconfigObj?.value;
+    if (!lastTime) {
+      const date = new Date();
+      date.setDate(date.getDate() - 30); // 减30天
+      lastTime = date;
+    } else {
+      //判断当前时刻是否大于上次更新时间+间隔时间
+      const lastUpdate = new Date(lastTime); // 假设上次更新时间
+
+      // 计算 "上次更新时间 + 间隔 分钟"
+      const nextUpdateTime = new Date(lastUpdate.getTime() + interval * 60000);
+      const now = new Date(); // 当前时间
+
+      if (now < nextUpdateTime) {
+        return;
+      }
+      console.log("更新上架单和退库单时间到，开始更新");
+      log.Info("更新上架单和退库单时间到，开始更新");
+      //lastUpdate时间格式是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
+      const startDate = formatUTCTimeToLocal(lastUpdate); // 由于是 UTC 时间，需要转换为本地时间
+
+      log.Info("开始更新待上架单");
+      Process(
+        "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder"
+      );
+      log.Info("待上架单更新完成");
+      log.Info("开始更新退库单");
+      updateReturnOrder(startDate);
+      log.Info("退库单更新完成");
+    }
+    //记录消耗更新的时间
+    const lastUpdateTime = new Date();
+    const sysconfigConsumeId = sysconfigObj?.id;
+    if (sysconfigConsumeId) {
+      Process("models.hv3.setting.sysconfig.save", {
+        id: sysconfigConsumeId,
+        value: lastUpdateTime,
+      });
+    } else {
+      Process("models.hv3.setting.sysconfig.create", {
+        name: "lastupdatependingorderdate",
+        value: lastUpdateTime,
+      });
+    }
+  } catch (e) {
+    console.log("侍上架单和退库单更新时报错:" + e.message);
+    log.Error("侍上架单和退库单更新时报错" + e.message);
+  }
+}
+function updateReturnOrder(startDate) {
+  try {
+    console.log("startDate:", startDate);
+    //获取spd的退库单
+    let _data = Process(
+      "scripts.hv3.connect_db.db.getPendingReturnOrder",
+      startDate
+    );
+    if (_data.length === 0) {
+      return;
+    }
+    //[{orderNo,rfid,destination},{}]这种对象构造成[{orderNo,[rfid,rfid2],destination}],orderNo_destination为组
+    let groupData = _data.reduce((acc, item) => {
+      const key = `${item.orderNo}_${item.destination}`;
+      if (!acc[key]) {
+        acc[key] = {
+          orderNo: item.orderNo,
+          destination: item.destination,
+          rfids: [],
+        };
+      }
+      acc[key].rfids.push(item.rfid);
+      return acc;
+    });
+
+    groupData.forEach((item) => {
+      try {
+        Process("models.hv3.stock.return_order.Create", {
+          orderNo: item.orderNo,
+          rfids: item.rfids,
+          destination: item.spec,
+          type: "pending",
+        });
+      } catch (e) {
+        log.Error(`${item.orderNo} 退库单创建失败:${e.message}`);
+      }
+    });
+  } catch (e) {
+    console.log("退库单更新执行中报错:" + e.message);
+    log.Error("退库单更新执行中报错:" + e.message);
+  }
+}
+//格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
+function formatUTCTimeToLocal(utcTimeString) {
+  const date = new Date(utcTimeString);
+
+  // 获取本地时间的各个部分
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0"); // 0-11 → 补0
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+
+  // 组合成 YYYY-MM-DD HH:mm:ss 格式
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+function test() {
+  const now = "2025-07-01T03:24:02.862Z"; // 当前时间（本地时区）
+  let startDate = formatUTCTimeToLocal(now);
+  IncrementUpdate(startDate);
+}

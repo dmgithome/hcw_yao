@@ -1,4 +1,4 @@
-import { getWebPageContent } from '@lib/web';
+//import { getWebPageContent } from '@lib/web';
 import { Message, neo, ResHookFail } from '@yao/neo';
 
 declare function Send(message: string | object): void;
@@ -35,12 +35,12 @@ export function Create(
         // console.log('attachment');
         // console.log(attachment);
         try {
-          Send('读取网页' + attachment.url);
+          // Send('读取网页' + attachment.url);
 
-          const content = getWebPageContent(attachment.url);
-          Send('读取网页完成' + attachment.url);
+          // const content = getWebPageContent(attachment.url);
+          // Send('读取网页完成' + attachment.url);
 
-          Send(content);
+          // Send(content);
         } catch (error) {
           console.log(error.message);
         }

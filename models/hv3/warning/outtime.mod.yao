@@ -1,0 +1,100 @@
+{
+    "name": "超时预警",
+    "table": {
+        "name": "outtimeWarning",
+        "comment": "操作超时预警记录表",
+        "engine": "InnoDB"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "comment": "ID 编号"
+        },
+        {
+            "label": "名称",
+            "name": "name",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "编码",
+            "name": "code",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "规格",
+            "name": "spec",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "生产商",
+            "name": "manufacturer",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "RFID",
+            "name": "rfid",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "批次",
+            "name": "batch",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "用户ID",
+            "name": "userID",
+            "type": "integer",
+            "comment": "外键，关联用户表",
+            "index": true
+        },
+        {
+            "label": "操作时间",
+            "name": "time",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "货柜ID",
+            "name": "cabinetID",
+            "type": "integer",
+            "comment": "外键，关联货柜表",
+            "index": true
+        },
+        {
+            "label": "货柜名称",
+            "name": "cabinetName",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "数量",
+            "name": "number",
+            "type": "integer"
+        }
+    ],
+    "relations": {
+        "user": {
+            "type": "hasOne",
+            "foreign": "id",
+            "key": "userID",
+            "model": "admin.user"
+        },
+        "cabinet": {
+            "type": "hasOne",
+            "foreign": "id",
+            "key": "cabinetID",
+            "model": "hv3.cabinet.cabinet"
+        }
+    },
+    "option": {
+        "timestamps": true
+    }
+}

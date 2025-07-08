@@ -1,0 +1,77 @@
+{
+    "name": "货柜管理",
+    "table": {
+        "name": "cabinet",
+        "comment": "货柜信息列表"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "comment": "ID 编号"
+        },
+        {
+            "label": "货柜组ID",
+            "name": "cabinetGroupID",
+            "type": "integer"
+        },
+        {
+            "label": "名称",
+            "name": "name",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "类型",
+            "name": "type",
+            "type": "enum",
+            "option": [
+                "main",
+                "secondary"
+            ],
+            "comment": "主柜；副柜"
+        },
+        {
+            "label": "状态",
+            "name": "status",
+            "type": "enum",
+            "option": [
+                "online",
+                "offline"
+            ],
+            "comment": "在线；离线"
+        },
+        {
+            "label": "IP地址",
+            "name": "ipAddress",
+            "type": "string",
+            "length": 255,
+            "unique": true
+        },
+        {
+            "label": "MAC地址",
+            "name": "macAddress",
+            "type": "string",
+            "length": 255,
+            "unique": true
+        }
+    ],
+    "relations": {
+        "cabinetGroup": {
+            "type": "hasOne",
+            "model": "hv3.cabinet.smart_cabinet_bind",
+            "foreign": "cabinetGroupID",
+            "key": "id",
+            "query": {
+                "select": [
+                    "id",
+                    "name"
+                ]
+            }
+        }
+    },
+    "option": {
+        "timestamps": false
+    }
+}

@@ -1,4 +1,4 @@
-import { getWebPageContent, truncateText } from '@lib/web';
+//import { getWebPageContent, truncateText } from '@lib/web';
 import { Context, ResHookFail, Send } from '@yao/neo';
 
 /**
@@ -32,10 +32,10 @@ export function Create(
         // console.log('attachment');
         // console.log(attachment);
         try {
-          Send('读取网页' + attachment.url + '\n', false);
-          const content = getWebPageContent(attachment.url);
-          Send('读取网页完成' + attachment.url + '\n', false);
-          Send(truncateText(content) + '\n\n', false);
+          // Send('读取网页' + attachment.url + '\n', false);
+          // const content = getWebPageContent(attachment.url);
+          // Send('读取网页完成' + attachment.url + '\n', false);
+          // Send(truncateText(content) + '\n\n', false);
           // console.log('content');
           // console.log(content);
           input.push({

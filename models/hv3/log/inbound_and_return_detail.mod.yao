@@ -1,0 +1,141 @@
+{
+  "name": "入库和退库单明细",
+  "table": {
+    "name": "inboundAndReturnDetail",
+    "comment": "入库和退库单明细"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "comment": "耗材名称"
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "批号",
+      "name": "batch",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "数量",
+      "name": "number",
+      "type": "double",
+      "nullable": false,
+      "comment": "一般都是 1"
+    },
+    {
+      "label": "主订单ID",
+      "name": "inboundOutboundOrderID",
+      "type": "integer",
+      "nullable": false,
+      "comment": "外键",
+      "index": true
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "nullable": false,
+      "comment": "外键，关联货柜ID",
+      "index": true
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "nullable": true,
+      "comment": "备注"
+    },
+    {
+      "label": "有效期",
+      "name": "expiryDate",
+      "type": "string",
+      "nullable": true,
+      "comment": "有效期"
+    },
+    {
+      "label": "生产日期",
+      "name": "productionDate",
+      "type": "string",
+      "nullable": true,
+      "comment": "生产日期"
+    }
+  ],
+  "relations": {
+    "inboundOutboundOrder": {
+      "type": "hasOne",
+      "model": "hv3.log.inbound_and_return_order",
+      "foreign": "inboundOutboundOrderID",
+      "key": "id",
+      "query": {
+        "select": [
+          "id"
+        ]
+      }
+    },
+    "cabinet": {
+      "type": "hasOne",
+      "model": "hv3.cabinet.cabinet",
+      "foreign": "cabinetID",
+      "key": "id",
+      "query": {}
+    }
+  },
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}

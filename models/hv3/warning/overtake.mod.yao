@@ -1,0 +1,143 @@
+{
+  "name": "越权预警",
+  "table": {
+    "name": "overtakeWarning",
+    "comment": "越权操作预警记录表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "nullable": true,
+      "length": 255
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "批次",
+      "name": "batch",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "取用人",
+      "name": "userName",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "用户ID",
+      "name": "userID",
+      "type": "integer",
+      "comment": "外键，关联用户表",
+      "index": true
+    },
+    {
+      "label": "越权类型",
+      "name": "overtakeType",
+      "type": "enum",
+      "option": [
+        "taksNoOrder",
+        "taksOverCabinet"
+      ],
+      "comment": "越柜取用:taksOverCabinet;越单取用:taksNoOrder",
+      "nullable": true
+    },
+    {
+      "label": "处理方式",
+      "name": "handlingMethod",
+      "type": "enum",
+      "option": [
+        "negotiateReturn",
+        "thisTimeAllowed",
+        ""
+      ],
+      "comment": "协商退回；本次允许",
+      "nullable": true
+    },
+      {
+      "label": "商品操作类型",
+      "name": "takeReturnType",
+      "type": "enum",
+      "option": [
+        "take",
+        "return"
+      ],
+      "comment": "取用:take;越单取用:归还",
+      "nullable": true
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "nullable": false,
+      "comment": "外键，关联货柜ID",
+      "index": true
+    }
+  ],
+  "relations": {
+    "user": {
+      "type": "hasOne",
+      "model": "admin.user",
+      "foreign": "userID",
+      "key": "id",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "cabinet": {
+      "type": "hasOne",
+      "model": "hv3.cabinet.cabinet",
+      "foreign": "cabinetID",
+      "key": "id",
+      "query": {}
+    }
+  },
+  "option": {
+    "timestamps": true
+  }
+}

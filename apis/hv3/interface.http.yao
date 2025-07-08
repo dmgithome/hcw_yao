@@ -1,0 +1,79 @@
+{
+    "name": "接口模块相关接口",
+    "version": "0.0.1",
+    "description": "接口模块相关接口",
+    "group": "interface",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "path": "/addInterfaceInfo",
+            "method": "POST",
+            "label": "新增接口信息",
+            "process": "scripts.hv3.interface.createInterface",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "修改接口信息",
+            "method": "POST",
+            "path": "/updateInterfaceInfo",
+            "description": "获取接口列表(批量修改or单个修改)",
+            "process": "scripts.hv3.interface.updateInterface",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "删除接口信息",
+            "method": "POST",
+            "path": "/deleteinterfaceInfoByIDs",
+            "description": "删除接口信息",
+            "process": "scripts.hv3.interface.deleteInterface",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取接口列表",
+            "method": "GET",
+            "path": "/getInterfaceInfoList",
+            "description": "获取接口列表",
+            "process": "scripts.hv3.interface.getInterfaceList",
+            "in": [
+                "$query.page",
+                "$query.pagesize"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "修改接口信息状态",
+            "method": "POST",
+            "path": "/enableOrDisableInterface",
+            "description": "修改接口信息状态",
+            "process": "scripts.hv3.interface.enableOrDisableInterface",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

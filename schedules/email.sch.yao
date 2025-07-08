@@ -1,7 +1,0 @@
-{
-  "name": "receive mail",
-  "process": "scripts.app.email.client.receive",
-  "schedule": "0/30 * * * *",
-  "task": "email",
-  "args": []
-}

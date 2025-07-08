@@ -1,0 +1,71 @@
+{
+  "name": "取用确认记录",
+  "table": {
+    "name": "TakeConfirm",
+    "comment": "耗材取用确认记录表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "primary": true,
+      "comment": "ID编号"
+    },
+    {
+      "label": "确认人ID",
+      "name": "userID",
+      "type": "integer",
+      "comment": "外键，关联用户表",
+      "index": true,
+      "nullable": true
+    },
+    {
+      "label": "取用日期",
+      "name": "takeTime",
+      "type": "string",
+      "comment": "只保留日期，格式：yyyy-MM-dd"
+    },
+    {
+      "label": "耗材列表",
+      "name": "consumeConsumables",
+      "type": "json",
+      "default": "[]",
+      "comment": "保存所有耗材编码[1，2，3]"
+    },
+    {
+      "label": "异议状态",
+      "name": "isObjection",
+      "type": "boolean",
+      "comment": "0-否；1-是",
+      "nullable": true
+    },
+    {
+      "label": "确认时间",
+      "name": "confirmTime",
+      "type": "timestamp",
+      "comment": "用户确认时间",
+      "nullable": true
+    },
+    {
+      "label": "签字图片",
+      "name": "signImage",
+      "type": "string",
+      "length": 500,
+      "comment": "签字确认图片URL",
+      "nullable": true
+    }
+  ],
+  "relations": {
+    "user": {
+      "type": "hasOne",
+      "foreign": "userID",
+      "key": "id",
+      "model": "admin.user",
+      "query": {}
+    }
+  },
+  "option": {
+    "timestamps": true
+  }
+}

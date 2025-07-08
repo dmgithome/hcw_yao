@@ -1,5 +1,5 @@
 import { ModelProxy } from '@lib/proxy';
-import { getWebPageContent } from '@lib/web';
+//import { getWebPageContent } from '@lib/web';
 import { getWeatherByName } from '@scripts/app/weather/tool';
 import { IAdminUser } from '@scripts/db_types/admin/user';
 import { Message, ResHookFail } from '@yao/neo';
@@ -39,10 +39,10 @@ export function Create(
         try {
           Send('读取网页' + attachment.url);
 
-          const content = getWebPageContent(attachment.url);
-          Send('读取网页完成' + attachment.url);
+          //const content = getWebPageContent(attachment.url);
+          //Send('读取网页完成' + attachment.url);
 
-          Send(content);
+          //Send(content);
         } catch (error) {
           console.log(error.message);
         }

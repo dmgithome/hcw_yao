@@ -37,6 +37,36 @@
       "type": "boolean"
     }
   ],
+  "values": [
+    {
+      "id": "1",
+      "name": "管理员",
+      "desc": "超级管理员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "2",
+      "name": "运维人员",
+      "desc": "运维人员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "3",
+      "name": "库管员",
+      "desc": "库管理员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "4",
+      "name": "护士",
+      "desc": "护士",
+      "permission": {},
+      "status": true
+    }
+  ],
   "option": {
     "timestamps": true
   },

@@ -1,0 +1,6 @@
+{
+  "name": "每1分钟触发一次所有定时任务",
+  "process": "scripts.hv3.schedules.scheduledtasks.sysTasks",
+  "schedule": "*/1 * * * *",
+  "args": []
+}

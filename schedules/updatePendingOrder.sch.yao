@@ -1,0 +1,6 @@
+{
+  "name": "每分钟检查是否更新待上架单和退库单",
+  "process": "scripts.hv3.schedules.spdPendingOrder.update",
+  "schedule": "*/1 * * * *",
+  "args": []
+}

@@ -1,0 +1,43 @@
+{
+  "name": "消耗记录",
+  "table": {
+    "name": "consumableLog",
+    "comment": "消耗记录(来源SPD)"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "primary": true,
+      "comment": "ID 编号"
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "rfid",
+      "name": "rfid",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "状态",
+      "name": "type",
+      "type": "integer",
+       
+      "comment": "消耗；退回"
+    },
+    {
+      "label": "消耗时间",
+      "name": "creat_time",
+      "type": "string"
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

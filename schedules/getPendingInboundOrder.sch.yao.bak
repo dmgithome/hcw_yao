@@ -1,0 +1,6 @@
+{
+  "name": "定时更新待上架单（15分钟更新一次）",
+  "process": "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",
+  "schedule": "*/15 * * * *",
+  "args": []
+}

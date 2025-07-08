@@ -1,0 +1,505 @@
+// 取用， 出库，退库等操作
+
+/*
+ *退库相关操作
+ */
+
+// 创建退库单 （调一次接口，生成一个出库单记录）
+function createReturnOrder(params) {
+  try {
+    const { list, type, userID, reason = "" } = params;
+    if (!list || !type || !userID) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "参数格式错误：缺少必要字段"
+      );
+    }
+
+    // 获取所有耗材库存信息
+    const inventoryItems = list
+      .map(
+        (item) =>
+          Process("models.hv3.stock.inventory.Get", {
+            wheres: [
+              { column: "rfid", value: item.rfid, operator: "=" },
+              { column: "type", value: "inStock", operator: "=" },
+            ],
+          })[0]
+      )
+      .filter(Boolean);
+
+    if (inventoryItems.length !== list.length) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "部分耗材不存在或RFID无效,请检查退库数据"
+      );
+    }
+
+    // 准备退库单明细
+    let cabinetID = inventoryItems[0].cabinetID;
+    const cabinetIDs = [
+      ...new Set(inventoryItems.map((item) => item.cabinetID)),
+    ];
+
+    if (cabinetIDs.length > 1) {
+      cabinetID = cabinetIDs; // 取第一个作为主货柜ID
+    }
+    // 调用退库日志方法（根据operation.js参数结构调整）
+    const result = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", {
+      userID: Number(userID),
+      orderType: type === "hasOrder" ? 1 : 2, // 转换为operation.js需要的数字类型
+      items: inventoryItems,
+      operationType: "return", // 明确操作类型为退库
+      cabinetID: cabinetID,
+      reason,
+    });
+    if (result.status !== 200) {
+      return result; // 直接返回错误响应，不进行后续处理或updat
+    }
+
+    // 更新库存状态
+    inventoryItems.forEach((item) => {
+      Process("models.hv3.stock.inventory.Update", item.id, {
+        type: "return",
+      });
+    });
+
+    return Process(
+      "scripts.return.Success",
+      `退库单号 ${result.data.orderNo} ,退库耗材数量 ${inventoryItems.length}`,
+      "退库单创建成功"
+    );
+  } catch (e) {
+    log.Error("%v", "创建退库单失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 生成退库单号（TK前缀 + 年月日时分秒）
+function generateReturnOrderNo() {
+  const prefix = "TK";
+  const now = new Date();
+  return prefix + now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
+}
+
+// 获取退库/入库单列表（分页）
+function getInboundOrReturnOrder(params) {
+  try {
+    const {
+      page = 1,
+      pagesize = 10,
+      userID,
+      orderNo,
+      type,
+      cabinetID,
+      returnReason = undefined,
+      date,
+      code,
+      name,
+      operationType,
+    } = params;
+    const query = new Query("default");
+    let wheres = "";
+    if (userID) {
+      wheres += ` AND b.userID = ${userID}`;
+    }
+    if (operationType) {
+      wheres += ` AND b.operationType = '${operationType}'`;
+    }
+    if (orderNo) {
+      wheres += ` AND b.orderNo LIKE '%${orderNo}%'`;
+    }
+    if (type) {
+      wheres += ` AND b.orderType = '${type}'`;
+    }
+    if (cabinetID) {
+      wheres += ` AND b.cabinetID = ${cabinetID}`;
+    }
+    if (returnReason) {
+      wheres += ` AND b.reason like '%${returnReason}%'`;
+    }
+    if (name) {
+      wheres += ` AND a.name LIKE '%${name}%'`;
+    }
+    if (code) {
+      wheres += ` AND a.code = '${code}'`;
+    }
+    if (date && date.length === 2) {
+      // 确保日期数组中的日期是有效的
+      if (isNaN(Date.parse(date[0])) || isNaN(Date.parse(date[1]))) {
+        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
+      }
+      //确保格式正确
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(date[0]) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date[1])
+      ) {
+        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
+      }
+      wheres += ` AND a.created_at BETWEEN '${date[0]} 00:00:00' AND '${date[1]} 23:59:59'`;
+    }
+
+    let sql = `select a.id,b.orderNo,b.userID,u.name as userName,c.name as cabName,b.cabinetID,b.orderType,b.reason,a.created_at from inboundAndReturnDetail a 
+    left join inboundAndReturnOrder b on a.inboundOutboundOrderID = b.id 
+    left join admin_user u on b.userID = u.id 
+    left join Cabinet c on b.cabinetID = c.id 
+    where 1=1 ${wheres} order by a.created_at desc `;
+    console.log("sql:", sql);
+    const list = query.Get({
+      sql: { stmt: sql, args: [] },
+    });
+    if (list.length === 0) {
+      return Process(
+        "scripts.return.Success",
+        { page, pagesize, total: 0, items: [] },
+        "查询成功"
+      );
+    }
+    if (list.length == 0) {
+      return Process(
+        "scripts.return.Success",
+        { page, pagesize, total: 0, items: [] },
+        "查询成功"
+      );
+    }
+    const orderNoSet = new Set(list.map((item) => item.orderNo + ""));
+    console.log("orderNoSet:", orderNoSet);
+    if (orderNoSet.size === 0) {
+      return Process("scripts.return.Success", data, "查询成功");
+    }
+    const orderNumbers = Array.from(orderNoSet)
+      .map((v) => `'${v}'`)
+      .join(",");
+    sql = `select a.*,u.name as userName,c.name as cabName from inboundAndReturnOrder a 
+    left join admin_user u on a.userID = u.id 
+    left join Cabinet c on a.cabinetID = c.id 
+    where a.orderNo in (${orderNumbers})  
+    order by a.created_at desc `;
+
+    const orderData = query.Get({
+      sql: { stmt: sql, args: [] },
+    });
+
+    const paginate = paginateResults(orderData, page, pagesize);
+
+    const data = {
+      page: paginate.page,
+      pagesize: paginate.pagesize,
+      total: paginate.total,
+      items: paginate.items.map((item) => {
+        return {
+          id: item.id,
+          orderNo: item.orderNo || "",
+          userID: item.userID || 0,
+          time: item.created_at || "",
+          orderType: item.orderType || "",
+          number: item.number,
+          cabinetID: Number(item.cabinetID) || 0,
+          reason: item.reason || "",
+          cabinet: {
+            name: item.cabName || "",
+          },
+          user: {
+            name: item.userName || "",
+          },
+        };
+      }),
+    };
+
+    return Process("scripts.return.Success", data, "查询成功");
+  } catch (e) {
+    log.Error("获取退库单列表失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+function searchInboundOrReturnOrderByCodeAndName(
+  name,
+  code,
+  page,
+  pagesize,
+  searchQuery
+) {
+  try {
+    const query = searchQuery;
+    query.withs = {
+      user: {
+        query: {
+          select: ["name"],
+        },
+      },
+      cabinet: {
+        query: {
+          select: ["name"],
+        },
+      },
+      detail: {
+        query: {
+          select: ["id", "name", "code"],
+          wheres: [],
+          limit: 1,
+        },
+      },
+    };
+    if (name) {
+      query.withs.detail.query.wheres.push({
+        column: "name",
+        value: name,
+        op: "match",
+      });
+    }
+    if (code) {
+      query.withs.detail.query.wheres.push({
+        column: "code",
+        value: code,
+        op: "match",
+      });
+    }
+
+    const _rs = Process(
+      "models.hv3.log.inbound_and_return_order.Paginate",
+      query,
+      page,
+      pagesize + 9
+    );
+
+    // 过滤掉没有detail的项
+    _rs.data = _rs.data.filter((item) => item.detail && item.detail.length > 0);
+    return _rs;
+  } catch (e) {
+    log.Error("%v", "搜索入库/退库单失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 获取退库/入库单详情（根据ID）
+function getInboundOrReturnOrderDetail(ID) {
+  try {
+    const order = Process("models.hv3.log.inbound_and_return_detail.Get", {
+      wheres: [{ column: "inboundOutboundOrderID", value: ID }],
+      withs: {
+        cabinet: {
+          query: {
+            select: ["name"],
+          },
+        },
+      },
+      limit: 100000,
+    });
+
+    return Process("scripts.return.Success", order, "请求成功");
+  } catch (e) {
+    log.Error("%v", "获取退库单详情失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/** 获取取用记录列表（分页）
+ *
+ * @param.page {number} 页码
+ * @param.pagesize {number} 每页数量
+ * @param.userID {number} 用户ID
+ * @param.date {Array} 日期范围，格式为 [startDate, endDate]
+ * @param.recordOrderNumber {string} 记录单编号
+ * @param.cabinetId {number} 货柜ID
+ * @returns
+ */
+function getTakeOrder(params) {
+  try {
+    const {
+      page = 1,
+      pagesize = 10,
+      userID,
+      date,
+      recordOrderNumber,
+      cabinetId,
+    } = params;
+
+    // 构建查询条件
+    const query = {
+      wheres: [{ column: "isTake", value: 1 }],
+      orders: [{ column: "created_at", option: "desc" }],
+      withs: {
+        user: {
+          query: {
+            select: ["name"],
+          },
+        },
+        cabinet: {
+          query: {
+            select: ["name"],
+          },
+        },
+      },
+    };
+
+    // 处理过滤条件
+    if (userID) {
+      query.wheres.push({
+        column: "operatorId",
+        value: userID,
+      });
+    }
+    if (cabinetId) {
+      query.wheres.push({
+        column: "cabinetID",
+        value: Number(cabinetId),
+      });
+    }
+    if (date && date.length === 2) {
+      const [startDate, endDate] = date.sort();
+      query.wheres.push(
+        { column: "openDoorTime", value: `${startDate} 00:00:00`, op: "gt" },
+        { column: "openDoorTime", value: `${endDate} 23:59:59`, op: "lt" }
+      );
+    }
+    if (recordOrderNumber) {
+      query.wheres.push({
+        column: "id",
+        value: recordOrderNumber,
+        op: "match",
+      });
+    }
+    // 执行分页查询
+    const { data, total } = Process(
+      "models.hv3.log.take_and_return.Paginate",
+      query,
+      page,
+      pagesize
+    );
+
+    // 转换字段格式
+    const items = data.map((item) => ({
+      ...item,
+      isTake: item.isTake > 0 ? true : false,
+      isReturn: item.isReturn > 0 ? true : false,
+      takeNum: item.takedNum,
+      returnNum: item.returnNum,
+      cabinet: item.cabinet || { name: "" },
+      user: item.user || { name: "" },
+    }));
+
+    return Process(
+      "scripts.return.Success",
+      {
+        page: Number(page),
+        pagesize: Number(pagesize),
+        total,
+        items,
+      },
+      "请求成功"
+    );
+  } catch (e) {
+    log.Error("%v", "获取取用/归还单列表失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/** 根据ID 获取取用详情
+ * @param.ID {number} 取用/归还单ID
+ * @param.type {string} 类型，取值为'take'或'return'
+ * @returns
+ */
+function getTakeOrderDetail(ID, type) {
+  console.log("ID", ID, "type", type);
+  if (!ID) {
+    return Process(
+      "scripts.return.Error",
+      null,
+      400,
+      "请传入要查询的取用/归还单ID,当前ID=" + ID
+    );
+  }
+  if (!type || (type !== "return" && type !== "take")) {
+    return Process(
+      "scripts.return.Error",
+      null,
+      400,
+      "参数type只支持take或return:当前type=" + type
+    );
+  }
+  try {
+    const query = new Query("default");
+    const details = query.Get({
+      sql: {
+        stmt: "SELECT * FROM TakeAndReturnLogDetail WHERE operationRecordId = ? and type=? ",
+        args: [ID, type],
+      },
+    });
+    console.log("details", details);
+    const data = details.map((item) => {
+      return {
+        id: item.id,
+        rfid: item.rfid || "",
+        name: item.name || "",
+        code: item.code || "",
+        brand: item.brand || "",
+        spec: item.spec || "",
+        manufacturer: item.manufacturer || "",
+        unit: item.unit || "",
+        batch: item.batch || "",
+        number: item.number || 0,
+      };
+    });
+    return Process("scripts.return.Success", data, "请求成功");
+  } catch (e) {
+    log.Error("%v", "获取取用/归还单详情失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 公共查询条件构建器
+function buildBaseQuery(operationType, params) {
+  const { userID, orderNo, type, returnReason, date } = params;
+  const query = {
+    wheres: [{ column: "operationType", value: operationType }],
+    orders: [{ column: "created_at", option: "desc" }],
+    withs: {
+      user: { select: ["name"] },
+      cabinet: { select: ["name"] },
+    },
+  };
+
+  // 动态添加过滤条件
+  [
+    {
+      param: orderNo,
+      clause: { column: "orderNo", value: orderNo, op: "match" },
+    },
+    { param: userID, clause: { column: "userID", value: userID } },
+    { param: type, clause: { column: "orderType", value: type } },
+    {
+      param: returnReason,
+      clause: { column: "reason", value: returnReason, op: "match" },
+    },
+  ].forEach(({ param, clause }) => {
+    if (param !== undefined && param !== "") query.wheres.push(clause);
+  });
+
+  // 处理日期范围
+  if (date?.length === 2) {
+    const [start, end] = date.sort();
+    query.wheres.push(
+      { column: "created_at", value: `${start} 00:00:00`, op: "gt" },
+      { column: "created_at", value: `${end} 23:59:59`, op: "lt" }
+    );
+  }
+
+  return query;
+}
+
+// 新增公共分页处理函数
+function paginateResults(dataArray, page, pagesize) {
+  const start = (page - 1) * pagesize;
+  const end = start + pagesize;
+  return {
+    page,
+    pagesize,
+    total: dataArray.length,
+    items: dataArray.slice(start, end),
+  };
+}

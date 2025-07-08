@@ -1,0 +1,95 @@
+{
+  "name": "预警相关的接口",
+  "version": "1.0.0",
+  "description": "预警相关的接口",
+  "group": "expire",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "添加效期预警耗材",
+      "method": "POST",
+      "path": "/addExpirationWarningConsumables",
+      "description": "添加效期预警耗材",
+      "process": "scripts.hv3.expire.expire.addExpirationWarningConsumables",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID删除耗材效期预警值",
+      "method": "Delete",
+      "path": "/deleteExpirationWarningValueByID",
+      "description": "根据ID删除耗材效期预警值",
+      "process": "scripts.hv3.expire.expire.deleteExpirationWarningValueByID",
+      "in": [
+        "$query.ID"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID批量删除耗材效期预警值",
+      "method": "POST",
+      "path": "/batchDeleteNearExpiryWarningValue",
+      "description": "根据ID批量删除耗材效期预警值",
+      "process": "scripts.hv3.expire.expire.batchDeleteNearExpiryWarningValue",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "设置耗材效期预警值",
+      "method": "POST",
+      "path": "/setExpirationWarningValue",
+      "description": "设置耗材效期预警值",
+      "process": "scripts.hv3.expire.expire.setExpirationWarningValue",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取耗材效期预警值设置列表(系统设置页面)",
+      "method": "GET",
+      "path": "/getExpiryWarningSettingList",
+      "description": "获取耗材效期预警值设置列表(系统设置页面)",
+      "process": "scripts.hv3.expire.expire.getExpiryWarningSettingList",
+      "in": [
+        "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取耗材效期预警列表",
+      "method": "GET",
+      "path": "/getExpiryWarningList",
+      "description": "获取耗材效期预警列表",
+      "process": "scripts.hv3.expire.expire.getExpiryWarningList",
+      "in": [
+        "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

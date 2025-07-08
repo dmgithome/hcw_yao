@@ -1,0 +1,80 @@
+{
+  "name": "库存预警相关接口",
+  "version": "0.0.1",
+  "description": "库存预警相关接口",
+  "group": "stock",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "根据ID删除耗材库存预警值",
+      "method": "Delete",
+      "path": "/deleteStockWarningValueByID",
+      "description": "根据ID删除耗材库存预警值",
+      "process": "scripts.hv3.expire.inventoryAlert.deleteStockWarningValueByID",
+      "in": [
+        "$query.ID"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "添加库存预警耗材",
+      "method": "POST",
+      "path": "/addStockWarningConsumables",
+      "description": "添加库存预警耗材",
+      "process": "scripts.hv3.expire.inventoryAlert.addStockWarningConsumables",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "设置耗材库存预警值",
+      "method": "POST",
+      "path": "/setWarningValue",
+      "description": "设置耗材库存预警值",
+      "process": "scripts.hv3.expire.inventoryAlert.setWarningValue",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID批量删除库存预警值",
+      "method": "POST",
+      "path": "/batchDeleteStockWarningValueByID",
+      "description": "根据ID批量删除库存预警值",
+      "process": "scripts.hv3.expire.inventoryAlert.batchDeleteStockWarningValueByID",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取库存预警值设置列表",
+      "method": "GET",
+      "path": "/getStockWarningSettingList",
+      "description": "获取库存预警值设置列表",
+      "process": "scripts.hv3.expire.inventoryAlert.getStockWarningSettingList",
+      "in": [
+        "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

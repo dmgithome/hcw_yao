@@ -1,0 +1,66 @@
+{
+    "name": "异常记录",
+    "table": {
+      "name": "SystemExceptionRecords",
+      "comment": "错误日常记录"
+    },
+    "columns": [
+      {
+        "label": "ID",
+        "name": "id",
+        "type": "id",
+        "comment": "ID 编号"
+      },
+      {
+        "label": "异常货柜ID",
+        "name": "cabinetID",
+        "type": "integer",
+        "nullable": true
+      },
+      {
+        "label": "异常发生时间",
+        "name": "time",
+        "type": "datetime"
+      },
+      {
+        "label": "异常原因",
+        "name": "reason",
+        "type": "string",
+        "length": 255
+      },
+      {
+        "label": "异常状态码",
+        "name": "status",
+        "type": "string",
+        "length": 255,
+        "comment": "待总结"
+      },
+      {
+        "label": "异常类型",
+        "name": "type",
+        "type": "enum",
+        "option": ["hardwareCommunicationException", "networkException", "mqttConnectionException","spdException"],
+        "comment": "网络异常；mqtt连接异常；硬件连接异常;spd 请求异常"
+      },
+      {
+        "label": "异常位置",
+        "name": "position",
+        "type": "string",
+        "length": 255
+      }
+    ],
+    "relations": {
+      "cabinet":{
+        "type": "hasOne",
+        "model": "hv3.cabinet.cabinet",
+        "key": "id",
+        "foreign": "cabinetID",
+        "query": {
+          "select": ["id", "name"]
+        }
+      }
+    },
+    "option": {
+      "timestamps": true
+    }
+  }

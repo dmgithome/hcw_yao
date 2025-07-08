@@ -1,0 +1,103 @@
+{
+  "columns": [
+    {
+      "comment": "ID",
+      "label": "ID",
+      "name": "id",
+      "type": "id"
+    },
+    {
+      "comment": "货柜组名称",
+      "label": "货柜组名称",
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "comment": "仓库ID",
+      "label": "仓库ID",
+      "name": "rpId",
+      "type": "integer"
+    },
+    {
+      "comment": "仓库名称",
+      "label": "仓库名称",
+      "name": "rpName",
+      "type": "string"
+    },
+    {
+      "comment": "智能柜唯一ID",
+      "label": "智能柜唯一ID",
+      "name": "sdCode",
+      "type": "string"
+    },
+    {
+      "comment": "智能柜IP",
+      "label": "智能柜IP",
+      "name": "sdIp",
+      "type": "string"
+    },
+    {
+      "comment": "智能设备类型，1: RFID柜, 2: 智能货架, 3: 试剂柜",
+      "label": "智能设备类型",
+      "name": "sdType",
+      "type": "integer"
+    },
+    {
+      "comment": "主柜IP地址",
+      "label": "主柜IP地址",
+      "name": "addressIP",
+      "nullable": true,
+      "type": "string"
+    },
+    {
+      "name": "depID",
+      "type": "integer",
+      "label": "部门ID",
+      "comment": "部门ID",
+      "default": 1
+    },
+    {
+      "name": "groupType",
+      "type": "integer",
+      "label": "分组类型",
+      "comment": "分组方式，1-子码，2-院内码",
+      "default": 2
+    }
+  ],
+  "values": [
+    {
+      "id": 1,
+      "name": "高值柜测试货架组",
+      "rpId": 0,
+      "rpName": "高值柜测试货架组",
+      "sdIp": "",
+      "sdType": 0,
+      "sdCode": "supply_room_test",
+      "addressIP": "",
+      "depID": 1
+    }
+  ],
+  "relations": {
+    "dept": {
+      "type": "hasOne",
+      "model": "admin.dept",
+      "key": "id",
+      "foreign": "depID",
+      "query": {
+        "select": [
+          "id",
+          "name",
+          "address"
+        ]
+      }
+    }
+  },
+  "name": "智能柜与SPD仓库的绑定信息",
+  "table": {
+    "comment": "货柜组,货柜组与SPD仓库的绑定信息",
+    "name": "SmartCabinetBinding"
+  },
+  "option": {
+    "timestamps": true
+  }
+}

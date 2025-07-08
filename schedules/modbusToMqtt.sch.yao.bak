@@ -1,0 +1,7 @@
+{
+    "name": "每5分钟发送一次温湿度数据到mqtt",
+    "schedule": "*/5 * * * *",
+    "process": "scripts.coldchain.modbusToMqtt.modbusToMqtt",
+    "args": ["tcp://healthsource.top:8118","1","8","30001","8","dfsys.net:61181","hywlt72","E6T1C7QqjzzN","client/lljky@zd3/resp"]
+  }
+  

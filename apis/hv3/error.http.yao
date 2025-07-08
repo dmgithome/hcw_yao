@@ -1,0 +1,37 @@
+{
+    "name": "异常记录模块相关接口",
+    "version": "0.0.1",
+    "description": "异常记录模块相关接口",
+    "group": "error",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "获取异常记录列表(新)",
+            "method": "POST",
+            "path": "/getExceptionRecordList",
+            "description": "获取异常记录列表（POST版本）",
+            "process": "scripts.hv3.log.error.getErrorRecordList",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "添加异常记录",
+            "method": "POST",
+            "path": "/addErrorLog",
+            "description": "添加异常记录",
+            "process": "scripts.hv3.log.error.addErrorLog",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

@@ -1,0 +1,315 @@
+// 待上架单的相关操作
+
+// 根据 rfid 获取待上架耗材信息
+function getPendingInboundOrderByRfid(rfid) {
+  try {
+    if (!rfid) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "请传入要查询的耗材唯一码信息"
+      );
+    }
+    const pendingInboundOrder = Process(
+      "models.hv3.stock.pending_inbound_order.Get",
+      {
+        wheres: [{ column: "rfid", value: rfid }],
+      }
+    )[0];
+    if (!pendingInboundOrder) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "未查询到待上架耗材信息"
+      );
+    }
+    return Process(
+      "scripts.return.Success",
+      pendingInboundOrder,
+      "查询待上架耗材信息成功"
+    );
+  } catch (e) {
+    log.Error("%v", "根据 rfid 获取待上架耗材信息:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 从视图中获取待上架耗材信息
+function getPendingInboundOrderFromView() {
+  try {
+    // 获取上次记录的id
+    let rc = Process("models.hv3.setting.business.Get", { limit: 1 })[0];
+
+    let lastRecordID = rc ? rc.pendingInboundOrderLastRecordID : 0;
+
+    let _data = Process(
+      "scripts.hv3.connect_db.db.getPendingInboundOrder",
+      lastRecordID
+    );
+    if (_data.length === 0) {
+      console.log("暂无需要新的待上架单数据");
+
+      return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
+    }
+
+    return Process("scripts.return.Success", _data, "获取待上架耗材信息成功");
+  } catch (e) {
+    log.Error("%v", "从视图中获取待上架耗材信息:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 创建待上架单记录
+function createPendingInboundOrder(params) {
+  try {
+    //  判断params 是否是数组，如果是数组，就遍历数组，创建待上架单记录，如果不是数组，就直接创建待上架单记录
+
+    if (Array.isArray(params)) {
+      let errorItems = [];
+      let successCount = 0;
+      let failCount = 0;
+      params.forEach((item) => {
+        try {
+          // productionDate 需要转换成2024-05-02 格式
+
+          Process("models.hv3.stock.pending_inbound_order.Create", {
+            orderNo: item.orderNo,
+            name: item.name,
+            rfid: item.rfid,
+            spec: item.spec,
+            batch: item.batch,
+            code: item.code || "",
+            quantity: item.quantity || 1,
+            unit: item.unit || "",
+            productionDate: new Date(item.productionDate)
+              .toISOString()
+              .split("T")[0],
+            expiryDate: new Date(item.expiryDate).toISOString().split("T")[0],
+            type: "pending",
+            consumePermission: item.consumePermission || null,
+          });
+          successCount++;
+        } catch (e) {
+          failCount++;
+          errorItems.push({
+            ...item,
+            reason: e.message.includes("UNIQUE constraint failed")
+              ? "耗材信息已存在"
+              : e.message,
+          });
+        }
+      });
+
+      // 更新最后记录id
+      Process("models.hv3.setting.business.Update", 1, {
+        pendingInboundOrderLastRecordID: params[params.length - 1].id,
+      });
+
+      return Process(
+        "scripts.return.Success",
+        `${successCount} 个耗材添加成功， ${failCount} 个耗材添加失败`,
+        "创建待上架单记录成功"
+      );
+    }
+  } catch (e) {
+    log.Error("%v", "创建待上架单记录:" + e);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// // 更新待上架单记录
+function updatePendingInboundOrder() {
+  try {
+    let _data = getPendingInboundOrderFromView();
+
+    if (_data.status === 200) {
+      if (_data.data.length > 0) {
+        return createPendingInboundOrder(_data.data);
+      }
+    }
+    return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
+  } catch (e) {
+    log.Error("%v", "更新待上架单记录:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// // 获取未上架的待上架单
+function getPendingInboundOrder() {
+  try {
+    // 获取待上架单前需要更新待上架单
+    let _data = updatePendingInboundOrder();
+    if (_data.status !== 200) {
+      throw {
+        message: _data.message,
+        code: _data.status,
+      };
+    }
+
+    // 查询所有状态为pending的记录
+    const pendingOrders = Process(
+      "models.hv3.stock.pending_inbound_order.Get",
+      {
+        wheres: [{ column: "type", value: "pending" }],
+        orders: [{ column: "orderNo", order: "asc" }],
+        limit: 200000,
+      }
+    );
+
+    // 按订单号分组
+    const groupedData = pendingOrders.reduce((acc, item) => {
+      // 初始化订单分组
+      if (!acc[item.orderNo]) {
+        acc[item.orderNo] = {
+          orderNo: item.orderNo,
+          number: 0,
+          shelfedNumber: 0,
+          children: {},
+        };
+      }
+
+      // 按耗材名称分组
+      const nameKey = item.name;
+      if (!acc[item.orderNo].children[nameKey]) {
+        acc[item.orderNo].children[nameKey] = {
+          name: item.name,
+          number: 0,
+          shelfedNumber: 0,
+          children: [],
+        };
+      }
+
+      // 添加耗材详细信息
+      acc[item.orderNo].children[nameKey].children.push({
+        id: item.id,
+        name: item.name,
+        code: item.orderNo, // 根据需求将订单号作为code
+        rfid: item.rfid,
+        spec: item.spec,
+        batch: item.batch,
+        productionDate: new Date(item.productionDate)
+          .toISOString()
+          .split("T")[0],
+        expiryDate: new Date(item.expiryDate).toISOString().split("T")[0],
+        manufacturer: "待补充", // 模型中没有该字段，需确认数据来源
+        brand: "待补充", // 模型中没有该字段，需确认数据来源
+        number: 1, // 默认数量为1
+        isShelfed: false, // 默认未上架
+      });
+
+      // 更新计数器
+      acc[item.orderNo].number++;
+      acc[item.orderNo].children[nameKey].number++;
+
+      return acc;
+    }, {});
+
+    // 转换数据结构
+    const formattedData = Object.values(groupedData).map((order) => ({
+      ...order,
+      children: Object.values(order.children),
+    }));
+
+    return Process(
+      "scripts.return.Success",
+      formattedData,
+      "获取未上架的待上架单成功"
+    );
+  } catch (e) {
+    log.Error("%v", "获取未上架的待上架单:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+function getWarehousingOrderFromSPD(params) {
+  try {
+    let lastRecordID=params.id;
+    if(!lastRecordID){
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "请传入要查询的起始ID"
+      );
+    }
+    let data = Process(
+      "scripts.hv3.connect_db.db.getPendingInboundOrder",
+      lastRecordID
+    );
+    console.log(data);
+    return Process(
+      "scripts.return.Success",
+      data,
+      "从spd获取上架单成功"
+    );
+  }
+  catch (e) {
+    log.Error("%v", "从spd获取上架单失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+function getReturnOrderFromSpd(params) {
+  try {
+    let startDate=params.lastTime;
+    if(!startDate){
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "请传入要查询的起始时间"
+      );
+    }
+    //判断日期格式是否是2024-05-02 格式，如果不是，就转换成2024-05-02 格式，使用正则表达式判断
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "日期格式不正确，请传入2025-08-02 格式的日期"
+      );
+    }
+
+    const data = Process(
+      "scripts.hv3.connect_db.db.getPendingReturnOrder",
+      startDate
+    );
+     return Process(
+      "scripts.return.Success",
+      data,
+      "从spd获取退库单成功"
+    );
+    
+ 
+  }
+  catch (e) {
+    log.Error("%v", "从spd获取退库单失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 清空待上架表数据
+function clearPendingInboundOrder() {
+  try {
+    Process("models.hv3.stock.pending_inbound_order.DestroyWhere", {});
+    return Process(
+      "scripts.return.Success",
+      "清空待上架表数据成功",
+      "清空待上架表数据成功"
+    );
+  } catch (e) {
+    log.Error("%v", "清空待上架表数据失败:" + e.message);
+
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 重置转天
+function test() {
+  return Process(
+    "models.hv3.stock.pending_inbound_order.updateWhere",
+    { type: "completed" },
+    { type: "pending" }
+  );
+}
