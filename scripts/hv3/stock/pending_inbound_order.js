@@ -37,19 +37,18 @@ function getPendingInboundOrderByRfid(rfid) {
 }
 
 // 从视图中获取待上架耗材信息
-function getPendingInboundOrderFromView() {
+function getPendingInboundOrderFromView(startDate) {
   try {
-    // 获取上次记录的id
-    let rc = Process("models.hv3.setting.business.Get", { limit: 1 })[0];
-
-    let lastRecordID = rc ? rc.pendingInboundOrderLastRecordID : 0;
-
+    console.warn("从视图中获取待上架耗材信息");
+    // 获取上次记录的时间
+    
+console.warn("startDate:", startDate);
     let _data = Process(
       "scripts.hv3.connect_db.db.getPendingInboundOrder",
-      lastRecordID
+      startDate
     );
     if (_data.length === 0) {
-      console.log("暂无需要新的待上架单数据");
+      console.warn("暂无需要新的待上架单数据");
 
       return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
     }
@@ -120,10 +119,10 @@ function createPendingInboundOrder(params) {
 }
 
 // // 更新待上架单记录
-function updatePendingInboundOrder() {
+function updatePendingInboundOrder(startDate) {
   try {
-    let _data = getPendingInboundOrderFromView();
-
+    let _data = getPendingInboundOrderFromView(startDate);
+console.warn("updatePendingInboundOrder:", _data);
     if (_data.status === 200) {
       if (_data.data.length > 0) {
         return createPendingInboundOrder(_data.data);
@@ -225,20 +224,20 @@ function getPendingInboundOrder() {
 
 function getWarehousingOrderFromSPD(params) {
   try {
-    let lastRecordID=params.id;
-    if(!lastRecordID){
+    let beginDate=params.beginDate;
+    if(!beginDate){
       return Process(
         "scripts.return.Error",
         null,
         400,
-        "请传入要查询的起始ID"
+        "请传入要查询的开始时间"
       );
     }
     let data = Process(
       "scripts.hv3.connect_db.db.getPendingInboundOrder",
-      lastRecordID
+      beginDate
     );
-    console.log(data);
+    console.log("data",data);
     return Process(
       "scripts.return.Success",
       data,
