@@ -41,7 +41,8 @@ function update() {
 
       log.Info("开始更新待上架单");
       Process(
-        "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder"
+        "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",
+        startDate
       );
       log.Info("待上架单更新完成");
       log.Info("开始更新退库单");

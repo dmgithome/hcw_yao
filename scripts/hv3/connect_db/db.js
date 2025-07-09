@@ -1,16 +1,16 @@
 // 连接spd 数据库相关操作
 
 // 从视图中获取待上架耗材信息
-function getPendingInboundOrder(lastRecord) {
+function getPendingInboundOrder(beginDate) {
   try {
     var query = new Query("spd_view"); //可以指定不同的数据库connector
-
-    let _data = query.Get({
-      select: [],
-      wheres: [{ ":id": "id", ">": lastRecord }],
-      limit: 20000,
-      from: "view_pendinginboundorder",
+    const _data = query.Get({
+      sql: {
+        stmt: "SELECT * FROM view_pendinginboundorder WHERE createTime > ?",
+        args: [beginDate],
+      },
     });
+    
     return _data;
   } catch (e) {
     console.log("e:", e.message);

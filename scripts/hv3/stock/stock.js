@@ -1,4 +1,4 @@
-function wzh() {}
+ 
 
 // 检测库存表中关联的字典ID
 function checkDictionaryID() {
@@ -288,6 +288,9 @@ function paginateResults(dataArray, page, pagesize) {
 }
 
 function test1() {
+  const d=Process("utils.now.datetime");
+  console.log(d);
+
   const params = {
     name: "",
     code: "",
@@ -1418,6 +1421,19 @@ function getCallInventoryErrorHandle(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
+function wzh(){
+  const start= "2025-07-07 00:00:00";
+  const end= "2025-07-08 23:59:59";
+  const res = Process(
+    "models.hv3.log.TakeConfirm.Get",
+    {
+      wheres: [
+        { column: "confirmTime", value: start, op: "gt"  },
+        {column: "confirmTime", value: end, op: "lt"}
+      ],
+    });
+    console.log(res);
+}
 function getTakeOrReturnConfirm(params) {
   try {
     // 参数校验
@@ -1443,24 +1459,16 @@ function getTakeOrReturnConfirm(params) {
       wheres.push({ column: "isObjection", value: params.confirmType });
     }
     if (params.date?.length === 2) {
-      if (params.date[0] && params.date[1]) {
+     
         //验证日期格式是否是yyyy-MM-dd,不是则抛出错误
         if (!isValidDate(params.date[0]) || !isValidDate(params.date[1])) {
           throw new Error("日期格式错误，请使用 yyyy-MM-dd 格式");
         }
-        wheres.push(
-          {
-            column: "confirmTime",
-            value: params.date[0],
-            op: "gt",
-          },
-          {
-            column: "confirmTime",
-            value: params.date[1],
-            op: "lt",
-          }
-        );
-      }
+        const start=`${params.date[0]} 00:00:00`;
+        const end=`${params.date[1]} 23:59:59`;
+       wheres.push({ column: "confirmTime", value: start, op: "gt"  });
+       wheres.push({column: "confirmTime", value: end, op: "lt"});
+      
     }
     console.log("wheres:", wheres);
     // 分页查询
@@ -1468,6 +1476,7 @@ function getTakeOrReturnConfirm(params) {
       "models.hv3.log.TakeConfirm.Paginate",
       {
         wheres,
+        orders: [{ column: "created_at", option: "desc" }],
         withs: {
           user: { query: { select: ["name"] } },
         },
@@ -1513,8 +1522,8 @@ function getTakeOrReturnConfirmRecordDetailByID(id) {
     }
     console.log("record:", record);
     const ids = record.consumeConsumables || [];
-    if (!Array.isArray(ids) || ids.length === 0) {
-      throw new Error("保存取用归还id字段为空");
+    if (!Array.isArray(ids)) {
+      throw new Error("保存取用归还id字段不是数组");
     }
     const takeReturnList = Process(
       "models.hv3.log.take_and_return_detail.Get",
@@ -1567,6 +1576,7 @@ function getTakeOrReturnConfirmRecordDetailByID(id) {
 }
 function confirmOrDenyTakeAndReturn(params) {
   try {
+
     // 参数校验
     if (!params.id) throw new Error("缺少必要参数：操作记录ID");
 
@@ -1591,7 +1601,7 @@ function confirmOrDenyTakeAndReturn(params) {
     if (!user) throw new Error("用户不存在");
     takeConfirm.userID = Number(params.userID);
     takeConfirm.isObjection = params.isObjection;
-    takeConfirm.confirmTime = new Date();
+    takeConfirm.confirmTime =utils.now.date;
     if (params.signImage) {
       takeConfirm.signImage = params.signImage;
     }
@@ -1766,15 +1776,7 @@ function getTakeAndReturnConfirmList(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-function wzh() {
-  // Process("models.hv3.stock.return_order.save", {
-  //   rfids: ["2222222222", "33333333"],
-  //   orderNo: "E0003",
-  //   type: "pending",
-  // });
-  const inboundDetail = Process("models.hv3.log.take_and_return.Get", {});
-  console.log("inboundDetail:", inboundDetail);
-}
+ 
 //获取退库单
 function getReturnStockOrder() {
   try {

@@ -5,14 +5,16 @@ function Create() {
       return;
     }
     log.Info("生成前一天的取用归还确认记录单的时间到，开始执行定时任务");
-    const yesterday = new Date();
+    const today = Process("utils.now.datetime");
+    const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1); // 减去1天
-
+    // 格式化日期为 YYYY-MM-DD 格式，用于数据库查询 conditio
     const year = yesterday.getFullYear();
     const month = String(yesterday.getMonth() + 1).padStart(2, "0"); // 月份补零
     const day = String(yesterday.getDate()).padStart(2, "0"); // 日期补零
 
     const yesterdayFormat = `${year}-${month}-${day}`;
+    console.log("yesterdayFormat", yesterdayFormat);
     log.Info(
       `开始执行定时任务：生成前一天的取用归还确认记录[${yesterdayFormat}]`
     );
@@ -33,17 +35,16 @@ function Create() {
       ],
       select: ["id"],
     });
-    if (objIds.length === 0) {
-      log.Info(`没有找到${yesterdayFormat}的操作记录,退出创建确认记录`);
-      return;
+    let ids = [];
+    if (objIds.length > 0) {
+      ids = objIds.map((obj) => obj.id);
     }
-    const ids = objIds.map((obj) => obj.id);
     //创建确认
     const updateobj = {
       takeTime: yesterdayFormat,
       consumeConsumables: ids,
     };
-    console.log(updateobj);
+    console.log("创建操作确认记录",updateobj);
     log.Info(`创建操作确认记录,${JSON.stringify(updateobj)}`);
     const result = Process("models.hv3.log.TakeConfirm.Create", updateobj);
     console.log(`创建操作确认记录成功,id=${result}`);
