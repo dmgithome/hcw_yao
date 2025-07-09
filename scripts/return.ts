@@ -69,3 +69,8 @@ function Success(data, message) {
     data: data,
   };
 }
+
+function testConsole() {
+  console.warn("test warn");
+  return 1
+}

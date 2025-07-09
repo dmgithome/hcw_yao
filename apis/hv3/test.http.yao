@@ -1,0 +1,23 @@
+{
+    "name": "测试接口",
+    "version": "0.0.1",
+    "description": "测试script相关接口",
+    "group": "error",
+    "guard": "-",
+    "paths": [
+        {
+            "label": "测试Script脚本",
+            "method": "POST",
+            "path": "/testScript",
+            "description": "获取异常记录列表（POST版本）",
+            "process": "scripts.return.testConsole",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}
