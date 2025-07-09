@@ -20,9 +20,12 @@ function update() {
 
     let lastTime = sysconfigObj?.value;
     if (!lastTime) {
-      const date = new Date();
-      date.setDate(date.getDate() - 30); // 减30天
+      console.warn("没有值 ");
+      const today = Process("utils.now.datetime");
+      const date = new Date(today);
+      date.setDate(date.getDate() - 7); // 减去7天
       lastTime = date;
+      console.warn("lastTime:", lastTime);
     } else {
       //判断当前时刻是否大于上次更新时间+间隔时间
       const lastUpdate = new Date(lastTime); // 假设上次更新时间
@@ -34,7 +37,7 @@ function update() {
       if (now < nextUpdateTime) {
         return;
       }
-      console.log("更新上架单和退库单时间到，开始更新");
+      console.warn("更新上架单和退库单时间到，开始更新");
       log.Info("更新上架单和退库单时间到，开始更新");
       //lastUpdate时间格式是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
       const startDate = formatUTCTimeToLocal(lastUpdate); // 由于是 UTC 时间，需要转换为本地时间
@@ -63,8 +66,9 @@ function update() {
         value: lastUpdateTime,
       });
     }
+    console.warn("更新消耗单时间完成");
   } catch (e) {
-    console.log("侍上架单和退库单更新时报错:" + e.message);
+    console.warn("侍上架单和退库单更新时报错:" + e.message);
     log.Error("侍上架单和退库单更新时报错" + e.message);
   }
 }
