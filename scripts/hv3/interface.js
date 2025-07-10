@@ -159,7 +159,62 @@ function getInterfaceList() {
     );
   }
 }
+function test(){
+  getSpdUrlByName("所有仓库");
+}
+//按接口名称来获取系统设定的类型和spd接口对应的url地址
+function getSpdUrlByName(name) {
+  try {
+    if(!name){
+      throw new Exception("接口名称不能为空");
+    }
 
+    let data = Process("models.hv3.interface.interface.Get", {
+      wheres: [
+        {
+          column: "interfaceName",
+          value: "spd地址",
+        },
+      ],
+    })[0];
+    if (!data) {
+      throw new Exception("未找到对应的spd主地址");
+    }
+    let path=data.value;
+
+    data = Process("models.hv3.interface.interface.Get", {
+      wheres: [
+        {
+          column: "interfaceName",
+          value: name,
+        },
+      ],
+    })[0];
+    if (!data) {
+      throw new Exception("未找到接口名称对应的地址");
+    }
+    //判断是否以/结尾，如果不是则加上/
+    if(path.slice(-1)!=="/"){
+      path+="/";
+    }
+    path+=data.value;
+    console.warn("url",path);
+    data = Process("models.hv3.setting.system.Get", {
+    })[0];
+    if(!data){
+      return [0,path];
+    }
+    if(data.spdinterfaceType==1){
+      return [1,path];
+    }else {
+      return [0,path];
+    }
+  }
+  catch (e) {
+    log.Error("%v", "获取spd 地址接口失败:" + e.message);
+    throw new Exception(`获取spd 地址接口失败:${e.message}`);
+  }
+}
 // 获取spd 服务器地址接口
 function getSpdUrl() {
   try {

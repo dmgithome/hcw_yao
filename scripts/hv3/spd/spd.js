@@ -299,6 +299,41 @@ function SpdhttpPost(params, url, contentType) {
     throw error;
   }
 }
+//按第三方spd接口调用的post请求
+function SpdhttpPost2(params, url, contentType) {
+  const body = params;
+  console.log("spd申领请求地址", url);
+  log.Info("spd申领请求URL", url);
+  log.Info("spd申领请求参数", body);
+  console.log("body:", body);
+  if (!body) {
+    throw new Error("参数不能为空");
+  }
+  // 可选：添加请求头信息
+  const headers = {
+    "Content-Type": contentType || "application/json",
+  };
+  console.log("headers:", headers); // 打印 headers 以确认是否正确设置了 Content-Type
+  try {
+    const response = Process("http.post", url, body, null, null, headers);
+    log.Info("spd返回请求结果", response);
+    console.log(response);
+    if (response && response.code == 200) {
+      return {
+        message: response.msg,
+        code: 200,
+        data: response.data,
+      };
+    } else {
+      log.Error(`SPD接口调用失败:, ${response?.message},${url}`);
+      throw new Error(response?.message || "SPD接口调用失败");
+    }
+  } catch (error) {
+    log.Error(`SPD接口调用异常或超时:, ${error},${url}`);
+    console.log(`SPD接口调用异常或超时:, ${error},${url}`);
+    throw error;
+  }
+}
 function SpdhttpGet(url) {
   console.log("spd申领请求地址", url);
   log.Info("spd申领请求URL", url);

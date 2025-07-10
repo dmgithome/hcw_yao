@@ -1,11 +1,15 @@
 // 所有耗材字典信息相关操作
-
-let spdAddress = Process("scripts.hv3.spd.spd.getSpdUrl");
+function test() {
+  syncGoodsFromSpd("2024-09-11 00:00:00");
+}
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
 function syncGoodsFromSpd(startDate = null) {
   log.Info("开始同步更新spd 耗材字典信息");
   console.log("开始同步更新spd 耗材字典信息");
-  if (!spdAddress) {
+  const [type, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
+  console.warn("type", type);
+  console.warn("url", url);
+  if (!url) {
     return Process(
       "scripts.return.Error",
       null,
@@ -13,8 +17,6 @@ function syncGoodsFromSpd(startDate = null) {
       "请求失败,请先配置spd服务器地址"
     );
   }
-  let url = spdAddress + "/admin/foreign/sub/listGoods";
-
   try {
     if (startDate) {
       const datePattern = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
@@ -23,23 +25,29 @@ function syncGoodsFromSpd(startDate = null) {
           "startDate 参数格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式,如:2024-09-11 00:00:00"
         );
       }
-      url = `${url}?startDate=${startDate}`;
     }
-    console.log(url, url);
-    const response = Process("http.get", url);
+    let response = null;
+    if (type == 0) {
+      console.warn("使用方法1");
+      response= getGoodsDictionaryMethod1(url, startDate);
+    } else {
+      console.warn("使用方法2");
+      response= getGoodsDictionaryMethod2(url, startDate);
+    }
+    console.warn("response", response);
     const errorMsgList = [];
-    if (response.code && response.code === 200) {
+    if (response?.code && response.code === 200) {
       // 这里添加数据库更新逻辑（根据实际数据结构调整）
       const dbRecords = Process("models.hv3.dictionary.all.Get", {
         select: ["id", "subCode", "dictionaryStatus"],
         limit: 100000,
       });
-
+  
       // 构建数据库子编码映射
       const dbSubCodes = new Map(dbRecords.map((r) => [r.subCode, r]));
       // 过滤商品字典中的重复的子编码
       const seenSubCodes = new Set();
-      const uniqueItems = response.data.resultOBJ.filter((item) => {
+      const uniqueItems = response.data.filter((item) => {
         if (seenSubCodes.has(item.subCode)) {
           return false;
         }
@@ -66,7 +74,7 @@ function syncGoodsFromSpd(startDate = null) {
           dbSubCodes.delete(item.subCode); // 移除已处理记录
         } else {
           console.log(`添加记录 子编码:${item.subCode}`);
-
+  
           try {
             updateData.id = null;
             Process("models.hv3.dictionary.all.Create", updateData);
@@ -76,7 +84,7 @@ function syncGoodsFromSpd(startDate = null) {
           }
         }
       });
-
+  
       // 处理数据库中未返回的数据（认为是停用）
       dbSubCodes.forEach((value, subCode) => {
         // 添加空值检查
@@ -88,7 +96,7 @@ function syncGoodsFromSpd(startDate = null) {
           log.Error("未找到对应记录 subCode:%s", subCode);
         }
       });
-
+  
       return Process(
         "scripts.return.Success",
         "更新所有耗材字典信息成功",
@@ -100,7 +108,7 @@ function syncGoodsFromSpd(startDate = null) {
         "%v",
         "spd 同步更新耗材字典信息接口返回错误信息:" + response.resultMsg
       );
-
+  
       // 保存到异常记录表
       let writeLogRs = Process("scripts.hv3.log.error.addErrorLog", {
         reason:
@@ -123,6 +131,33 @@ function syncGoodsFromSpd(startDate = null) {
   }
 }
 
+function getGoodsDictionaryMethod2(url, startDate) {
+  let params={};
+  if(startDate){
+    params={ beginDate:startDate };
+  }
+  const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params,url);
+  return response;
+
+}
+function getGoodsDictionaryMethod1(url, startDate) {
+  if (startDate) {
+    url = `${url}?startDate=${startDate}`;
+  }
+  const response = Process("http.get", url);
+  if(response.code==200){
+    return {
+      code:200,
+      data: response.data.resultOBJ||[],
+      message: response.data.resultMsg,
+    }
+  }else{
+    throw new Error(response.data.resultMsg);
+  }
+}
+
+
+
 /**
  * 获取本地字典信息
  * @param {*} params
@@ -130,8 +165,7 @@ function syncGoodsFromSpd(startDate = null) {
  */
 function getLocalSpdInfo(params) {
   try {
-    let { code, name, spec, type, brand, page, pagesize, manufacturer } =
-      params;
+    let { code, name, spec, type, brand, page, pagesize, manufacturer } = params;
     // 构建查询条件
     let where = [];
     if (code) {
