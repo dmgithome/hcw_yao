@@ -73,8 +73,16 @@
             "id": 1,
             "type": "spdAddress",
             "interfaceChineseName": "地址",
-            "interfaceName": "apdAddress",
+            "interfaceName": "spd地址",
             "value": "http://192.168.143.34:9061",
+            "status": "enable"
+        },
+        {
+            "id": 2,
+            "type": "spd",
+            "interfaceChineseName": "耗材字典",
+            "interfaceName": "耗材字典",
+            "value": "/admin/foreign/sub/listGoods",
             "status": "enable"
         }
     ],
