@@ -7,8 +7,9 @@ function test() {
 function syncGoodsFromSpd(startDate = null) {
   log.Info("开始同步更新spd 耗材字典信息");
   console.log("开始同步更新spd 耗材字典信息,参数："+startDate);
-  const [type, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
-  console.warn("type", type);
+  const [spdtype,status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
+  console.warn("spdtype", spdtype);
+  console.warn("status", status);
   console.warn("url", url);
   if (!url) {
     return Process(
@@ -19,6 +20,9 @@ function syncGoodsFromSpd(startDate = null) {
     );
   }
   try {
+    if(!status){
+      throw new Error("耗材字典地址未启用");
+    }
     if (startDate) {
       //如果格式是 2024-09-11 这样，后添加00:00:00
       if (startDate.length === 10) {
@@ -32,7 +36,7 @@ function syncGoodsFromSpd(startDate = null) {
       }
     }
     let response = null;
-    if (type == 0) {
+    if (spdtype == 0) {
       console.warn("使用方法1");
       response= getGoodsDictionaryMethod1(url, startDate);
     } else {

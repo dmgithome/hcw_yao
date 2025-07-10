@@ -162,13 +162,14 @@ function getInterfaceList() {
 function test(){
   getSpdUrlByName("所有仓库");
 }
-//按接口名称来获取系统设定的类型和spd接口对应的url地址
+//按接口名称来获取系统设定的类型和spd接口对应的status和url地址
+//返回结果：[spdType,status,path]
 function getSpdUrlByName(name) {
   try {
     if(!name){
       throw new Exception("接口名称不能为空");
     }
-
+    let status=true;
     let data = Process("models.hv3.interface.interface.Get", {
       wheres: [
         {
@@ -181,7 +182,9 @@ function getSpdUrlByName(name) {
       throw new Exception("未找到对应的spd主地址");
     }
     let path=data.value;
-
+if(data.status!=="enable"){
+  status=false;
+}
     data = Process("models.hv3.interface.interface.Get", {
       wheres: [
         {
@@ -194,21 +197,29 @@ function getSpdUrlByName(name) {
       throw new Exception("未找到接口名称对应的地址");
     }
     //判断是否以/结尾，如果不是则加上/
-    if(path.slice(-1)!=="/"){
+    if(path.slice(-1)!=="/"&&data.value.slice(0,1)!=="/"){
       path+="/";
+    }
+    if(path.slice(-1)=="/"&&data.value.slice(0,1)=="/"){
+      path=path.slice(0,-1);
     }
     path+=data.value;
     console.warn("url",path);
+
+    if(data.status!=="enable"){
+      status=false;
+    }
     data = Process("models.hv3.setting.system.Get", {
     })[0];
+    let spdtype=0;
     if(!data){
-      return [0,path];
-    }
-    if(data.spdinterfaceType==1){
-      return [1,path];
+      spdtype=0;
+    }else if(data.spdinterfaceType==1){
+      spdtype=1;
     }else {
-      return [0,path];
+      spdtype=0;
     }
+    return [spdtype,status,path];
   }
   catch (e) {
     log.Error("%v", "获取spd 地址接口失败:" + e.message);
