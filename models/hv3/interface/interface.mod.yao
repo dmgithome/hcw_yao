@@ -33,7 +33,7 @@
         {
             "label": "接口名称",
             "name": "interfaceName",
-             "type": "enum",
+            "type": "enum",
             "option": [
                 "spd地址",
                 "所有仓库",

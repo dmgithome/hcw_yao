@@ -149,6 +149,13 @@
       "type": "string",
       "default": "03:00:00",
       "comment": "效期状态更新时间配置"
+    },
+    {
+      "label": "设定spd接口使用类型",
+      "name": "spdinterfaceType",
+      "type": "integer",
+      "default": 0,
+      "comment": "设定spd接口使用类型，0表示使用诺浦spd接口，1表示其它spd接口"
     }
   ],
   "values": [
@@ -175,7 +182,8 @@
       "pendingTime": 1,
       "dictionaryTime": "02:00",
       "dictionaryInterval": 10,
-      "expiryStatusTime": "03:00:00"
+      "expiryStatusTime": "03:00:00",
+      "spdinterfaceType": 0
     }
   ],
   "option": {
