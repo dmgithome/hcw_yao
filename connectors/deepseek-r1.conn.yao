@@ -1,9 +1,0 @@
-{
-    "label": "deepseek reasoner",
-    "type": "openai",
-    "options": {
-        "model": "deepseek-reasoner",
-        "key": "$ENV.DEEPSEEK_KEY",
-        "proxy": "https://api.deepseek.com"
-    }
-}

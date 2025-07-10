@@ -1,9 +1,0 @@
-{
-    "label": "deepseek r1 copilot",
-    "type": "openai",
-    "options": {
-        "model": "deepseek-r1",
-        "key": "$ENV.COPILOT_TENCENT_TOKEN",
-        "proxy": "$ENV.COPILOT_TENCENT_HOST"
-    }
-}

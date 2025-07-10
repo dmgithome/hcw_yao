@@ -1,0 +1,9 @@
+{
+    "label": "deepseek r1 70b",
+    "type": "openai",
+    "options": {
+        "model": "deepseek-r1-distill-llama-70b",
+        "key": "$ENV.BAILIAN_KEY",
+        "proxy": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    }
+}
