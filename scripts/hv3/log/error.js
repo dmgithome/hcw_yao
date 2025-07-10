@@ -4,13 +4,13 @@
 // 添加错误异常记录
 function addErrorLog(params) {
     try {
-        let { cabinetID = "", reason, status, type, position } = params;
+        let { cabinetID = "", reason, status, type, position,datetime } = params;
         if (!["hardwareCommunicationException", "networkException", "mqttConnectionException", "spdException"].includes(type)) {
             throw new Error("type参数错误");
         }
 
         // 获取当前时间YYYY-MM-DD HH:MM:SS格式
-        let time = new Date().toISOString();
+        let time = datetime || Process("utils.now.datetime")
 
         Process('models.hv3.log.error.Create', {
             cabinetID: cabinetID || "",

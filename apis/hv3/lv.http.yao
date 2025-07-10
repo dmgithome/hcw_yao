@@ -9,6 +9,7 @@
       "label": "获取低值柜首页信息",
       "method": "GET",
       "path": "/getHomepage",
+      "guard": "-",
       "description": "获取低值柜首页信息",
       "process": "scripts.hv3.lv.home.getHomepage",
       "in": [],
