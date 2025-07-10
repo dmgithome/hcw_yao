@@ -1,12 +1,12 @@
 // 所有耗材字典信息相关操作
 function test() {
-  //yncGoodsFromSpd("2024-09-11 00:00:00");
-  syncGoodsFromSpd();
+  syncGoodsFromSpd("2024-09-11");
+  //syncGoodsFromSpd();
 }
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
 function syncGoodsFromSpd(startDate = null) {
   log.Info("开始同步更新spd 耗材字典信息");
-  console.log("开始同步更新spd 耗材字典信息");
+  console.log("开始同步更新spd 耗材字典信息,参数："+startDate);
   const [type, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
   console.warn("type", type);
   console.warn("url", url);
@@ -20,6 +20,10 @@ function syncGoodsFromSpd(startDate = null) {
   }
   try {
     if (startDate) {
+      //如果格式是 2024-09-11 这样，后添加00:00:00
+      if (startDate.length === 10) {
+        startDate += " 00:00:00";
+      }
       const datePattern = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
       if (!datePattern.test(startDate)) {
         throw new Error(
@@ -135,8 +139,11 @@ function syncGoodsFromSpd(startDate = null) {
 function getGoodsDictionaryMethod2(url, startDate) {
   let params={};
   if(startDate){
-    params={ beginDate:startDate };
+    params={ 
+      beginDate:startDate
+     };
   }
+  console.log("beginDate",params);
   const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params,url);
   return response;
 
