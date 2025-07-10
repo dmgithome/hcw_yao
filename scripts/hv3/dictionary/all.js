@@ -1,6 +1,7 @@
 // 所有耗材字典信息相关操作
 function test() {
-  syncGoodsFromSpd("2024-09-11 00:00:00");
+  //yncGoodsFromSpd("2024-09-11 00:00:00");
+  syncGoodsFromSpd();
 }
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
 function syncGoodsFromSpd(startDate = null) {
@@ -34,7 +35,7 @@ function syncGoodsFromSpd(startDate = null) {
       console.warn("使用方法2");
       response= getGoodsDictionaryMethod2(url, startDate);
     }
-    console.warn("response", response);
+    console.warn("response:::", response);
     const errorMsgList = [];
     if (response?.code && response.code === 200) {
       // 这里添加数据库更新逻辑（根据实际数据结构调整）

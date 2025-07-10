@@ -316,15 +316,16 @@ function SpdhttpPost2(params, url, contentType) {
   console.log("headers:", headers); // 打印 headers 以确认是否正确设置了 Content-Type
   try {
     const response = Process("http.post", url, body, null, null, headers);
-    log.Info("spd返回请求结果", response);
-    console.log(response);
+    log.Info("spd返回请求结果:", response);
+    console.log("spd返回请求结果:",response);
     if (response && response.code == 200) {
       return {
-        message: response.msg,
-        code: 200,
-        data: response.data,
+        message: response.data.msg,
+        code: response.data.code,
+        data: response.data.data,
       };
     } else {
+      console.log("spd接口调用失败:", response);
       log.Error(`SPD接口调用失败:, ${response?.message},${url}`);
       throw new Error(response?.message || "SPD接口调用失败");
     }
