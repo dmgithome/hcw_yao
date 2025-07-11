@@ -20,6 +20,11 @@ function createApplyOrder(params) {
       }
       userNname = user.name;
     }
+    //获取科室申领接口信息
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "科室申领");
+    if (!status) {
+      throw new Error("科室申领未配置或未启用");
+    }
 
     //1、调用spd接口
 
@@ -32,6 +37,7 @@ function createApplyOrder(params) {
       log.Error("科室申领，请先绑定仓库");
       return Process("scripts.return.Error", null, 400, "请先绑定仓库");
     }
+    const sdCode = cabgroup.sdCode;
     const rpId = cabgroup.rpId;
     const repositoryName = cabgroup.rpName || "";
     const list = params.suppliesList.map((item) => {
@@ -43,12 +49,15 @@ function createApplyOrder(params) {
         log.Error(`科室申领，未找到子编码为 ${item.code} 的耗材`);
         throw new Error(`未找到子编码为 ${item.code} 的耗材`);
       }
+      let spmId = consumable.spmId || "0";
+      let spsId = consumable.spsId || "0";
       return {
         num: item.num, // 使用用户输入的num
-        spmId: consumable.spmId || 0,
-        spsId: consumable.spsId || 0,
+        spmId: spmId+"",
+        spsId: spsId+"",
         hospId: consumable.hospId || 0,
         comment: "",
+        code: item.code,
       };
     });
     if (!list || list?.length == 0) {
@@ -61,23 +70,36 @@ function createApplyOrder(params) {
       isSubmit: true, // 默认提交
       rpId: rpId, // 仓库ID
       suppliesList: list,
+      sdCode: sdCode
     };
     let spdSccess = false;
     let spdResponseMsg = "";
     try {
       // 调用spd接口
-      const spdResponse = Process(
-        "scripts.hv3.spd.spd.sentApplyOrderToSpd",
-        spdParams
-      );
-      spdSccess = spdResponse.success;
-      spdResponseMsg = spdResponse.message;
-      if (spdSccess) {
-        log.Info("spd申领成功");
-        console.log("spd申领成功");
+      if (spdtype == 0) {
+        //调用诺诺接口
+        console.log("调用诺浦接口");
+        const spdResponse = Process(
+          "scripts.hv3.spd.spd.sentApplyOrderToSpd",
+          spdParams
+        );
+        spdSccess = spdResponse.success;
+        spdResponseMsg = spdResponse.message;
+        if (spdSccess) {
+          log.Info("spd申领成功");
+          console.log("spd申领成功");
+        } else {
+          log.Error("spd申领失败", spdParams.message);
+          console.log("spd申领失败");
+        }
       } else {
-        log.Error("spd申领失败", spdParams.message);
-        console.log("spd申领失败");
+        //调用第三方spd接口
+        console.log("调用第三方spd接口");
+       
+        console.log("spdParams", spdParams);
+        const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", spdParams, url);
+        spdSccess = response.code == 200;
+        spdResponseMsg = response.message;
       }
     } catch (e) {
       spdSccess = false;
@@ -248,16 +270,16 @@ function getAutoRule() {
 
     const data = rule
       ? {
-          id: rule.id,
-          triggerType: rule.triggerType,
-          isTriggerAtLowStock: rule.isTriggerAtLowStock,
-          lowStockTime: rule.lowStockTime,
-          isTriggerByFixtime: rule.isTriggerByFixtime,
-          fixtime: rule.fixtime,
-          fixedWeek: rule.fixedWeek || [],
-          lastModifiedBy: rule.lastModifiedBy,
-          lastModifiedName: rule.lastModifiedName,
-        }
+        id: rule.id,
+        triggerType: rule.triggerType,
+        isTriggerAtLowStock: rule.isTriggerAtLowStock,
+        lowStockTime: rule.lowStockTime,
+        isTriggerByFixtime: rule.isTriggerByFixtime,
+        fixtime: rule.fixtime,
+        fixedWeek: rule.fixedWeek || [],
+        lastModifiedBy: rule.lastModifiedBy,
+        lastModifiedName: rule.lastModifiedName,
+      }
       : null;
 
     return Process("scripts.return.Success", data, "自动申领规则获取成功");
