@@ -84,6 +84,94 @@
             "interfaceName": "耗材字典",
             "value": "/admin/foreign/sub/listGoods",
             "status": "enable"
+        },
+        {
+            "id": 3,
+            "type":"spd",
+            "interfaceChineseName":  "唯一码查询",
+            "interfaceName": "唯一码查询",
+            "value": "/admin/SPD/Device/HighCost/QueryStock",
+            "status": "enable"
+        },
+        {
+            "id": 4,
+            "type": "spd",
+            "interfaceChineseName": "科室申领",
+            "interfaceName": "科室申领",
+            "value": "/admin/foreign/sub/Apply",
+            "status": "enable"
+        },
+        {
+            "id": 5,
+            "type": "spd",
+            "interfaceChineseName": "提交无单入库",
+            "interfaceName": "提交无单入库",
+            "value": "/admin/foreign/sub/AddNoOrder",
+            "status": "enable"
+        },
+        {
+            "id": 6,
+            "type": "spd",
+            "interfaceChineseName": "提交无单退库",
+            "interfaceName": "提交无单退库",
+            "value": "/admin/foreign/sub/ReturnNoOrder",
+            "status": "enable"
+        },
+        {
+            "id": 7,
+            "type": "spd",
+            "interfaceChineseName": "提交取用归还",
+            "interfaceName": "提交取用归还",
+            "value": "/admin/foreign/sub/Return",
+            "status": "enable"
+        },
+        {
+            "id": 8,
+            "type": "spd",
+            "interfaceChineseName": "获取消耗单",
+            "interfaceName": "获取消耗单",
+            "value": "/admin/foreign/sub/QueryConsume",
+            "status": "enable"
+        },
+        {
+            "id": 9,
+            "type": "spd", 
+            "interfaceChineseName": "获取退库单",
+            "interfaceName": "获取退库单",
+            "value": "/admin/foreign/sub/QueryReturn",
+            "status": "enable"
+        },
+        {
+            "id": 10,
+            "type": "spd",
+            "interfaceChineseName": "获取上架单",
+            "interfaceName": "获取上架单",
+            "value": "/admin/foreign/repository/getAllRepositoryTree",
+            "status": "enable"
+        },
+        {
+            "id": 11,
+            "type": "spd",
+            "interfaceChineseName": "绑定仓库",
+            "interfaceName": "绑定仓库",
+            "value": "/admin/foreign/bd/add",
+            "status": "enable"
+        },
+        {
+            "id": 12,
+            "type": "spd",
+            "interfaceChineseName": "解绑仓库",
+            "interfaceName": "解绑仓库",
+            "value": "/admin/foreign/bd/un/bind",
+            "status": "enable"
+        },
+        {
+            "id": 13,
+            "type": "spd",
+            "interfaceChineseName": "所有仓库",
+            "interfaceName": "所有仓库",
+            "value": "/admin/foreign/repository/getAllRepositoryTree",
+            "status": "enable"
         }
     ],
     "option": {
