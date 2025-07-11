@@ -13,23 +13,52 @@ function getSpdUrl() {
  * @returns
  */
 function getAllRepositoryTree() {
-  const spdUrl = getSpdUrl();
-  const url = spdUrl + "/admin/foreign/repository/getAllRepositoryTree"; // 请替换为实际的请求地址
-
-  // 可选：添加请求头信息
-  const headers = {
-    "Content-Type": "application/json",
-  };
-
   try {
-    const response = Process("http.get", url);
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "所有仓库");
+    if (!status) {
+      throw new Error("所有仓库未配置或未启用");
+    }
+    const data = Process("models.hv3.setting.system.Get", {})[0];
+    if (!data) {
+      throw new Error("系统设置未配置");
+    }
+    let sdType = 0;
+    if (data.systemApplicationScene == "highValueCabinet") {
+      sdType = 1;
+    } else if (data.systemApplicationScene == "lowValueCabinet") {
+      sdType = 2;
+    } else if (data.systemApplicationScene == "consumableHouse") {
+      sdType = 3;
+    }
 
-    const formattedData = {
-      status: 200,
-      message: "请求成功",
-      data: response.data.resultOBJ,
-    };
-    return formattedData;
+    if(spdtype==0){
+      //调用诺诺接口
+      
+      url+=`?type=${sdType}`;
+      const response = Process("http.get", url);
+      const formattedData = {
+        status: 200,
+        message: "请求成功",
+        data: response.data.resultOBJ,
+      };
+      return formattedData;
+    }else{
+      //调用第三方spd接口
+      
+        params = {
+          sdType: sdType
+        };
+   
+      console.log("beginDate", params);
+      const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+      const formattedData = {
+        status: 200,
+        message: "请求成功",
+        data: response.data,
+      };
+      return formattedData;
+    }
+
   } catch (e) {
     log.Error("%v", "获取spd仓库列表失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -317,7 +346,7 @@ function SpdhttpPost2(params, url, contentType) {
   try {
     const response = Process("http.post", url, body, null, null, headers);
     log.Info("spd返回请求结果:", response);
-    console.log("spd返回请求结果:",response);
+    console.log("spd返回请求结果:", response);
     if (response && response.code == 200) {
       return {
         message: response.data.msg,
