@@ -117,17 +117,49 @@ function createPendingInboundOrder(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-
+function test1(){
+  updatePendingInboundOrder("2024-05-01");
+}
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
+  console.warn("时间",startDate );
   try {
-    let _data = getPendingInboundOrderFromView(startDate);
-console.warn("updatePendingInboundOrder:", _data);
-    if (_data.status === 200) {
-      if (_data.data.length > 0) {
-        return createPendingInboundOrder(_data.data);
+    //按第三方接口还是诺浦接口获取
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
+    if (!status) {
+      throw new Error("获取上架单未配置或未启用");
+    }
+    if (spdtype == 0) {
+      //调用诺诺接口
+      let _data = getPendingInboundOrderFromView(startDate);
+      if (_data.status === 200) {
+        if (_data.data.length > 0) {
+          return createPendingInboundOrder(_data.data);
+        }
+      }
+    } else {
+      //调用第三方spd接口
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode){
+        throw new Error("未查询到智能柜绑定信息");
+      }
+      let params = {};
+      if (startDate) {
+        params = {
+          beginDate: startDate,
+          sdCode:sdCode
+        };
+      }
+      console.log("params", params);
+      const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+      if (response.status === 200) {
+        if (response.data.length > 0) {
+          return createPendingInboundOrder(response.data);
+        }
       }
     }
+ 
+   
     return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);

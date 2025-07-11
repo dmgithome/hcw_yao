@@ -173,3 +173,14 @@ function getDepartment() {
     return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);
   }
 }
+//获取货柜组绑定的sdCode
+function getBindSdCode(){
+  let cabinetGroup = Process(
+    "models.hv3.cabinet.smart_cabinet_bind.Get",
+    {}
+  )[0];
+  if (!cabinetGroup || !cabinetGroup.sdCode) {
+    throw new Error("未查询到智能柜绑定信息");
+  }
+  return cabinetGroup.sdCode;
+}
