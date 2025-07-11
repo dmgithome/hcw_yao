@@ -20,7 +20,7 @@ function Get() {
     let lastTime = consumeTimeObj?.value;
     if (!lastTime) {
       const date = new Date();
-      date.setDate(date.getDate() - 30); // 减30天
+      date.setDate(date.getDate() - 7); // 减7天
       lastTime = date;
     } else {
       //判断当前时刻是否大于上次更新时间+间隔时间
@@ -39,10 +39,38 @@ function Get() {
       `系统设定按间隔${consumeInterval}分钟获取消耗单时间到，开始获取消耗单，上次更新时间${lastTime}`
     );
     //获取消耗单日志
-    const consumableLog = Process(
-      "scripts.hv3.connect_db.db.getConsumableLog",
-      lastTime
-    );
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取消耗单");
+    let consumableLog = [];
+    if(spdtype == 0) {
+      //调用诺诺接口
+      const res = Process(
+        "scripts.hv3.connect_db.db.getConsumableLog",
+        lastTime
+      );
+      if(res.length > 0) {
+        consumableLog = res;
+      }
+    } else {
+      //调用第三方spd接口
+      if (!status) {
+        throw new Error("获取上架单未配置或未启用");
+      }
+      //调用第三方spd接口
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode) {
+        throw new Error("未查询到智能柜绑定信息");
+      }
+      let params = {};
+      if (startDate) {
+        params = {
+          beginDate: startDate,
+          sdCode: sdCode
+        };
+      }
+      console.log("params", params);
+      const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+    }
+    
     if (consumableLog && consumableLog.length > 0) {
       log.Info("消耗单:" + consumableLog);
       const latestTime = new Date();
@@ -61,7 +89,7 @@ function Get() {
         Process("models.hv3.log.consumable_log.create", item);
       });
       //记录消耗更新的时间
-      const lastUpdateTime = new Date();
+      const lastUpdateTime = Process("utils.now.datetime");
       const sysconfigConsumeId = consumeTimeObj?.id;
 
       if (sysconfigConsumeId) {

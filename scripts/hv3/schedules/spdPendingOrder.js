@@ -53,7 +53,7 @@ function update() {
       log.Info("退库单更新完成");
     }
     //记录消耗更新的时间
-    const lastUpdateTime = new Date();
+    const lastUpdateTime = Process("utils.now.datetime");
     const sysconfigConsumeId = sysconfigObj?.id;
     if (sysconfigConsumeId) {
       Process("models.hv3.setting.sysconfig.save", {
@@ -77,9 +77,7 @@ function updateReturnOrder(startDate) {
     //获取spd的退库单
 
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取退库单");
-    if (!status) {
-      throw new Error("获取上架单未配置或未启用");
-    }
+  
     let _data=[];
     if (spdtype == 0) {
       //调用诺诺接口
@@ -92,6 +90,9 @@ function updateReturnOrder(startDate) {
       }
     } else {
       //调用第三方spd接口
+      if (!status) {
+        throw new Error("获取上架单未配置或未启用");
+      }
       const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
       if (!sdCode) {
         throw new Error("未查询到智能柜绑定信息");

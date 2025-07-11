@@ -1,5 +1,6 @@
 //按系统设定更新字典，如果是全量更新，则不需要增量更新，否则增量更新
 function update() {
+  console.log("开始执行字典自动更新");
   try {
     if (IsFullUpdateTime()) {
       //全量更新
@@ -68,24 +69,19 @@ function IsIncrementTime() {
     FullUpdate();
   } else {
     //判断当前时刻是否大于上次更新时间+间隔时间
-    const lastUpdate = new Date(lastTime); // 假设上次更新时间
-
-    // 计算 "上次更新时间 + 间隔 分钟"
-    const nextUpdateTime = new Date(
-      lastUpdate.getTime() + dictionaryInterval * 60000
-    );
-    const now = new Date(); // 当前时间
-    if (now < nextUpdateTime) {
+   if(!isUpdateDate(lastTime,dictionaryInterval)) {
+      console.log("没有到更新时间");
       return false;
     }
-
-    //lastUpdate时间格式是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
-    const startDate = formatUTCTimeToLocal(lastUpdate); // 由于是 UTC 时间，需要转换为本地时间
+    console.log("到了下次更新的时间");
+    //格式化时间
+   lastTime= formatLastUpdateTime(lastTime); // 假设上次更新时间
     //执行增量更新
-    IncrementUpdate(startDate);
+    IncrementUpdate(lastTime);
   }
   //记录消耗更新的时间
-  const lastUpdateTime = new Date();
+  const lastUpdateTime = Process("utils.now.datetime");
+
   const sysconfigConsumeId = sysconfigObj?.id;
   if (sysconfigConsumeId) {
     Process("models.hv3.setting.sysconfig.save", {
@@ -100,6 +96,7 @@ function IsIncrementTime() {
   }
   return true;
 }
+
 function FullUpdate() {
   log.Info("开始执行字典全量更新");
   Process("scripts.hv3.dictionary.all.syncGoodsFromSpd");
@@ -109,6 +106,31 @@ function IncrementUpdate(startDate = null) {
   log.Info("开始执行字典增量更新");
   Process("scripts.hv3.dictionary.all.syncGoodsFromSpd", startDate);
   log.Info("开始执行字典增量更新完成");
+}
+
+//判断是否到达更新时间
+function isUpdateDate(lastTime,Interval){
+  const lastUpdate = new Date(lastTime); // 假设上次更新时间
+  console.log("上次更新时间", lastUpdate);
+  // 计算 "上次更新时间 + 间隔 分钟"
+  const nextUpdateTime = new Date(
+    lastUpdate.getTime() + Interval * 60000
+  );
+  console.log("下次更新时间", nextUpdateTime);
+  const now = new Date(); // 当前时间
+  console.log("时间", now, nextUpdateTime);
+  if (now < nextUpdateTime) {
+    return false;
+  }
+  return true;
+}
+//格式时间
+function formatLastUpdateTime(lastTime) {
+   //lastTime格式是2025-07-01 03:24:02 使用正则验证，就不需要转换，如果是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
+   if (!(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/.test(lastTime))) {
+    return formatUTCTimeToLocal(lastTime); // 由于是 UTC 时间，需要转换为本地时间
+  }
+  return lastTime;
 }
 //格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
 function formatUTCTimeToLocal(utcTimeString) {
@@ -126,7 +148,8 @@ function formatUTCTimeToLocal(utcTimeString) {
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 function test() {
-  const now = "2025-07-01T03:24:02.862Z"; // 当前时间（本地时区）
-  let startDate = formatUTCTimeToLocal(now);
-  IncrementUpdate(startDate);
+ // const now = "2025-07-01T03:24:02.862Z"; // 当前时间（本地时区）
+  const now = "2025-07-01 03:24:02"; // 当前时间（本地时区）
+  let startDate = formatLastUpdateTime(now);
+ console.log("startDate:", startDate);
 }

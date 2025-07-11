@@ -507,7 +507,7 @@ function getUserDeptSelectData() {
 
 function setLastLoginDate() {
   try {
-    const date = new Date();
+    const date =Process("utils.now.datetime");
 
     Process(
       "models.hv3.setting.sysconfig.updatewhere",

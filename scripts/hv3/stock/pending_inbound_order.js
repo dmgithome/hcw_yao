@@ -118,16 +118,19 @@ function createPendingInboundOrder(params) {
   }
 }
 function test1(){
-  updatePendingInboundOrder("2024-05-01");
+  let d = Process("utils.now.datetime");
+  console.warn("d:", d);
+  let dd= new Date(d);
+  console.warn("dd:", dd);
+  let ddd=new Date();
+  console.warn("ddd:", ddd);
 }
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
   try {
     //按第三方接口还是诺浦接口获取
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
-    if (!status) {
-      throw new Error("获取上架单未配置或未启用");
-    }
+  
     if (spdtype == 0) {
       //调用诺诺接口
       let _data = getPendingInboundOrderFromView(startDate);
@@ -138,6 +141,9 @@ function updatePendingInboundOrder(startDate) {
       }
     } else {
       //调用第三方spd接口
+      if (!status) {
+        throw new Error("获取上架单未配置或未启用");
+      }
       const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
       if (!sdCode){
         throw new Error("未查询到智能柜绑定信息");
