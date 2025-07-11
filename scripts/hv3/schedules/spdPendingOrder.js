@@ -74,15 +74,46 @@ function update() {
 }
 function updateReturnOrder(startDate) {
   try {
-    console.log("startDate:", startDate);
     //获取spd的退库单
-    let _data = Process(
-      "scripts.hv3.connect_db.db.getPendingReturnOrder",
-      startDate
-    );
-    if (_data.length === 0) {
+
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取退库单");
+    if (!status) {
+      throw new Error("获取上架单未配置或未启用");
+    }
+    let _data=[];
+    if (spdtype == 0) {
+      //调用诺诺接口
+      let res = Process(
+        "scripts.hv3.connect_db.db.getPendingReturnOrder",
+        startDate
+      );
+      if (_data.length > 0) {
+        _data=res;
+      }
+    } else {
+      //调用第三方spd接口
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode) {
+        throw new Error("未查询到智能柜绑定信息");
+      }
+      let params = {};
+      if (startDate) {
+        params = {
+          beginDate: startDate,
+          sdCode: sdCode
+        };
+      }
+      console.log("params", params);
+      const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+      if (response.code == 200) {
+        _data=response.data;
+      }
+    }
+    if(_data.length===0){
+      console.log("没有需要更新的退库单");
       return;
     }
+    log.Info("开始更新退库单");
     //[{orderNo,rfid,destination},{}]这种对象构造成[{orderNo,[rfid,rfid2],destination}],orderNo_destination为组
     let groupData = _data.reduce((acc, item) => {
       const key = `${item.orderNo}_${item.destination}`;
@@ -109,6 +140,7 @@ function updateReturnOrder(startDate) {
         log.Error(`${item.orderNo} 退库单创建失败:${e.message}`);
       }
     });
+    log.Info("退库单更新完成");
   } catch (e) {
     console.log("退库单更新执行中报错:" + e.message);
     log.Error("退库单更新执行中报错:" + e.message);

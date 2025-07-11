@@ -122,7 +122,6 @@ function test1(){
 }
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
-  console.warn("时间",startDate );
   try {
     //按第三方接口还是诺浦接口获取
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
@@ -152,14 +151,12 @@ function updatePendingInboundOrder(startDate) {
       }
       console.log("params", params);
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
-      if (response.status === 200) {
+      if (response.code == 200) {
         if (response.data.length > 0) {
           return createPendingInboundOrder(response.data);
         }
       }
     }
- 
-   
     return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);
