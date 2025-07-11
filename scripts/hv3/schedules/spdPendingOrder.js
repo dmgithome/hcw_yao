@@ -20,7 +20,6 @@ function update() {
 
     let lastTime = sysconfigObj?.value;
     if (!lastTime) {
-      console.warn("没有值 ");
       const today = Process("utils.now.datetime");
       const date = new Date(today);
       date.setDate(date.getDate() - 7); // 减去7天
@@ -28,28 +27,20 @@ function update() {
       console.warn("lastTime:", lastTime);
     } else {
       //判断当前时刻是否大于上次更新时间+间隔时间
-      const lastUpdate = new Date(lastTime); // 假设上次更新时间
-
-      // 计算 "上次更新时间 + 间隔 分钟"
-      const nextUpdateTime = new Date(lastUpdate.getTime() + interval * 60000);
-      const now = new Date(); // 当前时间
-
-      if (now < nextUpdateTime) {
-        return;
+      if (!isUpdateDate(lastTime, interval)) {
+        console.log("没有到更新时间");
+        return false;
       }
-      console.warn("更新上架单和退库单时间到，开始更新");
       log.Info("更新上架单和退库单时间到，开始更新");
-      //lastUpdate时间格式是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
-      const startDate = formatUTCTimeToLocal(lastUpdate); // 由于是 UTC 时间，需要转换为本地时间
-
-      log.Info("开始更新待上架单");
+      //格式化时间
+      lastTime = formatLastUpdateTime(lastTime); // 假设上次更新时间
       Process(
         "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",
-        startDate
+        lastTime
       );
       log.Info("待上架单更新完成");
       log.Info("开始更新退库单");
-      updateReturnOrder(startDate);
+      updateReturnOrder(lastTime);
       log.Info("退库单更新完成");
     }
     //记录消耗更新的时间
@@ -77,8 +68,8 @@ function updateReturnOrder(startDate) {
     //获取spd的退库单
 
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取退库单");
-  
-    let _data=[];
+
+    let _data = [];
     if (spdtype == 0) {
       //调用诺诺接口
       let res = Process(
@@ -86,7 +77,7 @@ function updateReturnOrder(startDate) {
         startDate
       );
       if (_data.length > 0) {
-        _data=res;
+        _data = res;
       }
     } else {
       //调用第三方spd接口
@@ -107,10 +98,10 @@ function updateReturnOrder(startDate) {
       console.log("params", params);
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
       if (response.code == 200) {
-        _data=response.data;
+        _data = response.data;
       }
     }
-    if(_data.length===0){
+    if (_data.length === 0) {
       console.log("没有需要更新的退库单");
       return;
     }
@@ -146,6 +137,32 @@ function updateReturnOrder(startDate) {
     console.log("退库单更新执行中报错:" + e.message);
     log.Error("退库单更新执行中报错:" + e.message);
   }
+}
+
+
+//判断是否到达更新时间
+function isUpdateDate(lastTime, Interval) {
+  const lastUpdate = new Date(lastTime); // 假设上次更新时间
+  console.log("上次更新时间", lastUpdate);
+  // 计算 "上次更新时间 + 间隔 分钟"
+  const nextUpdateTime = new Date(
+    lastUpdate.getTime() + Interval * 60000
+  );
+  console.log("下次更新时间", nextUpdateTime);
+  const now = new Date(); // 当前时间
+  console.log("时间", now, nextUpdateTime);
+  if (now < nextUpdateTime) {
+    return false;
+  }
+  return true;
+}
+//格式时间
+function formatLastUpdateTime(lastTime) {
+  //lastTime格式是2025-07-01 03:24:02 使用正则验证，就不需要转换，如果是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
+  if (!(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/.test(lastTime))) {
+    return formatUTCTimeToLocal(lastTime); // 由于是 UTC 时间，需要转换为本地时间
+  }
+  return lastTime;
 }
 //格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
 function formatUTCTimeToLocal(utcTimeString) {

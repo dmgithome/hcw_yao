@@ -24,30 +24,24 @@ function Get() {
       lastTime = date;
     } else {
       //判断当前时刻是否大于上次更新时间+间隔时间
-      const lastUpdate = new Date(lastTime); // 假设上次更新时间
-
-      // 计算 "上次更新时间 + 间隔 分钟"
-      const nextUpdateTime = new Date(
-        lastUpdate.getTime() + consumeInterval * 60000
-      );
-      const now = new Date(); // 当前时间
-      if (now < nextUpdateTime) {
-        return;
+      if (!isUpdateDate(lastTime, consumeInterval)) {
+        console.log("没有到更新时间");
+        return false;
       }
     }
-    log.Info(
-      `系统设定按间隔${consumeInterval}分钟获取消耗单时间到，开始获取消耗单，上次更新时间${lastTime}`
-    );
+    //格式化时间
+    lastTime = formatLastUpdateTime(lastTime); 
+    log.Info(`系统设定按间隔${consumeInterval}分钟获取消耗单时间到，开始获取消耗单，上次更新时间${lastTime}`);
     //获取消耗单日志
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取消耗单");
     let consumableLog = [];
-    if(spdtype == 0) {
+    if (spdtype == 0) {
       //调用诺诺接口
       const res = Process(
         "scripts.hv3.connect_db.db.getConsumableLog",
         lastTime
       );
-      if(res.length > 0) {
+      if (res.length > 0) {
         consumableLog = res;
       }
     } else {
@@ -70,7 +64,7 @@ function Get() {
       console.log("params", params);
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
     }
-    
+
     if (consumableLog && consumableLog.length > 0) {
       log.Info("消耗单:" + consumableLog);
       const latestTime = new Date();
@@ -153,4 +147,45 @@ function test() {
   const nowHour = now.getHours();
   const nowMinute = now.getMinutes();
   console.log("当前时间:", nowHour, nowMinute);
+}
+
+
+//判断是否到达更新时间
+function isUpdateDate(lastTime, Interval) {
+  const lastUpdate = new Date(lastTime); // 假设上次更新时间
+  console.log("上次更新时间", lastUpdate);
+  // 计算 "上次更新时间 + 间隔 分钟"
+  const nextUpdateTime = new Date(
+    lastUpdate.getTime() + Interval * 60000
+  );
+  console.log("下次更新时间", nextUpdateTime);
+  const now = new Date(); // 当前时间
+  console.log("时间", now, nextUpdateTime);
+  if (now < nextUpdateTime) {
+    return false;
+  }
+  return true;
+}
+//格式时间
+function formatLastUpdateTime(lastTime) {
+  //lastTime格式是2025-07-01 03:24:02 使用正则验证，就不需要转换，如果是2025-07-01T03:24:02.862Z，需要转换成2025-07-01 03:24:02格式
+  if (!(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/.test(lastTime))) {
+    return formatUTCTimeToLocal(lastTime); // 由于是 UTC 时间，需要转换为本地时间
+  }
+  return lastTime;
+}
+//格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
+function formatUTCTimeToLocal(utcTimeString) {
+  const date = new Date(utcTimeString);
+
+  // 获取本地时间的各个部分
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0"); // 0-11 → 补0
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+
+  // 组合成 YYYY-MM-DD HH:mm:ss 格式
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
