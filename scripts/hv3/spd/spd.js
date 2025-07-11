@@ -234,8 +234,9 @@ function queryStock(rfids) {
     }
     if (res.status === 200 || res.success) {
       log.Info("院内码获取耗材信息成功");
+     
       var data = {
-        items: res.data?.data,
+        items: res.data.data?res.data.data:res.data ,
       };
       return Process("scripts.return.Success", data, "院内码获取耗材信息成功");
     } else {
