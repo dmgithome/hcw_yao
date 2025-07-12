@@ -11,6 +11,14 @@ function createReturnOrder(params) {
     if (!list || !type || !userID) {
       throw new Error("缺少必要参数");
     }
+    let username = "";
+    const user = Process("models.admin.user.Get", {
+      wheres: [{ column: "id", value: userID }]
+    })[0];
+    if (!user) {
+      throw new Error("用户不存在");
+    }
+    username = user.name;
 
     // 获取所有耗材库存信息
     const inventoryItems = list
@@ -56,6 +64,30 @@ function createReturnOrder(params) {
       Process("models.hv3.stock.inventory.Destroy", item.id);
     });
 
+    //向spd提交无单退库记录
+    if (type != "hasOrder") {
+      const cabinet = Process("models.hv3.cabinet.Get", {})[0];
+      const cabinetCode = cabinet.macAddress || "";
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode) {
+        log.Error("%v", "未查询到智能柜绑定信息,向spd提交无单退库记录终止");
+        return Process(
+          "scripts.return.Success",
+          `退库单号 ${result.data.orderNo} ,退库耗材数量 ${inventoryItems.length},未查询到智能柜绑定信息,向spd提交无单退库记录终止`,
+          "退库单创建成功"
+        );
+      }
+      const spdParams = {
+        rfids: list,
+        sdCode,
+        cabinetCode,
+        reason,
+        username,
+        createDate: Process("utils.time.currentTime")
+      };
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.outboundRecordToSpd", spdParams);
+      log.Info("%v", "向spd提交无单退库记录结果:" + JSON.stringify(spdResult));
+    }
     return Process(
       "scripts.return.Success",
       `退库单号 ${result.data.orderNo} ,退库耗材数量 ${inventoryItems.length}`,
@@ -66,7 +98,14 @@ function createReturnOrder(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
+function wzh() {
+  let userID = 1;
+  const user = Process("models.admin.user.Get", {
+    wheres: [{ column: "id", value: userID }]
+  })[0];
 
+  console.log("user", JSON.stringify(user));
+}
 // 生成退库单号（TK前缀 + 年月日时分秒）
 function generateReturnOrderNo() {
   const prefix = "TK";
