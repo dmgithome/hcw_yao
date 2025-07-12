@@ -9,12 +9,7 @@ function createReturnOrder(params) {
   try {
     const { list, type, userID, reason = "" } = params;
     if (!list || !type || !userID) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        400,
-        "参数格式错误：缺少必要字段"
-      );
+      throw new Error("缺少必要参数");
     }
 
     // 获取所有耗材库存信息
@@ -31,12 +26,7 @@ function createReturnOrder(params) {
       .filter(Boolean);
 
     if (inventoryItems.length !== list.length) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        404,
-        "部分耗材不存在或RFID无效,请检查退库数据"
-      );
+      throw new Error("部分耗材不存在或RFID无效,请检查退库数据");
     }
 
     // 准备退库单明细
@@ -63,9 +53,7 @@ function createReturnOrder(params) {
 
     // 更新库存状态
     inventoryItems.forEach((item) => {
-      Process("models.hv3.stock.inventory.Update", item.id, {
-        type: "return",
-      });
+      Process("models.hv3.stock.inventory.Destroy", item.id);
     });
 
     return Process(
