@@ -77,13 +77,16 @@ function createReturnOrder(params) {
           "退库单创建成功"
         );
       }
+      //list是数组，转换在"rfids":"20001,20002,20003", 逗号分隔
+      const rfids = list.join(",");
+      const createDate = Process("utils.time.currentTime");
       const spdParams = {
-        rfids: list,
+        rfids,
         sdCode,
         cabinetCode,
         reason,
         username,
-        createDate: Process("utils.time.currentTime")
+        createDate
       };
       const spdResult = Process("scripts.hv3.spd.dataToSpd.outboundRecordToSpd", spdParams);
       log.Info("%v", "向spd提交无单退库记录结果:" + JSON.stringify(spdResult));
@@ -99,12 +102,9 @@ function createReturnOrder(params) {
   }
 }
 function wzh() {
-  let userID = 1;
-  const user = Process("models.admin.user.Get", {
-    wheres: [{ column: "id", value: userID }]
-  })[0];
-
-  console.log("user", JSON.stringify(user));
+  let list = ["s1", "s2", "s3"];
+  let str = list.join(",")
+  console.log(str);
 }
 // 生成退库单号（TK前缀 + 年月日时分秒）
 function generateReturnOrderNo() {
