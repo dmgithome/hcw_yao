@@ -105,7 +105,7 @@ function outboundRecordToSpd(params) {
  */
 function takeAndReturnRecordsToSpd(params) {
     try {
-        data.forEach(record => {
+        params.data.forEach(record => {
             if ([undefined, null].includes(record.consumeType) 
                 || !record.rfid 
                 || !record.sdCode 
@@ -124,14 +124,8 @@ function takeAndReturnRecordsToSpd(params) {
         if (spdtype === 0) {
             throw new Error("诺浦系统暂未实现此接口");
         } else {
-            const bindSdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-            const processedData = data.map(item => ({
-                ...item,
-                sdCode: bindSdCode // 覆盖传入的sdCode
-            }));
-            
             const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", 
-                { data: processedData }, 
+                { data: params }, 
                 url
             );
 

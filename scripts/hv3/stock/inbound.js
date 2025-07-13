@@ -150,14 +150,14 @@ function hasOrderAddStock(params) {
           const cabinetID = items[0].cabinetID;
           const cabinetCode = "";
           if (cabinetID) {
-            const cabinet = Process("models.hv3.cabinet.Get", {
+            const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
               wheres: [{ column: "id", value: cabinetID }],
             })[0];
             if (cabinet) {
               cabinetCode = cabinet.macAddress || "";
             }
           }
-          const createDate = Process("utils.time.currentTime");
+          const createDate = Process("utils.now.datetime");
           const spdParams = {
             sdCode, cabinetCode, createDate, rifds, userName
           }

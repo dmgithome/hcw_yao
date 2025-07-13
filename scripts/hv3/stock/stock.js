@@ -1,4 +1,4 @@
- 
+
 
 // 检测库存表中关联的字典ID
 function checkDictionaryID() {
@@ -288,7 +288,7 @@ function paginateResults(dataArray, page, pagesize) {
 }
 
 function test1() {
-  const d=Process("utils.now.datetime");
+  const d = Process("utils.now.datetime");
   console.log(d);
 
   const params = {
@@ -730,7 +730,7 @@ function stockCheck(params) {
     // 计算验证结果
     const validateResult =
       stockItems.length === rfidList.length &&
-      stockItems.every((item) => inputRfidSet.has(item.rfid))
+        stockItems.every((item) => inputRfidSet.has(item.rfid))
         ? "normal"
         : "exception";
 
@@ -1079,9 +1079,22 @@ function createTakeAndReturnLog(params) {
     // 获取用户信息并验证权限
     const user = Process("models.admin.user.Get", {
       wheres: [{ column: "id", value: userID }],
+      withs: {
+        dept: { select: ["name"] },
+      },
     })[0];
     if (!user) throw new Error("用户不存在");
     const userName = user.name;
+    const deptName = user.dept?.name || "";
+    const cabinetCode = "";
+    if (cabinetID) {
+      const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
+        wheres: [{ column: "id", value: cabinetID }],
+      })[0];
+      if (cabinet) {
+        cabinetCode = cabinet.macAddress || "";
+      }
+    }
     const specifyCabinetID = user.specifyCabinetID;
     // 权限验证逻辑优化
     if (user.dictionaryManagementPermission === "specifyCabinet") {
@@ -1122,6 +1135,39 @@ function createTakeAndReturnLog(params) {
       })),
     };
 
+    //向spd提交取用归还记录
+    const createTime = Process("utils.now.datetime");
+    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+    if (!sdCode) {
+      log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
+    } else {
+      let spdParams = [];
+      //处理returnList，并添加到spdParams中
+      if (returnList.length > 0) {
+        const returnData = returnList.map((item) => ({
+          consumeType: 1, // 归还
+          rfid: item.rfid,
+          sdCode: sdCode, // 智能柜编码
+          createTime: createTime, // 操作时间
+          userName: userName, // 操作用户
+          deptName: deptName, // 科室名称 
+        }));
+        spdParams.push(...returnData);
+      }
+      if (takeList.length > 0) {
+        const takeData = takeList.map((item) => ({
+          consumeType: 0, // 取用
+          rfid: item.rfid,
+          sdCode: sdCode, // 智能柜编码
+          createTime: createTime, // 操作时间
+          userName: userName, // 操作用户
+          deptName: deptName, // 科室名称
+        }))
+        spdParams.push(...takeData);
+      }
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams);
+      log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
+    }
     // 调用操作记录服务
     return Process(
       "scripts.hv3.log.operation.addTakeAndReturnLog",
@@ -1421,18 +1467,18 @@ function getCallInventoryErrorHandle(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-function wzh(){
-  const start= "2025-07-07 00:00:00";
-  const end= "2025-07-08 23:59:59";
+function wzh() {
+  const start = "2025-07-07 00:00:00";
+  const end = "2025-07-08 23:59:59";
   const res = Process(
     "models.hv3.log.TakeConfirm.Get",
     {
       wheres: [
-        { column: "confirmTime", value: start, op: "gt"  },
-        {column: "confirmTime", value: end, op: "lt"}
+        { column: "confirmTime", value: start, op: "gt" },
+        { column: "confirmTime", value: end, op: "lt" }
       ],
     });
-    console.log(res);
+  console.log(res);
 }
 function getTakeOrReturnConfirm(params) {
   try {
@@ -1459,16 +1505,16 @@ function getTakeOrReturnConfirm(params) {
       wheres.push({ column: "isObjection", value: params.confirmType });
     }
     if (params.date?.length === 2) {
-     
-        //验证日期格式是否是yyyy-MM-dd,不是则抛出错误
-        if (!isValidDate(params.date[0]) || !isValidDate(params.date[1])) {
-          throw new Error("日期格式错误，请使用 yyyy-MM-dd 格式");
-        }
-        const start=`${params.date[0]} 00:00:00`;
-        const end=`${params.date[1]} 23:59:59`;
-       wheres.push({ column: "confirmTime", value: start, op: "gt"  });
-       wheres.push({column: "confirmTime", value: end, op: "lt"});
-      
+
+      //验证日期格式是否是yyyy-MM-dd,不是则抛出错误
+      if (!isValidDate(params.date[0]) || !isValidDate(params.date[1])) {
+        throw new Error("日期格式错误，请使用 yyyy-MM-dd 格式");
+      }
+      const start = `${params.date[0]} 00:00:00`;
+      const end = `${params.date[1]} 23:59:59`;
+      wheres.push({ column: "confirmTime", value: start, op: "gt" });
+      wheres.push({ column: "confirmTime", value: end, op: "lt" });
+
     }
     console.log("wheres:", wheres);
     // 分页查询
@@ -1601,7 +1647,7 @@ function confirmOrDenyTakeAndReturn(params) {
     if (!user) throw new Error("用户不存在");
     takeConfirm.userID = Number(params.userID);
     takeConfirm.isObjection = params.isObjection;
-    takeConfirm.confirmTime =utils.now.date;
+    takeConfirm.confirmTime = utils.now.date;
     if (params.signImage) {
       takeConfirm.signImage = params.signImage;
     }
@@ -1695,9 +1741,8 @@ function getTakeAndReturnConfirmList(params) {
     const groupMap = new Map();
     list.forEach((item) => {
       // 安全取值操作符防止undefined
-      const key = `${item.user?.id ?? 0}_${item.code}_${item.batch}_${
-        item.type ?? "default"
-      }`;
+      const key = `${item.user?.id ?? 0}_${item.code}_${item.batch}_${item.type ?? "default"
+        }`;
       console.log("key:", key);
       if (!groupMap.has(key)) {
         groupMap.set(key, {
@@ -1776,7 +1821,7 @@ function getTakeAndReturnConfirmList(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
- 
+
 //获取退库单
 function getReturnStockOrder() {
   try {

@@ -66,7 +66,7 @@ function createReturnOrder(params) {
 
     //向spd提交无单退库记录
     if (type != "hasOrder") {
-      const cabinet = Process("models.hv3.cabinet.Get", {})[0];
+      const cabinet = Process("models.hv3.cabinet.cabinet.Get", {})[0];
       const cabinetCode = cabinet.macAddress || "";
       const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
       if (!sdCode) {
@@ -79,7 +79,7 @@ function createReturnOrder(params) {
       }
       //list是数组，转换在"rfids":"20001,20002,20003", 逗号分隔
       const rfids = list.join(",");
-      const createDate = Process("utils.time.currentTime");
+      const createDate = Process("utils.now.datetime");
       const spdParams = {
         rfids,
         sdCode,
