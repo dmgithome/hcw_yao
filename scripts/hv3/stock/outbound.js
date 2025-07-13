@@ -89,7 +89,7 @@ function createReturnOrder(params) {
         createDate
       };
       const spdResult = Process("scripts.hv3.spd.dataToSpd.outboundRecordToSpd", spdParams);
-      log.Info("%v", "向spd提交无单退库记录结果:" + JSON.stringify(spdResult));
+      log.Info("%v", "向spd提交无单退库记录 结果》》》" + JSON.stringify(spdResult));
     }
     return Process(
       "scripts.return.Success",

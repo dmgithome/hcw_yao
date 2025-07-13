@@ -25,7 +25,14 @@ function hasOrderAddStock(params) {
         "type 参数错误，应为 'hasOrder' 或 'noOrder'"
       );
     }
-
+    let userName = "";
+    const user = Process("models.admin.user.Get", {
+      wheres: [{ column: "id", value: userID }]
+    })[0];
+    if (!user) {
+      throw new Error("用户不存在");
+    }
+    userName = user.name;
     // 参数校验增强
     if (!items || !Array.isArray(items) || items.length === 0) {
       return Process("scripts.return.Error", null, 400, "请传入有效的耗材清单");
@@ -130,6 +137,34 @@ function hasOrderAddStock(params) {
       // 批量更新库存状态
       Process("scripts.hv3.stock.stock.checkDictionaryID");
       Process("scripts.hv3.stock.stock.updateExpiryStatus");
+
+      //向spd提交无单上架信息
+      if (type === "noOrder") {
+
+        const rifds = items.map((item) => item.rfid).join(",");
+        const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+        if (!sdCode) {
+          log.Error("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
+        } else {
+
+          const cabinetID = items[0].cabinetID;
+          const cabinetCode = "";
+          if (cabinetID) {
+            const cabinet = Process("models.hv3.cabinet.Get", {
+              wheres: [{ column: "id", value: cabinetID }],
+            })[0];
+            if (cabinet) {
+              cabinetCode = cabinet.macAddress || "";
+            }
+          }
+          const createDate = Process("utils.time.currentTime");
+          const spdParams = {
+            sdCode, cabinetCode, createDate, rifds, userName
+          }
+          const spdResult = Process("scripts.hv3.spd.dataToSpd.inboundRecordToSpd", spdParams);
+          log.Info("%v", " 向spd提交入库上架记录 结果》》》" + JSON.stringify(spdResult));
+        }
+      }
     }
 
     // 返回结果优化
@@ -209,10 +244,9 @@ function noOrderAddStock(params) {
   if (systemConfig.onShelfInboundMethod !== "noOrder" && type !== "noOrder") {
     return Process(
       "scripts.return.Error",
-      `当前系统设置的入库方式是：${
-        systemConfig.onShelfInboundMethod === "hasOrder"
-          ? "有单入库"
-          : "无单入库"
+      `当前系统设置的入库方式是：${systemConfig.onShelfInboundMethod === "hasOrder"
+        ? "有单入库"
+        : "无单入库"
       }`,
       400,
       "参数格式错误：type不一致"
