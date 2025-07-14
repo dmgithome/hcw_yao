@@ -467,7 +467,7 @@ function SpdhttpPost2(params, url, contentType) {
     if (response && response.code == 200) {
       return {
         message: response.data.msg,
-        status: response.data.code,
+        code: response.data.code,
         data: response.data.data,
       };
     } else {
