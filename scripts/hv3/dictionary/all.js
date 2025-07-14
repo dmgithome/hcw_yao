@@ -37,10 +37,10 @@ function syncGoodsFromSpd(startDate = null) {
     }
     let response = null;
     if (spdtype == 0) {
-      console.warn("使用方法1");
+      //诺浦接口
       response= getGoodsDictionaryMethod1(url, startDate);
     } else {
-      console.warn("使用方法2");
+      //第三方spd接口
       response= getGoodsDictionaryMethod2(url, startDate);
     }
     console.warn("response:::", response);
