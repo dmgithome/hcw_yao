@@ -101,7 +101,7 @@ function bindRepository(rpId, sdCode, sdIp, sdType, rpName) {
     } else {
       bindRs = SpdhttpPost(body, url);
     }
-    if (bindRs.status === 200 || bindRs.success) {
+    if (bindRs.code === 200 || bindRs.success) {
       // 修改本地数据库
       Process("models.hv3.cabinet.smart_cabinet_bind.update", 1, {
         rpId: rpId,
@@ -149,7 +149,7 @@ function unbindRepository(sdCode) {
       log.Info("本地解除仓库绑定结果:", unbindRs);
     }
 
-    if ((unbindRs.status && unbindRs.status === 200) || unbindRs.success) {
+    if ((unbindRs.code && unbindRs.code === 200) || unbindRs.success) {
       log.Info("解除仓库绑定成功");
       // 修改本地数据库
       // const query = new Query("default");
@@ -232,7 +232,7 @@ function queryStock(rfids) {
       // 第三方
       res = queryStockByThird(rfids, url);
     }
-    if (res.status === 200 || res.success) {
+    if (res.code === 200 || res.success) {
       log.Info("院内码获取耗材信息成功");
      
       var data = {
