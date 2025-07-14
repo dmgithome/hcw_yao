@@ -1504,6 +1504,11 @@ function getTakeOrReturnConfirm(params) {
     if (params.confirmType != null) {
       wheres.push({ column: "isObjection", value: params.confirmType });
     }
+    if (params.confirmStatus != null && params.confirmStatus ==='unconfirmed') {
+      wheres.push({column: "confirmTime", op: "isnull"})
+    }else if (params.confirmStatus!= null && params.confirmStatus ==='confirmed') {
+      wheres.push({column: "confirmTime", op: "notnull"})
+    }
     if (params.date?.length === 2) {
 
       //验证日期格式是否是yyyy-MM-dd,不是则抛出错误
