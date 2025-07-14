@@ -55,9 +55,9 @@ function Get() {
         throw new Error("未查询到智能柜绑定信息");
       }
       let params = {};
-      if (startDate) {
+      if (lastTime) {
         params = {
-          beginDate: startDate,
+          beginDate: lastTime,
           sdCode: sdCode
         };
       }
