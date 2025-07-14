@@ -105,40 +105,80 @@ function updateReturnOrder(startDate) {
       console.log("没有需要更新的退库单");
       return;
     }
-    log.Info("开始更新退库单");
-    //[{orderNo,rfid,destination},{}]这种对象构造成[{orderNo,[rfid,rfid2],destination}],orderNo_destination为组
-    let groupData = _data.reduce((acc, item) => {
-      const key = `${item.orderNo}_${item.destination}`;
-      if (!acc[key]) {
-        acc[key] = {
-          orderNo: item.orderNo,
-          destination: item.destination,
-          rfids: [],
-        };
-      }
-      acc[key].rfids.push(item.rfid);
-      return acc;
-    });
-
-    groupData.forEach((item) => {
-      try {
-        Process("models.hv3.stock.return_order.Create", {
-          orderNo: item.orderNo,
-          rfids: item.rfids,
-          destination: item.spec,
-          type: "pending",
-        });
-      } catch (e) {
-        log.Error(`${item.orderNo} 退库单创建失败:${e.message}`);
-      }
-    });
-    log.Info("退库单更新完成");
+    addReturnOrder(_data);
   } catch (e) {
     console.log("退库单更新执行中报错:" + e.message);
     log.Error("退库单更新执行中报错:" + e.message);
   }
 }
+function testadd() {
+  let data = [{
+    "orderNo": "TEST001",
+    "name": "测试商品A",
+    "code": "PROD-2025A",
+    "rfid": "RFID-20250701-0001",
+    "spec": "50mg/片",
+    "batch": "BATCH202507",
+    "productionDate": "2025-07-01T10:00:00Z",
+    "expiryDate": "2026-07-01T10:00:00Z",
+    "manufacturer": "测试制药厂",
+    "brand": "测试品牌",
+    "unit": "盒",
+    "quantity": 1,
+    "createTime": "2025-07-01"
+  },
+  {
+    "orderNo": "TEST001",
+    "name": "测试商品B",
+    "code": "PROD-2025B",
+    "rfid": "RFID-20250801-0002",
+    "spec": "100ml/瓶",
+    "batch": "BATCH202508",
+    "productionDate": "2025-08-01T14:30:00Z",
+    "expiryDate": "2026-08-01T14:30:00Z",
+    "manufacturer": "示例制药公司",
+    "brand": "示例品牌",
+    "unit": "瓶",
+    "quantity": 2,
+    "createTime": "2025-08-01"
+  }
 
+  ];
+  addReturnOrder(data);
+}
+//更新退库单
+function addReturnOrder(_data) {
+  log.Info("开始更新退库单");
+  let groupData = _data.reduce((acc, item) => {
+    const key = `${item.orderNo}`;
+    if (!acc[key]) {
+      acc[key] = {
+        orderNo: key,  // 使用格式化后的key作为唯一标识
+        rfids: []
+      };
+    }
+    // 确保rfid存在且有效
+    if (item.rfid && item.rfid.trim() !== "") {
+      acc[key].rfids.push(item.rfid);
+    }
+    return acc;
+  }, {}); // 添加初始空对象
+  if (Object.keys(groupData).length > 0) {
+    for (const orderNo in groupData) {
+      const item = groupData[orderNo];
+      let order = {
+        orderNo: item.orderNo,
+        rfids: item.rfids,
+        type: "pending",
+      };
+      console.log("添加退库单", order);
+      Process("models.hv3.stock.return_order.Create", order);
+    }
+  }
+
+
+  log.Info("退库单更新完成");
+}
 
 //判断是否到达更新时间
 function isUpdateDate(lastTime, Interval) {
