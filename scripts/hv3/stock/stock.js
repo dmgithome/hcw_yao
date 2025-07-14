@@ -1086,7 +1086,7 @@ function createTakeAndReturnLog(params) {
     if (!user) throw new Error("用户不存在");
     const userName = user.name;
     const deptName = user.dept?.name || "";
-    const cabinetCode = "";
+    let cabinetCode = "";
     if (cabinetID) {
       const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
         wheres: [{ column: "id", value: cabinetID }],
