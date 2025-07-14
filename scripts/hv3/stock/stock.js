@@ -1647,7 +1647,7 @@ function confirmOrDenyTakeAndReturn(params) {
     if (!user) throw new Error("用户不存在");
     takeConfirm.userID = Number(params.userID);
     takeConfirm.isObjection = params.isObjection;
-    takeConfirm.confirmTime = utils.now.date;
+    takeConfirm.confirmTime = Process("utils.now.DateTime");
     if (params.signImage) {
       takeConfirm.signImage = params.signImage;
     }
