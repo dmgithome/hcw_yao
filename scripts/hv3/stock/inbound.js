@@ -85,6 +85,8 @@ function hasOrderAddStock(params) {
             },
             { type: "inStock", cabinetID: item.cabinetID }
           );
+          log.Info("%v", " 有单入库 成功》》》" + JSON.stringify(item));
+          console.log("有单入库 成功》》》", item);
         } else if (existing && type === "noOrder") {
           if (existing.type === "inStock" || existing.type === "outOfStock") {
             throw new Error(`RFID ${item.rfid} 已存在库存中`);
@@ -96,6 +98,8 @@ function hasOrderAddStock(params) {
             },
             { type: "inStock", cabinetID: item.cabinetID }
           );
+          log.Info("%v", " 无单入库 成功》》》" + JSON.stringify(item));
+          console.log("无单入库 成功》》》", item);
         } else {
           // 提取库存创建逻辑
           createInventoryRecord(item);
@@ -140,10 +144,12 @@ function hasOrderAddStock(params) {
 
       //向spd提交无单上架信息
       if (type === "noOrder") {
-
+        log.Info("无单入库，入库信息发送给spd");
+        console.log("无单入库，入库信息发送给spd");
         const rifds = items.map((item) => item.rfid).join(",");
         const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
         if (!sdCode) {
+          console.log("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
           log.Error("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
         } else {
 
@@ -161,6 +167,8 @@ function hasOrderAddStock(params) {
           const spdParams = {
             sdCode, cabinetCode, createDate, rifds, userName
           }
+          console.log("无单入库，向spd提交无单上架的参数：", JSON.stringify(spdParams));
+          log.Info("%v", " 无单入库 向spd提交无单上架的参数：" + JSON.stringify(spdParams));
           const spdResult = Process("scripts.hv3.spd.dataToSpd.inboundRecordToSpd", spdParams);
           log.Info("%v", " 向spd提交入库上架记录 结果》》》" + JSON.stringify(spdResult));
         }
@@ -170,6 +178,7 @@ function hasOrderAddStock(params) {
     // 返回结果优化
     return buildResultResponse(successList.length, errorItems);
   } catch (e) {
+    console.log("有单入库失败: %v | 堆栈: %v", e.message, e.stack); // 打印错误信息到控制台，方便调试
     log.Error("有单入库失败: %v | 堆栈: %v", e.message, e.stack);
     return Process("scripts.return.Error", null, 404, `异常:${e.message}`);
   }

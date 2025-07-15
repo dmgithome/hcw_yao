@@ -46,15 +46,15 @@ function inboundRecordToSpd(params) {
 
 function test() {
     const spdParams = {
-        rfids: "RFID-20250701-0001,RFID-20250801-0002", // RFID列表
-        sdCode: "SD-2025-001",       // 智能柜编码
-        cabinetCode: "CAB-001", // 货柜编码
-        reason: "测试退库原因",       // 退库原因
-        username: "admin",         // 操作账号
-        createDate: "2025-07-01 10:00:00" // 时间格式
+       "cabinetCode":"00:E0:B4:60:35:A3",
+       "createDate":"2025-07-15 13:50:59",
+       "rifds":"61,18",
+       "sdCode": "supply_room_test",
+       "userName":"管理员"
     };
 
-    outboundRecordToSpd(spdParams);
+    inboundRecordToSpd(spdParams);
+    console.log("提交无单入库完成");
 }
 
 /**
