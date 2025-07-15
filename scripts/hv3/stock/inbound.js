@@ -148,7 +148,7 @@ function hasOrderAddStock(params) {
         } else {
 
           const cabinetID = items[0].cabinetID;
-          const cabinetCode = "";
+          let cabinetCode = "";
           if (cabinetID) {
             const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
               wheres: [{ column: "id", value: cabinetID }],
