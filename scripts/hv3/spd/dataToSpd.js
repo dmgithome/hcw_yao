@@ -7,7 +7,7 @@
  * @param {string} createDate 创建时间（格式：yyyy-MM-dd HH:mm:ss）
  * @returns {Promise<Object>} 返回接口响应数据
  */
- function inboundRecordToSpd(params) {
+function inboundRecordToSpd(params) {
     try {
         const { rfids, sdCode, cabinetCode, userName, createDate } = params;
         // 参数校验
@@ -28,7 +28,7 @@
                 log.Info("提交无单入库成功");
                 return Process("scripts.return.Success", [], "提交无单入库成功");
             }
-            else{
+            else {
                 throw new Error(response.message);
             }
         }
@@ -40,8 +40,21 @@
             null,
             400,
             "异常:" + error.message
-          ); 
+        );
     }
+}
+
+function test() {
+    const spdParams = {
+        rfids: "RFID-20250701-0001,RFID-20250801-0002", // RFID列表
+        sdCode: "SD-2025-001",       // 智能柜编码
+        cabinetCode: "CAB-001", // 货柜编码
+        reason: "测试退库原因",       // 退库原因
+        username: "admin",         // 操作账号
+        createDate: "2025-07-01 10:00:00" // 时间格式
+    };
+
+    outboundRecordToSpd(spdParams);
 }
 
 /**
@@ -57,6 +70,8 @@
  */
 function outboundRecordToSpd(params) {
     try {
+        console.log("向SPD提交无单退库参数为：" + JSON.stringify(params));
+        log.Info("向SPD提交无单退库参数为：" + JSON.stringify(params));
         const { rfids, sdCode, cabinetCode, reason, username, createDate } = params;
         // 增强参数校验
         if (!rfids || !sdCode || !cabinetCode || !reason || !username || !createDate) {
@@ -67,11 +82,11 @@ function outboundRecordToSpd(params) {
         if (!status) {
             throw new Error("无单退库接口未配置或未启用");
         }
-        
+
         if (spdtype === 0) {
             throw new Error("无单退库接口，诺浦系统暂未实现");
         } else {
-            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2",params , url);
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
 
             if (response.code === 200) {
                 log.Info("无单退库提交成功");
@@ -87,7 +102,7 @@ function outboundRecordToSpd(params) {
             null,
             400,
             "异常:" + error.message
-          ); 
+        );
     }
 }
 
@@ -121,12 +136,12 @@ function takeAndReturnRecordsToSpd(params) {
         if (!status) {
             throw new Error("取用归还接口未启用");
         }
-        
+
         if (spdtype === 0) {
             throw new Error("诺浦系统暂未实现此接口");
         } else {
-            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", 
-                { data: params }, 
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2",
+                { data: params },
                 url
             );
 
