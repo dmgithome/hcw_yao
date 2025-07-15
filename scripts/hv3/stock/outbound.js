@@ -19,24 +19,28 @@ function createReturnOrder(params) {
       throw new Error("用户不存在");
     }
     username = user.name;
-
+    console.log("list", list);
+    //list是数组，转换在"rfids":"20001,20002,20003", 逗号分隔
+    const arrRfids = list.map(item => item.rfid);
+    const rfids = arrRfids.join(",");
+    console.log("rfids", rfids);
     // 获取所有耗材库存信息
-    const inventoryItems = list
-      .map(
-        (item) =>
-          Process("models.hv3.stock.inventory.Get", {
-            wheres: [
-              { column: "rfid", value: item.rfid, operator: "=" },
-              { column: "type", value: "inStock", operator: "=" },
-            ],
-          })[0]
-      )
-      .filter(Boolean);
+    let inventoryItems=[];
+    arrRfids.forEach((rfid) => {
+      const inventory = Process("models.hv3.stock.inventory.Get", {
+        wheres: [{ column: "rfid", value: rfid }, { column: "type", value: "inStock" }],
+      })[0];
+      if (!inventory) {
+        throw new Error(`耗材 ${rfid} 不存在或未入库,只有在库耗材才退库`);
+      }
+      inventoryItems.push(inventory);
+    });
 
+    console.log("inventoryItems", inventoryItems);
     if (inventoryItems.length !== list.length) {
-      throw new Error("部分耗材不存在或RFID无效,请检查退库数据");
+      throw new Error("库存表中部分耗材不存在或RFID无效,请检查退库数据，只有在库耗材才退库");
     }
-
+    console.log("inventoryItems", inventoryItems);
     // 准备退库单明细
     let cabinetID = inventoryItems[0].cabinetID;
     const cabinetIDs = [
@@ -44,17 +48,20 @@ function createReturnOrder(params) {
     ];
 
     if (cabinetIDs.length > 1) {
+      能
       cabinetID = cabinetIDs; // 取第一个作为主货柜ID
     }
-    // 调用退库日志方法（根据operation.js参数结构调整）
-    const result = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", {
+    let addData = {
       userID: Number(userID),
       orderType: type === "hasOrder" ? 1 : 2, // 转换为operation.js需要的数字类型
       items: inventoryItems,
       operationType: "return", // 明确操作类型为退库
       cabinetID: cabinetID,
       reason,
-    });
+    };
+    console.log("addData", addData);
+    // 调用退库日志方法（根据operation.js参数结构调整）
+    const result = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", addData);
     if (result.status !== 200) {
       return result; // 直接返回错误响应，不进行后续处理或updat
     }
@@ -77,8 +84,7 @@ function createReturnOrder(params) {
           "退库单创建成功"
         );
       }
-      //list是数组，转换在"rfids":"20001,20002,20003", 逗号分隔
-      const rfids = list.join(",");
+
       const createDate = Process("utils.now.datetime");
       const spdParams = {
         rfids,
