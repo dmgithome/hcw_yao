@@ -9,6 +9,7 @@ function createApplyOrder(params) {
     const result = Process("scripts.hv3.inventory.inventory.getStockQuantity");
     const stockMap = result.status === 200 ? result.data : {};
     let userNname = "系统自动申领";
+    let userDepId=0;
     if (params.userID != 0) {
       const user = Process("models.admin.user.Find", params.userID, {
         select: ["name"],
@@ -18,6 +19,7 @@ function createApplyOrder(params) {
         log.Error("用户不存在");
         throw new Error("用户不存在");
       }
+userDepId = user.deptID||0;
       userNname = user.name;
     }
     //获取科室申领接口信息
@@ -65,6 +67,7 @@ function createApplyOrder(params) {
       throw new Error(`申领耗材列表为空`);
     }
     const spdParams = {
+      id:userDepId,
       applyType: 1, // 申领类型 1正常申领2应急申领
       comment: "",
       isSubmit: true, // 默认提交
