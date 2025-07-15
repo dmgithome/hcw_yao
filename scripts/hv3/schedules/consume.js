@@ -30,13 +30,13 @@ function Get() {
       }
     }
     //格式化时间
-    lastTime = formatLastUpdateTime(lastTime); 
+    lastTime = formatLastUpdateTime(lastTime);
     log.Info(`系统设定按间隔${consumeInterval}分钟获取消耗单时间到，开始获取消耗单，上次更新时间${lastTime}`);
     //获取消耗单日志
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取消耗单");
     let consumableLog = [];
     if (spdtype == 0) {
-      //调用诺诺接口
+      //调用诺浦接口
       const res = Process(
         "scripts.hv3.connect_db.db.getConsumableLog",
         lastTime
@@ -63,17 +63,19 @@ function Get() {
       }
       console.log("params", params);
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+      if (response && response.code == 200) {
+        consumableLog = response.data;
+      }
     }
 
     if (consumableLog && consumableLog.length > 0) {
-      log.Info("消耗单:" + consumableLog);
-      const latestTime = new Date();
+      const latestTime = Process("utils.now.datetime");
       const addConsumableLog = consumableLog.map((item) => {
         return {
           code: item.code,
-          rfid: item.RFID,
-          creat_time: item.CREAT_TIME,
-          type: item.TYPE,
+          rfid: item.rfid,
+          creat_time: item.createTime,
+          type: item.consumeType,
         };
       });
       //处理库存表中消耗商品，已消耗耗材要删除
@@ -82,6 +84,7 @@ function Get() {
       addConsumableLog.forEach((item) => {
         Process("models.hv3.log.consumable_log.create", item);
       });
+
       //记录消耗更新的时间
       const lastUpdateTime = Process("utils.now.datetime");
       const sysconfigConsumeId = consumeTimeObj?.id;
@@ -105,12 +108,50 @@ function Get() {
         "%v",
         `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`
       );
+      return `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`;
     }
   } catch (e) {
     log.Error(`获取消耗单日志报错:${e.message}`);
     console.log("e:", e.message);
   }
 }
+
+function testconsume() {
+  const data1 = {
+    "consumeType": 0,
+    "rfid": "RFID-20250701-0001",
+    "code": "PROD-2025A",
+    "createTime": "2025-07-01 10:00:00"
+  };
+
+  const data2 = {
+    "consumeType": 1,
+    "rfid": "RFID-20250801-0002",
+    "code": "PROD-2025B",
+    "createTime": "2025-08-01 14:30:00"
+  };
+  const consumableLog = [data1, data2];
+  console.log("消耗单:" + JSON.stringify(consumableLog));
+  console.log(consumableLog.length);
+  if (consumableLog && consumableLog.length > 0) {
+    const latestTime = Process("utils.now.datetime");
+    const addConsumableLog = consumableLog.map((item) => {
+      return {
+        code: item.code,
+        rfid: item.rfid,
+        creat_time: item.createTime,
+        type: item.consumeType,
+      };
+    });
+    //处理库存表中消耗商品，已消耗耗材要删除
+    const handleCount = delInventoryByConsumableLog(consumableLog);
+    //此次记录追加到本库消耗表
+    addConsumableLog.forEach((item) => {
+      Process("models.hv3.log.consumable_log.create", item);
+    });
+  }
+}
+
 //处理库存表中消耗商品，按消耗单进行
 function delInventoryByConsumableLog(consumableLog) {
   try {
