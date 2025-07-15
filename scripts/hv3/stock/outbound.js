@@ -48,7 +48,6 @@ function createReturnOrder(params) {
     ];
 
     if (cabinetIDs.length > 1) {
-      能
       cabinetID = cabinetIDs; // 取第一个作为主货柜ID
     }
     let addData = {
