@@ -105,16 +105,17 @@ function outboundRecordToSpd(params) {
  */
 function takeAndReturnRecordsToSpd(params) {
     try {
-        params.data.forEach(record => {
-            if ([undefined, null].includes(record.consumeType) 
-                || !record.rfid 
-                || !record.sdCode 
-                || !record.createTime 
-                || !record.userName 
-                || !record.deptName) {
-                throw new Error('记录缺少必填字段');
-            }
-        });
+        console.log("向spd提交取用归还记录:", params);
+        // params.forEach(record => {
+        //     if ([undefined, null].includes(record.consumeType) 
+        //         || !record.rfid 
+        //         || !record.sdCode 
+        //         || !record.createTime 
+        //         || !record.userName 
+        //         || !record.deptName) {
+        //         throw new Error('记录缺少必填字段');
+        //     }
+        // });
 
         const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交取用归还");
         if (!status) {
@@ -136,6 +137,7 @@ function takeAndReturnRecordsToSpd(params) {
             throw new Error(response.message);
         }
     } catch (error) {
+        console.log("提交取用归还记录失败:", error.message);
         log.Error("取用归还接口异常:", error.message);
         return Process(
             "scripts.return.Error",

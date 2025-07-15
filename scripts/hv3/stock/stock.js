@@ -1165,6 +1165,7 @@ function createTakeAndReturnLog(params) {
         }))
         spdParams.push(...takeData);
       }
+      console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
       const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams);
       log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
     }
