@@ -88,6 +88,8 @@ function createReturnOrder(params) {
         username,
         createDate
       };
+      console.log("向spd提交无单退库记录 参数》》》" + JSON.stringify(spdParams));
+      log.Info("%v", "向spd提交无单退库记录 参数》》》" + JSON.stringify(spdParams));
       const spdResult = Process("scripts.hv3.spd.dataToSpd.outboundRecordToSpd", spdParams);
       log.Info("%v", "向spd提交无单退库记录 结果》》》" + JSON.stringify(spdResult));
     }
