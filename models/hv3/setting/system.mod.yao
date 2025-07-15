@@ -81,11 +81,12 @@
       "name": "inventoryCountingMethod",
       "type": "enum",
       "option": [
-        "RFID",
+        "ultraHighFrequencyRFID",
+        "highFrequencyRFID",
         "scanner"
       ],
-      "default": "RFID",
-      "comment": "RFID-RFID,scanner-扫码枪"
+      "default": "ultraHighFrequencyRFID",
+      "comment": "ultraHighFrequencyRFID-超高频RFID,highFrequencyRFID-高频RFID,scanner-扫码器"
     },
     {
       "label": "库存盘点时长",
@@ -173,7 +174,7 @@
         "nfc"
       ],
       "systemExitLoginDisplayPage": "loginpage",
-      "inventoryCountingMethod": "RFID",
+      "inventoryCountingMethod": "ultraHighFrequencyRFID",
       "inventoryCountingCycle": 1,
       "inventoryCountingTime": 6,
       "previousDayTakeConfirm": false,

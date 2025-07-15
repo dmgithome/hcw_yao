@@ -97,7 +97,7 @@ function callStopInventory(IP) {
     return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
   }
 }
-//定时盘存
+//超高频定时盘存
 function callTimedInventory(IP, duration) {
   // "http://172.0.100.131:7282/api/R2000Reader/startTimedInventory"
   try {
@@ -152,7 +152,7 @@ function callTimedInventory(IP, duration) {
     return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
   }
 }
-//次数盘存
+//超高频次数盘存
 function callTimeInventory(IP, times) {
   // "http://172.0.100.131:7282/api/R2000Reader/startTimedInventory"
   try {
@@ -199,6 +199,74 @@ function callTimeInventory(IP, times) {
     log.Info(`调用次数盘存接口返回结果：$(response)`);
     if (response.status !== 200) {
       Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+    }
+    return Process("scripts.return.Success", response, "调用盘点接口成功");
+  } catch (e) {
+    log.Error("%v", "调用盘点接口:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
+  }
+}
+
+// 高频-盘点
+/**
+ * @param {*} IP 货柜IP
+ * @param {*} type 1-整库盘点；2-快速盘存
+ * @returns
+ */
+function highFrequencyInventory(IP, type) {
+  try {
+    if (!IP) {
+      throw new Error("IP地址不能为空");
+    }
+    // 开始高频读卡器盘存操作，支持Normal、Quick、Full三种盘存类型和单次/循环模式
+    if (!type || typeof type !== "string") {
+      type = "Normal"
+    }
+    const headers = {
+      "Content-Type": "application/json",
+    };
+    // await fetch('/api/R2000Reader/resetAntennaGroup', { method: 'POST' });
+    let url =
+      `http://${IP}:7282/api/HfReaderApi/start-inventory`
+
+    const body = {
+      "inventoryType": type,
+      "isLoopInventory": false
+    }
+
+    const response = Process("http.post", url, body, null, null, headers);
+    log.Info(`调用定时盘存接口返回结果：$(response)`);
+    if (response.status !== 200 || response.data.success !== true) {
+     return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+    }
+    return Process("scripts.return.Success", response, "调用盘点接口成功");
+  } catch (e) {
+    log.Error("%v", "调用盘点接口:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
+  }
+}
+// 高频-停止盘点
+/**
+ * @param {*} IP 货柜IP
+ * @returns
+ */
+function stopHighFrequencyInventory(IP) {
+  try {
+    if (!IP) {
+      throw new Error("IP地址不能为空");
+    }
+    // 开始高频读卡器盘存操作，支持Normal、Quick、Full三种盘存类型和单次/循环模式
+    const headers = {
+      "Content-Type": "application/json",
+    }
+    let url =
+      `http://${IP}:7282/api/HfReaderApi/stop-inventory`
+
+    const response = Process("http.post", url, null, null, null, headers);
+    
+    log.Info(`调用定时盘存接口返回结果：$(response)`);
+    if (response.status !== 200 || response.data.success !== true) {
+     return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
     }
     return Process("scripts.return.Success", response, "调用盘点接口成功");
   } catch (e) {
