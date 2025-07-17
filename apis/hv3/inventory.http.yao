@@ -62,6 +62,34 @@
                 "status": 200,
                 "type": "application/json"
             }
+        },
+        {
+            "label": "高频-锁定",
+            "method": "POST",
+            "path": "/highFrequencyLock",
+            "description": "高频-锁定",
+            "process": "scripts.hv3.door.highFrequencyLock",
+            "in": [
+                "$payload.IP"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "高频-解锁",
+            "method": "POST",
+            "path": "/highFrequencyUnlock",
+            "description": "高频-解锁",
+            "process": "scripts.hv3.door.highFrequencyUnlock",
+            "in": [
+                "$payload.IP"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
         }
     ]
 }

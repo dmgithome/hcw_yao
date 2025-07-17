@@ -237,7 +237,7 @@ function highFrequencyInventory(IP, type) {
     const response = Process("http.post", url, body, null, null, headers);
     log.Info(`调用定时盘存接口返回结果：$(response)`);
     if (response.status !== 200 || response.data.success !== true) {
-     return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+      return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
     }
     return Process("scripts.return.Success", response, "调用盘点接口成功");
   } catch (e) {
@@ -263,10 +263,10 @@ function stopHighFrequencyInventory(IP) {
       `http://${IP}:7282/api/HfReaderApi/stop-inventory`
 
     const response = Process("http.post", url, null, null, null, headers);
-    
+
     log.Info(`调用定时盘存接口返回结果：$(response)`);
     if (response.status !== 200 || response.data.success !== true) {
-     return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+      return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
     }
     return Process("scripts.return.Success", response, "调用盘点接口成功");
   } catch (e) {
@@ -277,4 +277,70 @@ function stopHighFrequencyInventory(IP) {
 
 function test() {
   return openDoor("172.0.100.131");
+}
+
+// 高频锁定
+function highFrequencyLock(IP) {
+  try {
+    console.log("锁定");
+
+    if (!IP) {
+      throw new Error("IP地址不能为空");
+    }
+    // 开始高频读卡器盘存操作，支持Normal、Quick、Full三种盘存类型和单次/循环模式
+    const headers = {
+      "Content-Type": "application/json",
+    }
+    let url = `http://${IP}:7282/api/HfReaderApi/lock`
+    const body = {
+      "cabinetSelect": "00",
+      "rfModeSaveFlag": "00",
+      "rfModeselect": "00"
+    }
+
+    const response = Process("http.post", url, body, null, null, headers);
+
+    log.Info(`调用定时盘存接口返回结果：$(response)`);
+    // if (response.status !== 200 || response.data.success !== true) {
+    //   return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+    // }
+    return Process("scripts.return.Success", response, "调用盘点接口成功");
+  } catch (e) {
+    log.Error("%v", "调用盘点接口:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
+  }
+}
+
+// 高频解锁
+function highFrequencyUnlock(IP) {
+  console.log("解锁");
+
+  try {
+    if (!IP) {
+      throw new Error("IP地址不能为空");
+    }
+    // 开始高频读卡器盘存操作，支持Normal、Quick、Full三种盘存类型和单次/循环模式
+    const headers = {
+      "Content-Type": "application/json",
+    }
+    let url =
+      `http://${IP}:7282/api/HfReaderApi/unlock`
+
+    const body = {
+      "cabinetSelect": "00",
+      "rfModeSaveFlag": "00",
+      "rfModeselect": "00"
+    }
+
+    const response = Process("http.post", url, body, null, null, headers);
+
+    log.Info(`调用定时盘存接口返回结果：$(response)`);
+    if (response.status !== 200 || response.data.success !== true) {
+      return Process("scripts.return.Error", null, 500, "调用盘点接口失败");
+    }
+    return Process("scripts.return.Success", response, "调用盘点接口成功");
+  } catch (e) {
+    log.Error("%v", "调用盘点接口:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
+  }
 }
