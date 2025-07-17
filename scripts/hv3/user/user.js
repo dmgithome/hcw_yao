@@ -34,14 +34,13 @@ function createUser(params) {
     // 增强唯一性约束错误处理
     const uniqueMatch = e.message.match(/UNIQUE constraint failed: ([\w.]+)/);
     const message = uniqueMatch
-      ? `操作失败 ${
-          uniqueMatch[1].split(".").pop() === "name"
-            ? "用户名"
-            : uniqueMatch[1].split(".").pop()
-        } 已存在` // 提取字段名称
+      ? `操作失败 ${uniqueMatch[1].split(".").pop() === "name"
+        ? "用户名"
+        : uniqueMatch[1].split(".").pop()
+      } 已存在` // 提取字段名称
       : e.message.includes("validation")
-      ? `参数验证失败: ${e.message.split(":")[1].trim()}`
-      : `系统错误: ${e.message}`;
+        ? `参数验证失败: ${e.message.split(":")[1].trim()}`
+        : `系统错误: ${e.message}`;
 
     return Process("scripts.return.Error", null, 400, message);
   }
@@ -507,7 +506,7 @@ function getUserDeptSelectData() {
 
 function setLastLoginDate() {
   try {
-    const date =Process("utils.now.datetime");
+    const date = Process("utils.now.datetime");
 
     Process(
       "models.hv3.setting.sysconfig.updatewhere",
@@ -541,15 +540,14 @@ function isFirstLogin() {
     }
     const dt = new Date(value);
     const today = new Date();
+    //判断是否是同一天
     let isFirstLogin = isSameDay(dt, today);
-    if (dt - today) {
-      const data = {
-        isFirstLogin: !isFirstLogin,
-      };
-      return Process("scripts.return.Success", data, "操作成功");
-    }
+    const data = {
+      isFirstLogin: !isFirstLogin,//如果是true,表示当前已经有人登录过，此次获取应该不是当天第一个登录，取反
+    };
+    return Process("scripts.return.Success", data, "操作成功");
   } catch (e) {
-    log.Error("%v", "获取用户部门下拉选择框信息:" + e.message);
+    log.Error("%v", "获取是否是当天第一个登录失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
