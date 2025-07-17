@@ -1481,6 +1481,16 @@ function wzh() {
     });
   console.log(res);
 }
+function testCreateTakeOrder(){
+   //创建确认
+    const updateobj = {
+      takeTime: "2025-07-16",
+      consumeConsumables: [1,2,5,6],
+    };
+    console.log("创建操作确认记录",updateobj);
+    const result = Process("models.hv3.log.TakeConfirm.Create", updateobj);
+    console.log("ok ");
+}
 function getTakeOrReturnConfirm(params) {
   try {
     // 参数校验
@@ -1492,7 +1502,7 @@ function getTakeOrReturnConfirm(params) {
     ) {
       throw new Error("分页参数异常");
     }
-
+    console.log(params);
     // 参数处理
     const page = Math.max(1, parseInt(params.page));
     const pagesize = Math.min(1000, parseInt(params.pagesize));
@@ -1505,10 +1515,11 @@ function getTakeOrReturnConfirm(params) {
     if (params.confirmType != null) {
       wheres.push({ column: "isObjection", value: params.confirmType });
     }
-    if (params.confirmStatus != null && params.confirmStatus ==='unconfirmed') {
-      wheres.push({column: "confirmTime", op: "isnull"})
+    if (params.confirmStatus != null && params.confirmStatus =='unconfirmed') {
+      wheres.push({column: "confirmTime",op:"null"});
+
     }else if (params.confirmStatus!= null && params.confirmStatus ==='confirmed') {
-      wheres.push({column: "confirmTime", op: "notnull"})
+      wheres.push({column: "confirmTime", op:"notnull"});
     }
     if (params.date?.length === 2) {
 
