@@ -1168,6 +1168,8 @@ function createTakeAndReturnLog(params) {
       console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
       const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams);
       log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
+
+
     }
     // 调用操作记录服务
     return Process(
@@ -1481,15 +1483,15 @@ function wzh() {
     });
   console.log(res);
 }
-function testCreateTakeOrder(){
-   //创建确认
-    const updateobj = {
-      takeTime: "2025-07-16",
-      consumeConsumables: [1,2,5,6],
-    };
-    console.log("创建操作确认记录",updateobj);
-    const result = Process("models.hv3.log.TakeConfirm.Create", updateobj);
-    console.log("ok ");
+function testCreateTakeOrder() {
+  //创建确认
+  const updateobj = {
+    takeTime: "2025-07-16",
+    consumeConsumables: [1, 2, 5, 6],
+  };
+  console.log("创建操作确认记录", updateobj);
+  const result = Process("models.hv3.log.TakeConfirm.Create", updateobj);
+  console.log("ok ");
 }
 function getTakeOrReturnConfirm(params) {
   try {
@@ -1515,11 +1517,11 @@ function getTakeOrReturnConfirm(params) {
     if (params.confirmType != null) {
       wheres.push({ column: "isObjection", value: params.confirmType });
     }
-    if (params.confirmStatus != null && params.confirmStatus =='unconfirmed') {
-      wheres.push({column: "confirmTime",op:"null"});
+    if (params.confirmStatus != null && params.confirmStatus == 'unconfirmed') {
+      wheres.push({ column: "confirmTime", op: "null" });
 
-    }else if (params.confirmStatus!= null && params.confirmStatus =='confirmed') {
-      wheres.push({column: "confirmTime", op:"notnull"});
+    } else if (params.confirmStatus != null && params.confirmStatus == 'confirmed') {
+      wheres.push({ column: "confirmTime", op: "notnull" });
     }
     if (params.date?.length === 2) {
 
@@ -1637,6 +1639,7 @@ function getTakeOrReturnConfirmRecordDetailByID(id) {
     );
   }
 }
+// 确认取用单
 function confirmOrDenyTakeAndReturn(params) {
   try {
 
@@ -1670,6 +1673,10 @@ function confirmOrDenyTakeAndReturn(params) {
     }
 
     const result = Process("models.hv3.log.TakeConfirm.save", takeConfirm);
+    log.Info("确认取用单保存成功");
+    log.Info("向spd提交当前确认单");
+    const spdResult = Process("scripts.hv3.spd.dataToSpd.submitConfirmationToSpd", params.id);
+    log.Info("向spd提交当前确认单结果：" + spdResult);
 
     return Process("scripts.return.Success", null, "操作确认状态更新成功");
   } catch (e) {

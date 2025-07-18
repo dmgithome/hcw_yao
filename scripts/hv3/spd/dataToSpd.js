@@ -46,11 +46,11 @@ function inboundRecordToSpd(params) {
 
 function test() {
     const spdParams = {
-       "cabinetCode":"00:E0:B4:60:35:A3",
-       "createDate":"2025-07-15 13:50:59",
-       "rifds":"61,18",
-       "sdCode": "supply_room_test",
-       "userName":"管理员"
+        "cabinetCode": "00:E0:B4:60:35:A3",
+        "createDate": "2025-07-15 13:50:59",
+        "rifds": "61,18",
+        "sdCode": "supply_room_test",
+        "userName": "管理员"
     };
 
     inboundRecordToSpd(spdParams);
@@ -161,6 +161,87 @@ function takeAndReturnRecordsToSpd(params) {
             `操作失败: ${error.message}`
         );
     }
+}
+// 提交确认单，id是确认单表的id
+function submitConfirmationToSpd(id) {
+
+    if (!id) {
+        throw new Error("缺少必要参数：确认单ID");
+    }
+
+    const takeConfirm = Process(
+        "models.hv3.log.TakeConfirm.Find",
+        id,
+        {}
+    );
+    if (!takeConfirm) {
+        log.Error("确认单记录不存在，请检查确认单ID是否正确，提交的ID为：" + id);
+        throw new Error("确认单记录不存在，请检查确认单ID是否正确，提交的ID为：" + id);
+    }
+    const takeReturnIds = [...takeConfirm.consumeConsumables];//数组
+    const userID = takeConfirm.userID;
+    if (!userID) {
+        log.Error("确认单用户为null，无法向SPD提交");
+        throw new Error("确认用户为null，无法向SPD提交");
+    }
+    const user = Process("models.admin.user.Get", {
+        wheres: [{ column: "id", value: userID }],
+        withs: {
+            dept: { select: ["name"] },
+        },
+    })[0];
+    if (!user) throw new Error("用户不存在");
+    const userName = user.name;
+    const deptName = user.dept?.name || "";
+    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+    if (!sdCode) {
+        log.Error("未查询到智能柜绑定信息,向spd提交确认单终止");
+        throw new Error("未查询到智能柜绑定信息,向spd提交确认单终止");
+    }
+
+    //构造提交参数
+
+    const detailList = Process("models.hv3.log.take_and_return_detail.get", {
+        wheres: [
+            {
+                column: "id",
+                value: takeReturnIds,
+                op: "in",
+            },
+        ],
+        withs: {
+            operationRecord: {
+                query: {
+                    withs: {
+                        user: { query: { select: ["id", "name"] } },
+                    },
+                },
+            },
+        },
+        limit: 20000,
+    });
+
+    const consumeConsumables = detailList.map(item => {
+        return {
+            rfid: item.rfid,
+            code: item.code,
+            operationType: item.type,
+            userName: item.user.name,
+            operationDate: item.created_at,
+        }
+    })||[];
+    const params = {
+        confirmUserName: userName,
+        comfirmDate: takeConfirm.confirmTime,
+        takeDate: takeConfirm.takeTime,
+        feedbackType: takeConfirm.isObjection ? 2 : 1,
+        deptName: deptName,
+        sdCode: sdCode,
+        consumeConsumables: consumeConsumables
+    }
+    log.Info("向SPD提交取用归还记录反馈参数:", JSON.stringify(params));
+    console.log("向SPD提交取用归还记录反馈参数:", JSON.stringify(params));
+    return feedbackTakeReturnRecordToSpd(params);
 }
 
 /**
