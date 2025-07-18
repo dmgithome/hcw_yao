@@ -164,7 +164,7 @@ function takeAndReturnRecordsToSpd(params) {
 }
 // 提交确认单，id是确认单表的id
 function submitConfirmationToSpd(id) {
-
+console.log("id",id);
     if (!id) {
         throw new Error("缺少必要参数：确认单ID");
     }
@@ -268,19 +268,21 @@ function feedbackTakeReturnRecordToSpd(params) {
 
         // 参数校验
         const { confirmUserName, comfirmDate, takeDate, feedbackType, deptName, sdCode, consumeConsumables } = params;
-        if (!confirmUserName || !comfirmDate || !takeDate || !feedbackType || !deptName || !sdCode || !consumeConsumables) {
+        if (!confirmUserName || !comfirmDate || !takeDate || !feedbackType  || !sdCode || !consumeConsumables) {
             throw new Error('缺少必填参数');
         }
+        if(consumeConsumables.length>0){
 
-        // 校验耗材记录详情
-        consumeConsumables.forEach(item => {
-            if (!item.rfid || !item.code || !item.operationType || !item.userName || !item.operationDate) {
-                throw new Error('耗材记录详情缺少必填字段');
-            }
-            if (!['take', 'return'].includes(item.operationType)) {
-                throw new Error(`操作类型${item.operationType}不合法，必须为take或return`);
-            }
-        });
+            // 校验耗材记录详情
+            consumeConsumables.forEach(item => {
+                if (!item.rfid || !item.code || !item.operationType || !item.userName || !item.operationDate) {
+                    throw new Error('耗材记录详情缺少必填字段');
+                }
+                if (!['take', 'return'].includes(item.operationType)) {
+                    throw new Error(`操作类型${item.operationType}不合法，必须为take或return`);
+                }
+            });
+        }
 
         // 获取SPD接口配置
         const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交确认单");
