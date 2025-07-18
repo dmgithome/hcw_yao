@@ -204,8 +204,6 @@ function modifyInventory(rfid, cabinetID) {
 
   let inventory = {
     ...inboundGoods,
-    created_at: new Date(),
-    updated_at: new Date(),
     dictionaryID: dictionaryID || 0,
     cabinetID: cabinetID,
     type: "inStock",

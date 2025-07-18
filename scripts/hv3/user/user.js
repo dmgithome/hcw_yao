@@ -558,3 +558,21 @@ function isSameDay(date1, date2) {
     date1.getDate() === date2.getDate()
   );
 }
+function testtime(){
+  const dt = new Date("2025-07-17 12:00:00");
+    const today = new Date(Process("utils.now.datetime"));
+    console.log("dt",dt);
+    console.log("today",today);
+    //判断是否是同一天
+    let isFirstLogin = isSameDay(dt, today);
+    console.log("isFirstLogin",isFirstLogin);
+
+
+    const now = new Date();
+    const nowHour = now.getHours();
+    const nowMinute = now.getMinutes();
+
+    console.log("当前时间：", nowHour, ":", nowMinute);
+    
+
+}
