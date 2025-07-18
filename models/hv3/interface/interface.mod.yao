@@ -48,7 +48,7 @@
                 "提交无单入库",
                 "提交无单退库",
                 "提交取用归还",
-                "提交确认单"
+                "提交异常确认单"
 
             ],
             "length": 255
@@ -173,6 +173,14 @@
             "interfaceChineseName": "所有仓库",
             "interfaceName": "所有仓库",
             "value": "/admin/foreign/repository/getAllRepositoryTree",
+            "status": "enable"
+        },
+        {
+            "id": 14,
+            "type": "spd",
+            "interfaceChineseName": "提交异常确认单",
+            "interfaceName": "提交异常确认单",
+            "value": "/device/feedback",
             "status": "enable"
         }
     ],

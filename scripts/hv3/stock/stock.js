@@ -1639,10 +1639,18 @@ function getTakeOrReturnConfirmRecordDetailByID(id) {
     );
   }
 }
+function testComfirmOrder() {
+  const id = 1;
+  const takeConfirm = Process(
+    "models.hv3.log.TakeConfirm.Find",
+    4, {}
+  );
+  console.log("takeConfirm:", takeConfirm);
+
+}
 // 确认取用单
 function confirmOrDenyTakeAndReturn(params) {
   try {
-
     // 参数校验
     if (!params.id) throw new Error("缺少必要参数：操作记录ID");
 
@@ -1655,10 +1663,10 @@ function confirmOrDenyTakeAndReturn(params) {
     // 获取原始操作记录
     const takeConfirm = Process(
       "models.hv3.log.TakeConfirm.Find",
-      params.id,
-      {}
+      params.id, {}
     );
     if (!takeConfirm) {
+      console.log("操作记录不存在");
       throw new Error("操作记录不存在");
     }
 
@@ -1674,10 +1682,19 @@ function confirmOrDenyTakeAndReturn(params) {
 
     const result = Process("models.hv3.log.TakeConfirm.save", takeConfirm);
     log.Info("确认取用单保存成功");
-    log.Info("向spd提交当前确认单");
-    const spdResult = Process("scripts.hv3.spd.dataToSpd.submitConfirmationToSpd", params.id);
-    log.Info("向spd提交当前确认单结果：" + spdResult);
+    if (takeConfirm.isObjection) 
+      {
+      log.Info("确认取用单有异议，向spd提交信息");
 
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.submitConfirmationToSpd", params.id);
+      console.log("spdResult:", spdResult);
+      log.Info("向spd提交当前确认单结果：" + spdResult);
+      if (spdResult.code == 200||spdResult.status==200) {
+        return Process("scripts.return.Success", null, "操作确认状态更新成功!");
+      }else{
+        return Process("scripts.return.Success", null, "操作确认状态更新成功，但向spd提交失败，具体失败查看日记");
+      }
+    }
     return Process("scripts.return.Success", null, "操作确认状态更新成功");
   } catch (e) {
     log.Error("%v", "操作确认失败:" + e.message);

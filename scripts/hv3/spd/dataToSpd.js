@@ -164,7 +164,7 @@ function takeAndReturnRecordsToSpd(params) {
 }
 // 提交确认单，id是确认单表的id
 function submitConfirmationToSpd(id) {
-console.log("id",id);
+    console.log("id", id);
     if (!id) {
         throw new Error("缺少必要参数：确认单ID");
     }
@@ -178,18 +178,26 @@ console.log("id",id);
         log.Error("确认单记录不存在，请检查确认单ID是否正确，提交的ID为：" + id);
         throw new Error("确认单记录不存在，请检查确认单ID是否正确，提交的ID为：" + id);
     }
+    console.log("takeConfirm", takeConfirm);
+    console.log("takeConfirm", takeConfirm.isObjection);
+    if (!takeConfirm.isObjection) {
+        return Process("scripts.return.Success", null, "反馈操作成功");
+    }
+
     const takeReturnIds = [...takeConfirm.consumeConsumables];//数组
     const userID = takeConfirm.userID;
     if (!userID) {
         log.Error("确认单用户为null，无法向SPD提交");
         throw new Error("确认用户为null，无法向SPD提交");
     }
+    console.log("userID", userID);
     const user = Process("models.admin.user.Get", {
         wheres: [{ column: "id", value: userID }],
         withs: {
             dept: { select: ["name"] },
         },
     })[0];
+    console.log("user", user);
     if (!user) throw new Error("用户不存在");
     const userName = user.name;
     const deptName = user.dept?.name || "";
@@ -229,7 +237,7 @@ console.log("id",id);
             userName: item.user.name,
             operationDate: item.created_at,
         }
-    })||[];
+    }) || [];
     const params = {
         confirmUserName: userName,
         comfirmDate: takeConfirm.confirmTime,
@@ -268,10 +276,10 @@ function feedbackTakeReturnRecordToSpd(params) {
 
         // 参数校验
         const { confirmUserName, comfirmDate, takeDate, feedbackType, deptName, sdCode, consumeConsumables } = params;
-        if (!confirmUserName || !comfirmDate || !takeDate || !feedbackType  || !sdCode || !consumeConsumables) {
+        if (!confirmUserName || !comfirmDate || !takeDate || !feedbackType || !sdCode || !consumeConsumables) {
             throw new Error('缺少必填参数');
         }
-        if(consumeConsumables.length>0){
+        if (consumeConsumables.length > 0) {
 
             // 校验耗材记录详情
             consumeConsumables.forEach(item => {
@@ -285,7 +293,7 @@ function feedbackTakeReturnRecordToSpd(params) {
         }
 
         // 获取SPD接口配置
-        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交确认单");
+        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交异常确认单");
         if (!status) {
             throw new Error("取用归还记录反馈接口未配置或未启用");
         }
