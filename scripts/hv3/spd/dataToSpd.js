@@ -162,3 +162,70 @@ function takeAndReturnRecordsToSpd(params) {
         );
     }
 }
+
+/**
+ * 反馈科室前一天取货记录异常
+ * @param {Object} params 请求参数
+ * @param {string} params.confirmUserName 取货记录确认人
+ * @param {string} params.comfirmDate 确认时间（yyyy-MM-dd HH:mm:ss）
+ * @param {string} params.takeDate 取货日期（yyyy-MM-dd）
+ * @param {number} params.feedbackType 取货记录确认类型 1-正常 2-异常
+ * @param {string} params.deptName 科室名称
+ * @param {string} params.sdCode 智能柜唯一编码
+ * @param {Array} params.consumeConsumables 取用归还记录详情
+ * @param {string} params.consumeConsumables[].rfid 耗材唯一码
+ * @param {string} params.consumeConsumables[].code 耗材子编码
+ * @param {string} params.consumeConsumables[].operationType 操作类型：take-取用；return-归还
+ * @param {string} params.consumeConsumables[].userName 操作用户
+ * @param {string} params.consumeConsumables[].operationDate 操作时间（yyyy-MM-dd HH:mm:ss）
+ * @returns {Promise<Object>} 返回接口响应数据
+ */
+function feedbackTakeReturnRecordToSpd(params) {
+    try {
+        console.log("向SPD提交取用归还记录反馈参数:", JSON.stringify(params));
+        log.Info("向SPD提交取用归还记录反馈参数:", JSON.stringify(params));
+
+        // 参数校验
+        const { confirmUserName, comfirmDate, takeDate, feedbackType, deptName, sdCode, consumeConsumables } = params;
+        if (!confirmUserName || !comfirmDate || !takeDate || !feedbackType || !deptName || !sdCode || !consumeConsumables) {
+            throw new Error('缺少必填参数');
+        }
+
+        // 校验耗材记录详情
+        consumeConsumables.forEach(item => {
+            if (!item.rfid || !item.code || !item.operationType || !item.userName || !item.operationDate) {
+                throw new Error('耗材记录详情缺少必填字段');
+            }
+            if (!['take', 'return'].includes(item.operationType)) {
+                throw new Error(`操作类型${item.operationType}不合法，必须为take或return`);
+            }
+        });
+
+        // 获取SPD接口配置
+        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交确认单");
+        if (!status) {
+            throw new Error("取用归还记录反馈接口未配置或未启用");
+        }
+
+        // 调用SPD接口
+        if (spdtype === 0) {
+            throw new Error("诺浦系统暂未实现取用归还记录反馈接口");
+        } else {
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+            if (response.code === 200) {
+                log.Info("取用归还记录反馈提交成功");
+                return Process("scripts.return.Success", response.data, "反馈操作成功");
+            }
+            throw new Error(response.message || "反馈操作失败");
+        }
+    } catch (error) {
+        console.error("SPD取用归还记录反馈接口异常:", error.message);
+        log.Error("SPD取用归还记录反馈接口异常:", error.message);
+        return Process(
+            "scripts.return.Error",
+            null,
+            400,
+            `反馈失败: ${error.message}`
+        );
+    }
+}

@@ -1518,7 +1518,7 @@ function getTakeOrReturnConfirm(params) {
     if (params.confirmStatus != null && params.confirmStatus =='unconfirmed') {
       wheres.push({column: "confirmTime",op:"null"});
 
-    }else if (params.confirmStatus!= null && params.confirmStatus ==='confirmed') {
+    }else if (params.confirmStatus!= null && params.confirmStatus =='confirmed') {
       wheres.push({column: "confirmTime", op:"notnull"});
     }
     if (params.date?.length === 2) {
