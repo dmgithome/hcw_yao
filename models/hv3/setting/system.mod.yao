@@ -157,6 +157,23 @@
       "type": "integer",
       "default": 0,
       "comment": "设定spd接口使用类型，0表示使用诺浦spd接口，1表示其它spd接口"
+    },
+    {
+      "label": "是否显示高频盘点无操作提示确认框",
+      "name": "isShowHighFrequencyInventoryConfirm",
+      "type": "boolean",
+      "default": false,
+      "comment": "true-显示，false-不显示"
+    },
+    {
+      "label": "整库盘点模式",
+      "name": "fullInventoryMode",
+      "type": "enum",
+      "option": [
+        "RFID",
+        "scanner"
+      ],
+      "default": "RFID"
     }
   ],
   "values": [
@@ -184,7 +201,9 @@
       "dictionaryTime": "02:00",
       "dictionaryInterval": 10,
       "expiryStatusTime": "03:00:00",
-      "spdinterfaceType": 0
+      "spdinterfaceType": 0,
+      "isShowHighFrequencyInventoryConfirm": false,
+      "fullInventoryMode": "RFID"
     }
   ],
   "option": {
