@@ -3,6 +3,9 @@
 // 创建/修改用户账号
 function createUser(params) {
   try {
+    //获取参数，如果添加，用户存在则启动用户即可。
+    const existenabled = params.existenabled || false;
+
     // 参数预处理
     const payload = {
       ...params,
@@ -22,12 +25,29 @@ function createUser(params) {
     // 删除非模型字段
     delete payload.role;
     delete payload.nfcID;
+    if (params.id) {
+       Process("models.admin.user.Update", params.id, payload);
+    } else {
+      //注册
 
-    // 根据ID判断创建/更新
-    const result = params.id
-      ? Process("models.admin.user.Update", params.id, payload)
-      : Process("models.admin.user.Create", payload);
-
+      //注册用户先查看此用户名是否存在，存在用变量existenbaled来判断是否启动用户。
+      const existuser = Process("models.admin.user.Get", {
+        wheres: [
+          { column: "name", value: params.name },
+        ]
+      })[0]
+      if (existuser) {
+        if (existenabled) {
+          existuser.status = "enabled";
+          Process("models.admin.user.Update", existuser.id, existuser);
+        } else {
+          return Process("scripts.return.Error", null, 400, "用户名已存在");
+        }
+      }
+      else {
+        Process("models.admin.user.Create", payload);
+      }
+    }
     return Process("scripts.return.Success", result, "操作成功");
   } catch (e) {
     log.Error("创建用户账号失败: %v", e);
@@ -558,21 +578,21 @@ function isSameDay(date1, date2) {
     date1.getDate() === date2.getDate()
   );
 }
-function testtime(){
+function testtime() {
   const dt = new Date("2025-07-17 12:00:00");
-    const today = new Date(Process("utils.now.datetime"));
-    console.log("dt",dt);
-    console.log("today",today);
-    //判断是否是同一天
-    let isFirstLogin = isSameDay(dt, today);
-    console.log("isFirstLogin",isFirstLogin);
+  const today = new Date(Process("utils.now.datetime"));
+  console.log("dt", dt);
+  console.log("today", today);
+  //判断是否是同一天
+  let isFirstLogin = isSameDay(dt, today);
+  console.log("isFirstLogin", isFirstLogin);
 
 
-    const now = new Date();
-    const nowHour = now.getHours();
-    const nowMinute = now.getMinutes();
+  const now = new Date();
+  const nowHour = now.getHours();
+  const nowMinute = now.getMinutes();
 
-    console.log("当前时间：", nowHour, ":", nowMinute);
-    
+  console.log("当前时间：", nowHour, ":", nowMinute);
+
 
 }
