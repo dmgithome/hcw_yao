@@ -48,7 +48,7 @@ function createUser(params) {
           return Process("scripts.return.Success", result, "操作成功");
 
         } else {
-          return Process("scripts.return.Error", null, 400, "用户名已存在");
+          return Process("scripts.return.Success", "用户名已存在", "操作失败");
         }
       }
       else {

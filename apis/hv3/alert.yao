@@ -3,16 +3,16 @@
   "version": "1.0.0",
   "description": "获取预警数量",
   "group": "alert",
-  "guard": "bearer-jwt",
+  "guard": "-",
   "paths": [
     {
       "label": "获取预警数量",
       "method": "POST",
       "path": "/getAlertNumber",
       "description": "获取预警数量",
-      "process": "scripts.hv3.apply.apply.setReplenish",
+      "process": "scripts.hv3.alert.alert.wzh",
       "in": [
-        ":payload"
+                "$query"
       ],
       "out": {
         "status": 200,

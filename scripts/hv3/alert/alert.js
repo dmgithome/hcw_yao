@@ -20,75 +20,93 @@
 *是否超时未归还总数
 *可选
  */
+
+function wzh() {
+    getAlertCount({
+        isShowExpire: true, // 是否获取当前效期预警总数
+        isShowInventory: true, // 是否获取当前库存预警总数
+        isShowOverTake: true, // 是否越权取用总数
+        isShowOverTime: true // 是否超时未归还总数
+    });
+}
 function getAlertCount(params) {
-  try {
-    const { 
-      isShowExpire = false, 
-      isShowInventory = false,
-      isShowOverTake = false,
-      isShowOverTime = false 
-    } = params;
+    try {
+        const {
+            isShowExpire = false,
+            isShowInventory = false,
+            isShowOverTake = false,
+            isShowOverTime = false
+        } = params;
+        console.log("获取预警数量");
+        console.log('params:', params);
 
-    // 至少选择一个统计类型
-    if (!isShowExpire && !isShowInventory && !isShowOverTake && !isShowOverTime) {
-      throw new Error('至少需要选择一个统计类型');
+        let data = {
+            expireNumber: 0,
+            InventoryNumber: 0,
+            overTakeNumber: 0,
+            overTimeNumber: 0
+        }
+        // 至少选择一个统计类型
+        if (!isShowExpire && !isShowInventory && !isShowOverTake && !isShowOverTime) {
+            throw new Error('至少需要选择一个统计类型');
+        }
+
+        const query = new Query("default");
+        // 效期预警统计（库存有效期状态）
+        if (isShowExpire) {
+            console.log("查询库存有效期状态");
+            const count = query.Get({
+                sql: {
+                    stmt: "SELECT count(id) as num FROM inventory WHERE type='inStock' and expiryStatus='nearExpiry'",
+                    args: [],
+                },
+            });
+            console.log("count:", count[0].num);
+            data.expireNumber = count[0].num;
+        }
+
+        // 库存预警统计（低于安全库存）
+        if (isShowInventory) {
+            console.log("查询库存预警");
+            const count = query.Get({
+                sql: {
+                    stmt: "SELECT count(id) as num FROM inventory WHERE type='inStock'",
+                    args: [],
+                },
+            });
+            data.InventoryNumber = count[0].num;
+        }
+
+        // 越权取用统计（操作日志）
+        if (isShowOverTake) {
+            console.log("查询越权取用");
+            const count = query.Get({
+                sql: {
+                    stmt: "SELECT count(id) as num FROM overtakeWarning WHERE handlingMethod='null' or handlingMethod=''",
+                    args: [],
+                },
+            });
+            data.overTakeNumber = count[0].num;
+        }
+
+        // 超时未归还统计
+        if (isShowOverTime) {
+            console.log("查询超时未归还");
+            const count = query.Get({
+                sql: {
+                    stmt: "SELECT count(id) as num FROM inventory WHERE type='outOfStock'",
+                    args: [],
+                },
+            });
+            data.overTimeNumber = count[0].num;
+        }
+
+        console.log('data:', data);
+        return Process('scripts.return.Success', data, '统计成功');
+
+    } catch (e) {
+        log.Error('%v', '获取预警数量失败:' + e.message);
+        return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
     }
-
-    const counts = {};
-
-    // 效期预警统计（库存有效期状态）
-    if (isShowExpire) {
-      counts.expireCount = Process('models.hv3.stock.inventory.Count', {
-        wheres: [{ column: 'expiryStatus', value: 'expired' }]
-      });
-    }
-
-    // 库存预警统计（低于安全库存）
-    if (isShowInventory) {
-      counts.inventoryCount = Process('models.hv3.stock.inventory.Count', {
-        wheres: [{ 
-          column: 'quantity', 
-          value: { $raw: 'safeQuantity' }, 
-          operator: '<' 
-        }]
-      });
-    }
-
-    // 越权取用统计（操作日志）
-    if (isShowOverTake) {
-      counts.overTakeCount = Process('models.hv3.log.operation.Count', {
-        wheres: [{ 
-          column: 'operationType', 
-          value: 'overtake' 
-        }]
-      });
-    }
-
-    // 超时未归还统计
-    if (isShowOverTime) {
-      counts.overTimeCount = Process('models.hv3.log.take_record.Count', {
-        wheres: [
-          { column: 'returnStatus', value: 'pending' },
-          { 
-            column: 'created_at', 
-            value: { $raw: `NOW() - INTERVAL '7 DAY'` }, 
-            operator: '<' 
-          }
-        ]
-      });
-    }
-
-    return Process('scripts.return.Success', {
-      expireNumber: counts.expireCount || 0,
-      InventoryNumber: counts.inventoryCount || 0,
-      overTakeNumber: counts.overTakeCount || 0,
-      overTimeNumber: counts.overTimeCount || 0
-    }, '统计成功');
-
-  } catch (e) {
-    log.Error('%v', '获取预警数量失败:' + e.message);
-    return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
-  }
 }
 
- 
