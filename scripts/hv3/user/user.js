@@ -21,12 +21,13 @@ function createUser(params) {
         specifyCabinetID: params.specifyCabinetID,
       }),
     };
-
+console.log(payload);
     // 删除非模型字段
     delete payload.role;
     delete payload.nfcID;
     if (params.id) {
-       Process("models.admin.user.Update", params.id, payload);
+     var result=  Process("models.admin.user.Update", params.id, payload);
+     return Process("scripts.return.Success", result, "操作成功");
     } else {
       //注册
 
@@ -38,17 +39,24 @@ function createUser(params) {
       })[0]
       if (existuser) {
         if (existenabled) {
-          existuser.status = "enabled";
-          Process("models.admin.user.Update", existuser.id, existuser);
+        const result=  Process("models.admin.user.Update",
+           existuser.id,
+          {
+            id: existuser.id,
+            status: "enabled",
+          });
+        return Process("scripts.return.Success", result, "操作成功");
+
         } else {
           return Process("scripts.return.Error", null, 400, "用户名已存在");
         }
       }
       else {
-        Process("models.admin.user.Create", payload);
+        const result = Process("models.admin.user.Create", payload);
+        return Process("scripts.return.Success", result, "操作成功");
       }
     }
-    return Process("scripts.return.Success", result, "操作成功");
+
   } catch (e) {
     log.Error("创建用户账号失败: %v", e);
     // 增强唯一性约束错误处理
