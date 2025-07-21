@@ -21,13 +21,13 @@ function createUser(params) {
         specifyCabinetID: params.specifyCabinetID,
       }),
     };
-console.log(payload);
+    console.log(payload);
     // 删除非模型字段
     delete payload.role;
     delete payload.nfcID;
     if (params.id) {
-     var result=  Process("models.admin.user.Update", params.id, payload);
-     return Process("scripts.return.Success", result, "操作成功");
+      var result = Process("models.admin.user.Update", params.id, payload);
+      return Process("scripts.return.Success", result, "操作成功");
     } else {
       //注册
 
@@ -39,13 +39,13 @@ console.log(payload);
       })[0]
       if (existuser) {
         if (existenabled) {
-        const result=  Process("models.admin.user.Update",
-           existuser.id,
-          {
-            id: existuser.id,
-            status: "enabled",
-          });
-        return Process("scripts.return.Success", result, "操作成功");
+          const result = Process("models.admin.user.Update",
+            existuser.id,
+            {
+              id: existuser.id,
+              status: "enabled",
+            });
+          return Process("scripts.return.Success", result, "操作成功");
 
         } else {
           return Process("scripts.return.Error", null, 400, "用户名已存在");

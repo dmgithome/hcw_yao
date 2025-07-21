@@ -1,0 +1,22 @@
+{
+  "name": "获取预警数量",
+  "version": "1.0.0",
+  "description": "获取预警数量",
+  "group": "alert",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "获取预警数量",
+      "method": "POST",
+      "path": "/getAlertNumber",
+      "description": "获取预警数量",
+      "process": "scripts.hv3.apply.apply.setReplenish",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }]
+}
