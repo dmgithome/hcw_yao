@@ -1402,13 +1402,30 @@ function getCallInventoryErrorHandle(params) {
     const wheres = [];
     console.log("params:", params);
     if (params.errorType) {
-      wheres.push({ column: "errorType", value: params.errorType });
+      if (["shortage", "excess"].includes(params.errorType)) {
+        const errType = params.errorType == "shortage" ? "missingData" : "overData";
+        wheres.push({ column: "errorType", value: errType });
+      } else {
+        throw new Error("错误类型异常,errorType只能是shortage或excess");
+      }
     }
     if (params.cabinetID) {
       wheres.push({ column: "cabinetID", value: params.cabinetID });
     }
     if (params.handleType) {
-      wheres.push({ column: "handleMethod", value: params.handleType });
+      if (["return", "takeAway", "correctRecord"].includes(params.handleType)) {
+        let handleType = "";
+        if (params.handleType == "return") {
+          handleType = "putback";
+        } else if (params.handleType == "takeAway") {
+          handleType = "delete";
+        } else {
+          handleType = "modify";
+        }
+        wheres.push({ column: "handleMethod", value: handleType });
+      } else {
+        throw new Error("处理方式异常,handleType只能是return或takeAway或correctRecord");
+      }
     }
     if (params.date && params.date.length === 2) {
       if (params.date[0] && params.date[1]) {
@@ -1454,12 +1471,19 @@ function getCallInventoryErrorHandle(params) {
       total: res.total,
       items: res.data.map((item) => {
         return {
+          name:Process("models.hv3.stock.inventory.get",{
+            wheres:[{
+              column:"RFID",
+              value:item.RFID,
+            }]
+          })[0]?.name||"不知名耗材",
           cabinet: item.cabinet,
-          name: item.name,
-          rfid: item.rfid,
-          errorType: item.errorType,
-          callInventoryTime: item.intervalTime,
-          handleType: item.handleMethod || "",
+          rfid: item.RFID,
+          errorType: item.errorType=="missingData"?"shortage":"excess",
+          callInventoryTime: item.inventoryTime,
+          handleType: (item.handleMethod=="putback"?"return":
+             (item.handleMethod=="delete"?"takeAway":
+              (item.handleMethod=="modify"?"correctRecord":"")))|| "",
           description: item.remark || "",
           user: item.user,
           handleTime: item.created_at,
