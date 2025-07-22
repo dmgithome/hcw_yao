@@ -22,23 +22,25 @@
  */
 
 function wzh() {
-    getAlertCount({
-        isShowExpire: true, // 是否获取当前效期预警总数
-        isShowInventory: true, // 是否获取当前库存预警总数
-        isShowOverTake: true, // 是否越权取用总数
-        isShowOverTime: true // 是否超时未归还总数
-    });
+
+    console.log("wzh");
+    // getAlertCount({
+    //     isShowExpire: true, // 是否获取当前效期预警总数
+    //     isShowInventory: true, // 是否获取当前库存预警总数
+    //     isShowOverTake: true, // 是否越权取用总数
+    //     isShowOverTime: true // 是否超时未归还总数
+    // });
 }
-function getAlertCount(params) {
+function getAlertCount(isShowExpire,isShowInventory,isShowOverTake,isShowOverTime) {
     try {
-        const {
-            isShowExpire = false,
-            isShowInventory = false,
-            isShowOverTake = false,
-            isShowOverTime = false
-        } = params;
+        // const {
+        //     isShowExpire = false,
+        //     isShowInventory = false,
+        //     isShowOverTake = false,
+        //     isShowOverTime = false
+        // } = params;
         console.log("获取预警数量");
-        console.log('params:', params);
+        console.log('params:', isShowExpire,isShowInventory,isShowOverTake,isShowOverTime);
 
         let data = {
             expireNumber: 0,

@@ -7,12 +7,15 @@
   "paths": [
     {
       "label": "获取预警数量",
-      "method": "POST",
+      "method": "GET",
       "path": "/getAlertNumber",
       "description": "获取预警数量",
-      "process": "scripts.hv3.alert.alert.wzh",
+      "process": "scripts.hv3.alert.alert.getAlertCount",
       "in": [
-                "$query"
+        "$query.isShowExpire", 
+        "$query.isShowInventory", 
+        "$query.isShowOverTake", 
+        "$query.isShowOverTime"
       ],
       "out": {
         "status": 200,
