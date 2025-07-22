@@ -1428,12 +1428,13 @@ function getCallInventoryErrorHandle(params) {
       if (params.date[0] && params.date[1]) {
         wheres.push({
           column: "created_at",
-          value: params.date[0],
+          value: params.date[0]+" 00:00:00",
+
           op: "gt",
         });
         wheres.push({
           column: "created_at",
-          value: params.date[1],
+          value: params.date[1]+" 23:59:59",
           op: "lt",
         });
       }
