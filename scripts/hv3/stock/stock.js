@@ -688,7 +688,7 @@ function stockCheck(params) {
       const checkStatus = inputRfidSet.has(item.rfid)
         ? "normal"
         : "missingData";
-      if (checkStatus === "normal") realStockCount++;
+      realStockCount++;
 
       resultData.push({
         id: item.id,
@@ -1167,6 +1167,8 @@ function createTakeAndReturnLog(params) {
       }
       console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
       const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams);
+      console.log("向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
+
       log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
 
 
@@ -1682,16 +1684,15 @@ function confirmOrDenyTakeAndReturn(params) {
 
     const result = Process("models.hv3.log.TakeConfirm.save", takeConfirm);
     log.Info("确认取用单保存成功");
-    if (takeConfirm.isObjection) 
-      {
+    if (takeConfirm.isObjection) {
       log.Info("确认取用单有异议，向spd提交信息");
 
       const spdResult = Process("scripts.hv3.spd.dataToSpd.submitConfirmationToSpd", params.id);
       console.log("spdResult:", spdResult);
       log.Info("向spd提交当前确认单结果：" + spdResult);
-      if (spdResult.code == 200||spdResult.status==200) {
+      if (spdResult.code == 200 || spdResult.status == 200) {
         return Process("scripts.return.Success", null, "操作确认状态更新成功!");
-      }else{
+      } else {
         return Process("scripts.return.Success", null, "操作确认状态更新成功，但向spd提交失败，具体失败查看日记");
       }
     }
@@ -1886,7 +1887,7 @@ function getReturnStockOrder() {
       let rfids = order.rfids;
       console.log("rfids:", rfids, Array.isArray(rfids));
       rfids.forEach((rfid) => {
-        let sql = `select * from inboundAndReturnDetail where rfid=${rfid}`;
+        let sql = `select * from inventory where rfid=${rfid}`;
         const inboundDetail = query.First({
           sql: {
             stmt: sql,
