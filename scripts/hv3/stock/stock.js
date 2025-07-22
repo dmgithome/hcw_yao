@@ -706,14 +706,15 @@ function stockCheck(params) {
       });
     });
 
+    let len = stockItems.length;
     // 检查多余的RFID（存在于输入但不在库存）
-    rfidList.forEach((rfid) => {
+    rfidList.forEach((rfid, index) => {
       if (!stockRfidMap.has(rfid)) {
         resultData.push({
           rfid,
           checkStatus: "overData",
           // 其他字段设为空值
-          id: 0,
+          id: len + index,
           dictionaryID: 0,
           batch: "-",
           code: "-",
