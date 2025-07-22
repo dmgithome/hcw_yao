@@ -688,7 +688,6 @@ function stockCheck(params) {
       const checkStatus = inputRfidSet.has(item.rfid)
         ? "normal"
         : "missingData";
-      realStockCount++;
 
       resultData.push({
         id: item.id,
@@ -705,16 +704,14 @@ function stockCheck(params) {
         checkStatus,
       });
     });
-
-    let len = stockItems.length;
     // 检查多余的RFID（存在于输入但不在库存）
-    rfidList.forEach((rfid, index) => {
+    rfidList.forEach((rfid) => {
       if (!stockRfidMap.has(rfid)) {
         resultData.push({
           rfid,
           checkStatus: "overData",
           // 其他字段设为空值
-          id: len + index,
+          id:0,
           dictionaryID: 0,
           batch: "-",
           code: "-",
@@ -740,7 +737,7 @@ function stockCheck(params) {
       {
         cabinetName: cabinetName,
         stockNum: stockItems.length,
-        realStockNum: realStockCount,
+        realStockNum: rfidList.length,
         validateResult,
         detailData: resultData,
       },
