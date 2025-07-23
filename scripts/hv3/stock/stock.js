@@ -1478,13 +1478,15 @@ function getCallInventoryErrorHandle(params) {
         },
       },
     };
+    const orders=[{ column: "inventoryTime", option: "desc" }];
     console.log("wheres:", wheres);
     // 获取操作日志数据
     const res = Process(
       "models.hv3.log.InventoryAbnormalRecord.Paginate",
       {
         wheres,
-        withs,
+        orders,
+        withs
       },
       page, // 当前页码
       pagesize // 每页数量}
