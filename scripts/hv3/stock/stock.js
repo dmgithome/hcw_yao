@@ -723,20 +723,26 @@ function stockCheck(params) {
     // 检查多余的RFID（存在于输入但不在库存）
     rfidList.forEach((rfid) => {
       if (!stockRfidMap.has(rfid)) {
+        // 在库存表中查询
+        const stockItem = Process("models.hv3.stock.inventory.Get", {
+          wheres: [
+            { column: "rfid", value: rfid },
+          ]
+        })[0]
         resultData.unshift({
           rfid,
           checkStatus: "overData",
           // 其他字段设为空值
-          id: 0,
-          dictionaryID: 0,
-          batch: "-",
-          code: "-",
-          name: "-",
-          spec: "-",
-          price: "-",
-          manufacturer: "-",
-          brand: "-",
-          unit: "-",
+          id: stockItem.id || 0,
+          dictionaryID: stockItem.dictionaryID || 0,
+          batch: stockItem.batch || "-",
+          code: stockItem.code || "-",
+          name: stockItem.name || "-",
+          spec: stockItem.spec || "-",
+          price: stockItem.price || "-",
+          manufacturer: stockItem.manufacturer || "-",
+          brand: stockItem.brand || "-",
+          unit: stockItem.unit || "-",
         });
       }
     });
