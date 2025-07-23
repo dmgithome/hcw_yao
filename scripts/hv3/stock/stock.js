@@ -729,20 +729,22 @@ function stockCheck(params) {
             { column: "rfid", value: rfid },
           ]
         })[0]
+
+        console.log("------",stockItem);
         resultData.unshift({
           rfid,
           checkStatus: "overData",
           // 其他字段设为空值
-          id: stockItem.id || 0,
-          dictionaryID: stockItem.dictionaryID || 0,
-          batch: stockItem.batch || "-",
-          code: stockItem.code || "-",
-          name: stockItem.name || "-",
-          spec: stockItem.spec || "-",
-          price: stockItem.price || "-",
-          manufacturer: stockItem.manufacturer || "-",
-          brand: stockItem.brand || "-",
-          unit: stockItem.unit || "-",
+          id: stockItem?.id || 0,
+          dictionaryID: stockItem?.dictionaryID || 0,
+          batch: stockItem?.batch || "-",
+          code: stockItem?.code || "-",
+          name: stockItem?.name || "-",
+          spec: stockItem?.spec || "-",
+          price: stockItem?.price || "-",
+          manufacturer: stockItem?.manufacturer || "-",
+          brand: stockItem?.brand || "-",
+          unit: stockItem?.unit || "-",
         });
       }
     });
@@ -767,7 +769,7 @@ function stockCheck(params) {
     );
   } catch (e) {
     log.Error("%v", "库存盘点失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+    return Process("scripts.return.Error", null, 404, `异常:${e.message}`);
   }
 }
 
