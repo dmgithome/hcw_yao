@@ -1448,7 +1448,7 @@ function getCallInventoryErrorHandle(params) {
         } else if(params.handleType == "correctRecord") {
           handleType = "modify";
         }else{
-          
+
         }
         wheres.push({ column: "handleMethod", value: handleType });
       } else {
@@ -1514,7 +1514,8 @@ function getCallInventoryErrorHandle(params) {
           callInventoryTime: item.inventoryTime,
           handleType: (item.handleMethod == "putback" ? "return" :
             (item.handleMethod == "delete" ? "takeAway" :
-              (item.handleMethod == "modify" ? "correctRecord" : ""))) || "",
+              (item.handleMethod == "modify" ? "correctRecord" : 
+                (item.handleMethod == "disappear" ? "disappear" : "")))) || "",
           description: item.remark || "",
           user: item.user,
           handleTime: item.created_at,
