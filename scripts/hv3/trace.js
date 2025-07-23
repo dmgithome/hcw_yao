@@ -131,16 +131,16 @@ function traceCode(rfid) {
         orderNo: JSON.stringify(item.operationRecord?.id),
       })),
 
-      // // 消耗记录（消耗）
-      // ...Process('models.hv3.consumption.consumption.Get', {
-      //     wheres: [{ column: "rfid", value: rfid }]
-      // }).map(item => ({
-      //     date: item.outboundTime,
-      //     userName: item.userName,
-      //     type: "outbound",
-      //     cabinetName: "",
-      //     orderNo: ""
-      // }))
+      // 消耗记录（消耗）
+      ...Process('models.hv3.consumption.consumption.Get', {
+          wheres: [{ column: "rfid", value: rfid }]
+      }).map(item => ({
+          date: item.outboundTime,
+          userName: item.userName,
+          type: "outbound",
+          cabinetName: "",
+          orderNo: ""
+      }))
     ].sort((a, b) => new Date(b.date) - new Date(a.date));
 
     console.log("追溯完成1: %s", _inboundObj);

@@ -8,7 +8,9 @@
         {
             "label": "ID",
             "name": "id",
-            "type": "integer"
+            "type": "integer",
+      "primary": true,
+
         },
         {
             "label": "SPD编号",
