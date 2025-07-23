@@ -24,7 +24,7 @@ function handleInventoryCorrection(params) {
     console.log("type", type);
     //处理完，需要把此次修改添加到到日志表InventoryAbnormalRecord中，方便后续查询
     if (type === "putback") {
-      //1、放回：在库存表中存在，但状态不是在库的耗材，现盘存到此耗材，所以把库存表中的记录修改状态为在库（inStock）,
+      //1、放回：在库存表中存在，但状态不是在库的耗材，现盘存中到此耗材，所以把库存表中的记录修改状态为在库（inStock）,
       //并把TakeAndReturnLogDetail表中的查找该耗材最后一次的记录，如果是take状态，就删除该记录，是return状态，就不做处理。
       putback(rfid);
     } else if (type === "delete") {
@@ -136,17 +136,19 @@ function deleteInventory(rfid) {
 function modifyInventory(rfid, cabinetID) {
   log.Info("%v", `校正方式：修改`);
   const query = new Query("default");
-  //use statement
-  let res = query.Get({
+  //库存表中查找
+  let InventoryObj = query.First({
     sql: {
-      stmt: "SELECT Count(id) as count FROM inventory WHERE rfid = ?",
+      stmt: "SELECT id,type FROM inventory WHERE rfid = ?",
       args: [rfid],
     },
   });
 
-  if (res[0].count > 0) {
-    log.Error("%v", `无法操作，该耗材已在库存表中`);
-    throw new Error("无法操作，该耗材已在库存表中");
+  if (InventoryObj) {
+    if (InventoryObj.type == "inStock") {
+      log.Error("%v", `无法操作，该耗材已在库存表中`);
+      throw new Error("无法操作，该耗材已在库存表中");
+    }
   }
   //1、先从上架表中查找此耗材，若存在说明之前上架过，直接使用
   //2、若不存在，抛出异常，提醒按正规流程上架
@@ -164,7 +166,7 @@ function modifyInventory(rfid, cabinetID) {
   //3、若存在，修改TakeAndReturnLogDetail表中的记录，
   //如存在并且是take状态，就修改为return状态，否则不做处理，认为是上架即可。
 
-  res = query.First({
+  let res = query.First({
     sql: {
       stmt: "SELECT * FROM TakeAndReturnLogDetail where rfid=? order by id desc",
       args: [rfid],
@@ -182,36 +184,49 @@ function modifyInventory(rfid, cabinetID) {
     log.Info("%v", `该耗材没有取还记录,无需修改`);
   }
   //4、插入库存表中，
-  //并把状态修改为在库（inStock），
-  dictionaryID = query.First({
-    sql: {
-      stmt: "SELECT id FROM AllConsumablesDictionary where subCode=? order by id desc",
-      args: [inboundGoods.code],
-    },
-  });
-  if (inboundGoods.expiryDate && inboundGoods.code) {
-    // 计算过期日期
-    let { expiryStatus, nearExpiryDays } = calExpiryDay(
-      inboundGoods.code,
-      inboundGoods.expiryDate
-    );
-    inboundGoods.expiryStatus = expiryStatus;
-    inboundGoods.nearExpiryDays = nearExpiryDays;
-  } else {
-    inboundGoods.nearExpiryDays = 3000;
-    inboundGoods.expiryStatus = "normal";
-  }
+  //并把状态修改为在库（inStock
 
-  let inventory = {
-    ...inboundGoods,
-    dictionaryID: dictionaryID || 0,
-    cabinetID: cabinetID,
-    type: "inStock",
-  };
-  console.log("插入库存表中", inventory);
-  Process("models.hv3.stock.inventory.create", inventory);
-  log.Info(`耗材${rfid}已插入库存表中`);
-  console.log("已插入库存表中");
+  if (InventoryObj) {
+    //当前在库表中是出库状态，修改为在库状态
+    query.Get({
+      sql: {
+        stmt: "update inventory set type=? WHERE id = ?",
+        args: ["inStock", InventoryObj.id],
+      },
+    });
+    log.Info(`修改库存表中耗材${rfid}的状态为在库`);
+    console.log(`修改库存表中耗材${rfid}的状态为在库`);
+  } else {
+    dictionaryID = query.First({
+      sql: {
+        stmt: "SELECT id FROM AllConsumablesDictionary where subCode=? order by id desc",
+        args: [inboundGoods.code],
+      },
+    });
+    if (inboundGoods.expiryDate && inboundGoods.code) {
+      // 计算过期日期
+      let { expiryStatus, nearExpiryDays } = calExpiryDay(
+        inboundGoods.code,
+        inboundGoods.expiryDate
+      );
+      inboundGoods.expiryStatus = expiryStatus;
+      inboundGoods.nearExpiryDays = nearExpiryDays;
+    } else {
+      inboundGoods.nearExpiryDays = 3000;
+      inboundGoods.expiryStatus = "normal";
+    }
+
+    let inventory = {
+      ...inboundGoods,
+      dictionaryID: dictionaryID || 0,
+      cabinetID: cabinetID,
+      type: "inStock",
+    };
+    console.log("插入库存表中", inventory);
+    Process("models.hv3.stock.inventory.create", inventory);
+    log.Info(`耗材${rfid}已插入库存表中`);
+    console.log("已插入库存表中");
+  }
   return true;
 }
 // 计算过期日期

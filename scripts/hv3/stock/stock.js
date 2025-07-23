@@ -2070,3 +2070,22 @@ function compareRfidLists(orderRfids, itemsRfids) {
 
   return true;
 }
+function wzhTest(){
+    const query = new Query("default");
+  //use statement
+  const rfid="202412201032110109";
+  let res = query.First({
+    sql: {
+      stmt: "SELECT id,type FROM inventory WHERE rfid = ?",
+      args: [rfid],
+    },
+  });
+  console.log(res);
+   query.Get({
+        sql: {
+          stmt: "update inventory set type=? WHERE id = ?",
+          args: ["inStock",res.id],
+        },
+      })
+  console.log("ok");
+}
