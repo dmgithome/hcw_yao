@@ -689,29 +689,45 @@ function stockCheck(params) {
         ? "normal"
         : "missingData";
 
-      resultData.push({
-        id: item.id,
-        dictionaryID: item.dictionaryID,
-        rfid: item.rfid,
-        batch: item.batch,
-        code: item.code,
-        name: item.name,
-        spec: item.spec,
-        price: item.price,
-        manufacturer: item.manufacturer,
-        brand: item.brand,
-        unit: item.unit,
-        checkStatus,
-      });
+      if (checkStatus === "missingData") {
+        resultData.unshift({
+          id: item.id,
+          dictionaryID: item.dictionaryID,
+          rfid: item.rfid,
+          batch: item.batch,
+          code: item.code,
+          name: item.name,
+          spec: item.spec,
+          price: item.price,
+          manufacturer: item.manufacturer,
+          brand: item.brand,
+          unit: item.unit,
+          checkStatus,
+        })
+      } else
+        resultData.push({
+          id: item.id,
+          dictionaryID: item.dictionaryID,
+          rfid: item.rfid,
+          batch: item.batch,
+          code: item.code,
+          name: item.name,
+          spec: item.spec,
+          price: item.price,
+          manufacturer: item.manufacturer,
+          brand: item.brand,
+          unit: item.unit,
+          checkStatus,
+        });
     });
     // 检查多余的RFID（存在于输入但不在库存）
     rfidList.forEach((rfid) => {
       if (!stockRfidMap.has(rfid)) {
-        resultData.push({
+        resultData.unshift({
           rfid,
           checkStatus: "overData",
           // 其他字段设为空值
-          id:0,
+          id: 0,
           dictionaryID: 0,
           batch: "-",
           code: "-",
@@ -1428,13 +1444,13 @@ function getCallInventoryErrorHandle(params) {
       if (params.date[0] && params.date[1]) {
         wheres.push({
           column: "created_at",
-          value: params.date[0]+" 00:00:00",
+          value: params.date[0] + " 00:00:00",
 
           op: "gt",
         });
         wheres.push({
           column: "created_at",
-          value: params.date[1]+" 23:59:59",
+          value: params.date[1] + " 23:59:59",
           op: "lt",
         });
       }
@@ -1469,19 +1485,19 @@ function getCallInventoryErrorHandle(params) {
       total: res.total,
       items: res.data.map((item) => {
         return {
-          name:Process("models.hv3.stock.inventory.get",{
-            wheres:[{
-              column:"RFID",
-              value:item.RFID,
+          name: Process("models.hv3.stock.inventory.get", {
+            wheres: [{
+              column: "RFID",
+              value: item.RFID,
             }]
-          })[0]?.name||"不知名耗材",
+          })[0]?.name || "不知名耗材",
           cabinet: item.cabinet,
           rfid: item.RFID,
-          errorType: item.errorType=="missingData"?"shortage":"excess",
+          errorType: item.errorType == "missingData" ? "shortage" : "excess",
           callInventoryTime: item.inventoryTime,
-          handleType: (item.handleMethod=="putback"?"return":
-             (item.handleMethod=="delete"?"takeAway":
-              (item.handleMethod=="modify"?"correctRecord":"")))|| "",
+          handleType: (item.handleMethod == "putback" ? "return" :
+            (item.handleMethod == "delete" ? "takeAway" :
+              (item.handleMethod == "modify" ? "correctRecord" : ""))) || "",
           description: item.remark || "",
           user: item.user,
           handleTime: item.created_at,
