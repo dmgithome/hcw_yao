@@ -31,7 +31,7 @@ function wzh() {
     //     isShowOverTime: true // 是否超时未归还总数
     // });
 }
-function getAlertCount(isShowExpire,isShowInventory,isShowOverTake,isShowOverTime) {
+function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOverTime) {
     try {
         // const {
         //     isShowExpire = false,
@@ -40,7 +40,7 @@ function getAlertCount(isShowExpire,isShowInventory,isShowOverTake,isShowOverTim
         //     isShowOverTime = false
         // } = params;
         console.log("获取预警数量");
-        console.log('params:', isShowExpire,isShowInventory,isShowOverTake,isShowOverTime);
+        console.log('params:', isShowExpire, isShowInventory, isShowOverTake, isShowOverTime);
 
         let data = {
             expireNumber: 0,
@@ -70,13 +70,12 @@ function getAlertCount(isShowExpire,isShowInventory,isShowOverTake,isShowOverTim
         // 库存预警统计（低于安全库存）
         if (isShowInventory) {
             console.log("查询库存预警");
-            const count = query.Get({
-                sql: {
-                    stmt: "SELECT count(id) as num FROM inventory WHERE type='inStock'",
-                    args: [],
-                },
-            });
-            data.InventoryNumber = count[0].num;
+            let { suppliesList, hasAppWithoutReplList } = Process(
+                "scripts.hv3.schedules.autoApply.getStockStatus"
+            );
+            const appliedNum = hasAppWithoutReplList.length;
+            const unappliedNum = suppliesList.length;
+            data.InventoryNumber = appliedNum + unappliedNum;
         }
 
         // 越权取用统计（操作日志）
