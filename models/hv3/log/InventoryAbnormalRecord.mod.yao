@@ -50,10 +50,11 @@
       "option": [
         "delete",
         "putback",
-        "modify"
+        "modify",
+        "disappear"
       ],
       "default": "delete",
-      "comment": " delete:删除耗材（缺量）,putback:返回耗材（缺量）, modify:修正记录(超量)"
+      "comment": " delete:删除耗材（缺量）,putback:返回耗材（缺量）, modify:修正记录(超量),disappear:直接拿走（超量）"
     },
     {
       "label": "说明",

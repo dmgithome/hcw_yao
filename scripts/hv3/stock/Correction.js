@@ -34,6 +34,9 @@ function handleInventoryCorrection(params) {
       //3、修改：在库存表中不存在，盘存中存在，现实中已找到此耗材，所以把盘存中的记录插入库存表中，
       //并且修改状态为在库（inStock），相应的按逻辑修改添加入库退库表和取还表中的记录
       modifyInventory(rfid, cabinetID);
+    }
+    else if(type==="disappear"){
+      //4、消失：在库存表中不存在，但在盘存中盘到，处理方式直接拿走
     } else {
       throw new Error("校正类型错误");
     }
@@ -184,7 +187,7 @@ function modifyInventory(rfid, cabinetID) {
     log.Info("%v", `该耗材没有取还记录,无需修改`);
   }
   //4、插入库存表中，
-  //并把状态修改为在库（inStock
+  //并把状态修改为在库（inStock）
 
   if (InventoryObj) {
     //当前在库表中是出库状态，修改为在库状态
