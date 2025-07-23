@@ -1228,9 +1228,11 @@ function getInventoryWarningList(params) {
     let { suppliesList, hasAppWithoutReplList } = Process(
       "scripts.hv3.schedules.autoApply.getStockStatus"
     );
+    console.log(suppliesList);
+    console.log("hasApp",hasAppWithoutReplList);
     //得到数量
-    const appliedNum = suppliesList.length;
-    const unappliedNum = hasAppWithoutReplList.length;
+    const appliedNum = hasAppWithoutReplList.length;
+    const unappliedNum = suppliesList.length;
     //添加类别
     suppliesList.forEach((item) => {
       item.status = "unapplied";
@@ -1242,32 +1244,35 @@ function getInventoryWarningList(params) {
     const finalList = [...suppliesList, ...hasAppWithoutReplList];
     // console.log(finalList);
     let goodsCodes = finalList.map((item) => item.code);
-    // console.log("所有Code", JSON.stringify(goodsCodes));
+    console.log("所有Code", JSON.stringify(goodsCodes));
     const inventoryList = Process("models.hv3.dictionary.all.Get", {
       wheres: [{ column: "subCode", value: [...goodsCodes], op: "in" }],
     });
-    // console.log(inventoryList);
+     console.log(inventoryList);
     const stockMap = inventoryList.reduce((map, item) => {
-      map[item.code] = item;
+      map[item.subCode] = item;
       return map;
     }, {});
+   // console.log("stockMap",JSON.stringify(stockMap));
 
-    // console.log(JSON.stringify(stockMap));
     // 分页处理
     const list = paginateResults(finalList, page, pagesize);
-
-    const items = list?.items?.map((item) => ({
-      name: stockMap[item.subCode].name || "",
+//console.log("list",list);
+    const items = list?.items?.map((item) => {
+      console.log("子码：",item.code);
+      return ({
+      name: stockMap[item.code].name || "",
       code: item.code || "",
-      spec: stockMap[item.subCode].specifiacation || "",
-      brand: stockMap[item.subCode].brand || "",
-      manufacturer: stockMap[item.subCode].manufacturer || "",
+      spec: stockMap[item.code].specifiacation || "",
+      brand: stockMap[item.code].brand || "",
+      manufacturer: stockMap[item.code].manufacturer || "",
       safeStockQuantity: item.safeStockQuantity || 0,
-      unit: stockMap[item.subCode].unit || "",
+      unit: stockMap[item.code].unit || "",
       status: item.status || "",
       number: item.number || 0,
       maxStockQuantity: item.maxStockQuantity || 0,
-    }));
+    })
+  });
 
     return Process(
       "scripts.return.Success",

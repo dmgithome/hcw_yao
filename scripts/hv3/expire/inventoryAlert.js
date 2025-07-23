@@ -307,6 +307,7 @@ function getStockWarningSettingList(page, pagesize) {
     // 将Map转换为普通对象
     const statusObj = Object.fromEntries(statusMap);
     let items = result?.data;
+    console.log("返回项：", items);
     if (items && items.length > 0) {
       items = items.map((item) => {
         return {

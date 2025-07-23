@@ -181,9 +181,9 @@ function fixedTimeApply(type) {
 //返回：{ suppliesList（缺货没申领）, hasAppWithoutReplList（缺货已申领）  }
 function getStockStatus(type = false) {
   console.log(
-    "统计当前库存缺货情况,包括缺货未申领和缺货已申领,补货方式：type=",
-    type
+    "统计当前库存缺货情况,包括缺货未申领和缺货已申领,补货方式：type=",type==false?"最大库存补货":"定量补货"
   );
+  //获取当前库存
   const stock = Process("scripts.hv3.inventory.inventory.getStockQuantity");
 
   const stockWarningList = Process("models.hv3.setting.stock.get", {
