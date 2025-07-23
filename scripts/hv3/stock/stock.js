@@ -1439,14 +1439,16 @@ function getCallInventoryErrorHandle(params) {
       wheres.push({ column: "cabinetID", value: params.cabinetID });
     }
     if (params.handleType) {
-      if (["return", "takeAway", "correctRecord"].includes(params.handleType)) {
-        let handleType = "";
+      if (["return", "takeAway", "correctRecord","disappear"].includes(params.handleType)) {
+        let handleType = "disappear";
         if (params.handleType == "return") {
           handleType = "putback";
         } else if (params.handleType == "takeAway") {
           handleType = "delete";
-        } else {
+        } else if(params.handleType == "correctRecord") {
           handleType = "modify";
+        }else{
+          
         }
         wheres.push({ column: "handleMethod", value: handleType });
       } else {
