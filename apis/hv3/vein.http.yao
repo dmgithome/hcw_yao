@@ -52,6 +52,7 @@
             "description": "用于检测指静脉是否已经存在于数据库中",
             "method": "POST",
             "path": "/verifyFingerprint",
+            "guard": "-",
             "process": "scripts.hv3.user.vein.verifyFingerprint",
             "in": [
                 ":payload"
