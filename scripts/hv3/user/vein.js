@@ -101,10 +101,11 @@ function deleteFingerprint(userFID) {
             const cabinetIp = cabinet.ipAddress; // 货柜IP
             // cabinetIp + ':/api/FingerVein/DelSingle
 
-            const response = deleteFingerprintByID({ userFID, cabinetIp })
+            const response = deleteFingerprintByID(userFID, cabinetIp )
+            console.log("******", response)
             if (response.
-                status != 200 || response.data.Success != true) {
-                errorCount.push({ name: cabinet.name, ip: cabinetIp, error: response.data.message });
+                status != 200 || response.data?.Success != true) {
+                errorCount.push({ name: cabinet?.name, ip: cabinetIp, error: response.data?.message || "0" });
             }
         })
         if (errorCount.length > 0) {
@@ -266,16 +267,12 @@ function writeFingerprintFeatureToDB(params) {
         if (!id || !veinValue) {
             return Process('scripts.return.Error', null, 400, "缺少必要参数：id,veinValue(特征值)");
         }
-        console.log("****");
-
         // 先判断该用户是都已经存在指纹特征
         const fingerprint = Process('models.hv3.vein.vein.Get', {
             wheres: [
                 { column: "userID", value: id } // 根据条件筛选
             ]
         })
-        console.log("fingerprint:", fingerprint);
-
         if (fingerprint && fingerprint.length > 0) {
             ;
             // 存在则更新
@@ -511,6 +508,7 @@ function getDeviceStatus(ip) {
  * @returns {object} 删除结果
  */
 function deleteFingerprintByID(ip, fingerId) {
+    console.log("deleteFingerprintByID", ip, fingerId);
     try {
         let url = "http://" + ip + ":7282"; // 主柜IP
         // 调用硬件接口
@@ -525,6 +523,10 @@ function deleteFingerprintByID(ip, fingerId) {
         log.Error('删除单个指静脉信息失败: %v', e);
         return Process('scripts.return.Error', e.message, 404, `删除单个指静脉信息失败：${e.message}`);
     }
+}
+
+function test1() {
+    return deleteFingerprintByID("172.0.101.90", 1)
 }
 
 
