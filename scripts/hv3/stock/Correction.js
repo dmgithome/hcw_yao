@@ -149,8 +149,8 @@ function modifyInventory(rfid, cabinetID) {
 
   if (InventoryObj) {
     if (InventoryObj.type == "inStock") {
-      log.Error("%v", `无法操作，该耗材已在库存表中`);
-      throw new Error("无法操作，该耗材已在库存表中");
+      log.Error("%v", `无法操作，该耗材已经是在库状态`);
+      throw new Error("无法操作，该耗材已经是在库状态");
     }
   }
   //1、先从上架表中查找此耗材，若存在说明之前上架过，直接使用
@@ -176,10 +176,17 @@ function modifyInventory(rfid, cabinetID) {
     },
   });
   if (res && res.type == "take") {
+    const logId=res.operationRecordId;
     query.Get({
       sql: {
         stmt: "update TakeAndReturnLogDetail set type=? WHERE id =?",
         args: ["return", res.id],
+      },
+    });
+    query.Get({
+      sql: {
+        stmt: "update TakeAndReturnLog set takedNum=takedNum-1 WHERE id =?",
+        args: [logId],
       },
     });
     log.Info("%v", `TakeAndReturnLogDetail修改return成功`);
