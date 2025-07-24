@@ -81,13 +81,24 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
         // 越权取用统计（操作日志）
         if (isShowOverTake) {
             console.log("查询越权取用");
-            const count = query.Get({
-                sql: {
-                    stmt: "SELECT count(id) as num FROM overtakeWarning WHERE handlingMethod='null' or handlingMethod=''",
-                    args: [],
+            // const count = query.Get({
+            //     sql: {
+            //         stmt: "SELECT count(id) as num FROM overtakeWarning WHERE handlingMethod='null' or handlingMethod=''",
+            //         args: [],
+            //     },
+            // });
+           const res= Process(
+                "models.hv3.warning.overtake.get",
+                {
+                    wheres: [
+                        {
+                            column: "handlingMethod",
+                            value: null,
+                        },
+                    ],
                 },
-            });
-            data.overTakeNumber = count[0].num;
+            );
+            data.overTakeNumber = res.length;
         }
 
         // 超时未归还统计
