@@ -2079,9 +2079,9 @@ function wzhTest(){
     const query = new Query("default");
   //use statement
   const logId=1;
-     query.Get({
+      query.Get({
       sql: {
-        stmt: "update TakeAndReturnLog set takedNum=takedNum-1 WHERE id =?",
+        stmt: "delete from TakeAndReturnLogDetail WHERE id =?",
         args: [logId],
       },
     });

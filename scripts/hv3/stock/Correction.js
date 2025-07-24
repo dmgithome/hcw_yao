@@ -177,19 +177,20 @@ function modifyInventory(rfid, cabinetID) {
   });
   if (res && res.type == "take") {
     const logId=res.operationRecordId;
-    query.Get({
-      sql: {
-        stmt: "update TakeAndReturnLogDetail set type=? WHERE id =?",
-        args: ["return", res.id],
-      },
-    });
+    
     query.Get({
       sql: {
         stmt: "update TakeAndReturnLog set takedNum=takedNum-1 WHERE id =?",
         args: [logId],
       },
     });
-    log.Info("%v", `TakeAndReturnLogDetail修改return成功`);
+    query.Get({
+      sql: {
+        stmt: "delete from TakeAndReturnLogDetail WHERE id =?",
+        args: [res.id],
+      },
+    });
+    log.Info("%v", `取用明细表中TakeAndReturnLogDetail删除成功`);
   } else {
     log.Info("%v", `该耗材没有取还记录,无需修改`);
   }
