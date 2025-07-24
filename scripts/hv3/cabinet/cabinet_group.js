@@ -31,7 +31,7 @@ function updateCabinetGroup(params) {
     if (
       cabinetGroupInfo &&
       (cabinetGroupInfo.rpId !== params.rpId ||
-        cabinetGroupInfo.rpName !== params.rpName)
+        cabinetGroupInfo.rpName !== params.rpName || (params.sdCode!== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId!== 0 ))
     ) {
       // 需要判断cabinetGroupInfo.rpId =0，如果是解绑，不是则不需要调用解绑接口
       if (cabinetGroupInfo.rpId !== 0 && cabinetGroupInfo.rpId !== "") {
