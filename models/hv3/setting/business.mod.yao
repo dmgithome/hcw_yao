@@ -107,8 +107,7 @@
       "isEnableExpiryWarning": true,
       "isEnableAutoApplication": true,
       "setTakeUnconsumedPromptTime": 30,
-      "expiryWarningDefaultValue": 30,
-      "default": ""
+      "expiryWarningDefaultValue": 30
     }
   ],
   "option": {
