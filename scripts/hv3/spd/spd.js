@@ -101,6 +101,7 @@ function bindRepository(rpId, sdCode, sdIp, sdType, rpName) {
     } else {
       bindRs = SpdhttpPost(body, url);
     }
+
     if (bindRs.code === 200 || bindRs.success) {
       // 修改本地数据库
       Process("models.hv3.cabinet.smart_cabinet_bind.update", 1, {
@@ -112,7 +113,7 @@ function bindRepository(rpId, sdCode, sdIp, sdType, rpName) {
       return Process("scripts.return.Success", null, "绑定仓库成功");
     } else {
       log.Error("绑定仓库失败");
-      return Process("scripts.return.Error", null, 400, "绑定仓库失败");
+      return Process("scripts.return.Error", null, 400, bindRs.message);
     }
   } catch (e) {
     log.Error("绑定仓库失败:%v", e.message);
