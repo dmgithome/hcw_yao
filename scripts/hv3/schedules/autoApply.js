@@ -216,7 +216,7 @@ function getStockStatus(type = false) {
   );
 
   // 筛选符合条件的耗材
-  const suppliesList = []; //缺货没申领
+  const suppliesList = []; //缺货未申领
   const hasAppWithoutReplList = []; //  缺货已申领;
 
   stockWarningList.forEach((item) => {

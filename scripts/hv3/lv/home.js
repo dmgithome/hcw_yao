@@ -6,14 +6,15 @@ function getHomepage() {
     let startDay = today + " 00:00:00";
     let endDay = today + " 23:59:59";
 
-    let { suppliesList, _ } = Process(
+    let { suppliesList, hasAppWithoutReplList } = Process(
       "scripts.hv3.schedules.autoApply.getStockStatus"
     );
+    
     //定义返回的对象
     let todayInbound = getTodayInbound(startDay, endDay);
     let todayOutbound = getTodayOutbound(startDay, endDay);
     let inventoryAlert = {
-      consumableTypeCount: suppliesList.length,
+      consumableTypeCount: suppliesList.length+hasAppWithoutReplList.length,
     };
     let nearExpiryAlert = getNearExpiryAlert();
 
