@@ -64,7 +64,7 @@ function GoodsTypeTop4() {
   }, new Map());
 
   const valuesArray = Array.from(goodsMap.values()); // 转换Map的values为数组
-  console.log(valuesArray.length);
+  // console.log(valuesArray.length);
   const top4Items = valuesArray
     .sort((a, b) => b.num - a.num) // 按数量降序排列
     .slice(0, 4) // 取前四项
@@ -76,7 +76,7 @@ function GoodsTypeTop4() {
         unit: item.unit || "",
       };
     });
-  console.log("Top4商品:", top4Items);
+  // console.log("Top4商品:", top4Items);
 
   return top4Items; // 返回处理后的数组
 }
@@ -96,7 +96,7 @@ function getNearExpiryAlert() {
   return data;
 }
 function getTodayInbound(startDay, endDay) {
-  console.log("入库时间：", startDay, endDay);
+  // console.log("入库时间：", startDay, endDay);
   const query = new Query("default");
   const inboundList = query.Get({
     sql: {
@@ -107,7 +107,7 @@ function getTodayInbound(startDay, endDay) {
   return returnTodayInfo(inboundList);
 }
 function getTodayOutbound(startDay, endDay) {
-  console.log("出库时间：", startDay, endDay);
+  // console.log("出库时间：", startDay, endDay);
   const query = new Query("default");
   const outboundList = query.Get({
     sql: {
@@ -153,7 +153,7 @@ function getYesterday() {
   return `${year}-${month}-${day}`;
 }
 function getGoodsPrice(arrCodes) {
-  console.log("arrCodes:", arrCodes);
+  // console.log("arrCodes:", arrCodes);
   let subCodes = Array.from(arrCodes);
 
   let list = Process("models.hv3.dictionary.all.get", {
@@ -166,7 +166,7 @@ function getGoodsPrice(arrCodes) {
   }, new Map());
   // 方法2：遍历打印每个键值对
   priceMap.forEach((value, key) => {
-    console.log(`耗材编码:${key} -> 价格:${value}`);
+    // console.log(`耗材编码:${key} -> 价格:${value}`);
   });
   return priceMap; // 需要返回生成的Map
 }
