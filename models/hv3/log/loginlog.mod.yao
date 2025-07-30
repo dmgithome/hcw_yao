@@ -28,14 +28,16 @@
             "comment": "登录或登出"
         },
         {
-            "label": "操作方式（指纹、人脸、账号、NFC）",
+            "label": "操作方式（指纹、人脸、账号、NFC,手动退出,自动退出）",
             "name": "way",
             "type": "enum",
             "option": [
                 "account",
                 "fingerprint",
                 "face",
-                "nfc"
+                "nfc",
+                "manualogout",
+                "autologout"
             ],
             "comment": "登录或登出的方式"
         },

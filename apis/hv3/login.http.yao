@@ -33,20 +33,7 @@
               "status": 200,
               "type": "application/json"
             }
-          },
-            {
-            "label": "添加登录登出日志",
-            "method": "POST",
-            "path": "/addlog",
-            "description": "添加登录登出日志",
-            "process": "scripts.hv3.log.login.addlog",
-            "in": [
-                ":payload"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        }
+          }
+            
     ]
 }

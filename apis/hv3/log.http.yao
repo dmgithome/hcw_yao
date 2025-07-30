@@ -20,13 +20,13 @@
             }
         },
         {
-            "label": "测试",
+            "label": "获取登录登出日志",
             "method": "POST",
-            "path": "/test",
-            "description": "测试",
-            "process": "scripts.hv3.log.login.test",
+            "path": "/getlog",
+            "description": "获取登录登出日志",
+            "process": "scripts.hv3.log.login.getlog",
             "in": [
-               ""
+               ":payload"
             ],
             "out": {
                 "status": 200,

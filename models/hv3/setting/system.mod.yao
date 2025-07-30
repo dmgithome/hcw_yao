@@ -83,7 +83,8 @@
       "option": [
         "ultraHighFrequencyRFID",
         "highFrequencyRFID",
-        "scanner"
+        "scanner",
+        "RFIDReader"
       ],
       "default": "ultraHighFrequencyRFID",
       "comment": "ultraHighFrequencyRFID-超高频RFID,highFrequencyRFID-高频RFID,scanner-扫码器"
