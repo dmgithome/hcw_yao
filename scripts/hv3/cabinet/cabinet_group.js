@@ -54,17 +54,10 @@ function updateCabinetGroup(params) {
       if (!mainCabinetInfo) {
         throw new Error(`未找到主柜信息,请先添加或设置主柜`);
       }
-      console.log(
-        mainCabinetInfo,
-        Number(params.rpId),
-        params.sdCode,
-        mainCabinetInfo.ipAddress,
-        params.sdType || 1
-      );
 
       let bindRs = Process(
         "scripts.hv3.spd.spd.bindRepository",
-        Number(params.rpId),
+        params.rpId,
         params.sdCode,
         mainCabinetInfo.ipAddress,
         params.sdType || 1,
