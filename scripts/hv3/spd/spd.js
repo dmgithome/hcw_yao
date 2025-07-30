@@ -15,7 +15,7 @@ function getSpdUrl() {
 function getAllRepositoryTree() {
   try {
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "所有仓库");
-  
+
     if (!status) {
       throw new Error("所有仓库未配置或未启用");
     }
@@ -88,7 +88,7 @@ function bindRepository(rpId, sdCode, sdIp, sdType, rpName) {
       return Process("scripts.return.Error", null, 400, "参数不能为空");
     }
     const body = {
-      rpId: Number(rpId),
+      rpId: rpId,
       sdCode: sdCode,
       sdIp: sdIp,
       sdType: Number(sdType),
@@ -99,6 +99,7 @@ function bindRepository(rpId, sdCode, sdIp, sdType, rpName) {
       // 第三方接口 
       bindRs = SpdhttpPost2(body, url)
     } else {
+      body.rpId = Number(rpId);
       bindRs = SpdhttpPost(body, url);
     }
 
@@ -166,7 +167,7 @@ function unbindRepository(sdCode) {
         );
       }
       Process("models.hv3.cabinet.smart_cabinet_bind.update", data.id, {
-        rpId: 0,
+        rpId: "",
         rpName: "",
       });
       log.Info("解除仓库绑定信息更新成功");
@@ -198,9 +199,9 @@ function unbindRepository(sdCode) {
  */
 function queryStock(rfids) {
   try {
-    const [type,status,url] = Process("scripts.hv3.interface.getSpdUrlByName", "唯一码查询");
-   
-    if(!status){
+    const [type, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "唯一码查询");
+
+    if (!status) {
       return Process(
         "scripts.return.Error",
         null,
@@ -235,9 +236,9 @@ function queryStock(rfids) {
     }
     if (res.code === 200 || res.success) {
       log.Info("院内码获取耗材信息成功");
-     
+
       var data = {
-        items: res.data.data?res.data.data:res.data ,
+        items: res.data.data ? res.data.data : res.data,
       };
       return Process("scripts.return.Success", data, "院内码获取耗材信息成功");
     } else {
@@ -420,8 +421,8 @@ function SpdhttpPost(params, url, contentType) {
     "Content-Type": contentType || "application/json",
   };
   try {
-    console.error("headers:", headers,url,body); // 打印 headers 以确认是否正确设置了 Content-Type
-    const response = Process('http.post', url, body,null,null,headers);
+    console.error("headers:", headers, url, body); // 打印 headers 以确认是否正确设置了 Content-Type
+    const response = Process('http.post', url, body, null, null, headers);
     log.Info("spd返回请求结果", response);
     if (response && response.code == 200) {
       return {
@@ -518,4 +519,35 @@ function test2() {
   let ret = unbindRepository(sdCode);
   console.log(ret);
   return ret;
+}
+
+
+function test3() {
+  let params = {
+    "sdType": 1
+  }
+  let url = "http://w9.ao-tu.com/SPD-API/Repository/get"
+  console.log('测试')
+  return console.log("**", http.Get(url))
+}
+
+function test4() {
+  let params = {
+    "sdType": 1,
+  }
+  let url = "http://192.168.143.34:9061/admin/foreign/repository/getAllRepositoryTree"
+  return SpdhttpGet(url)
+}
+
+function test5() {
+  // 使用fetch 发送GET请求
+  // fetch("http://w9.ao-tu.com/SPD-API/Repository/get").then(response => {
+  //   if (!response.ok) {
+  //     throw new Error("网络请求失败");
+  //   }
+  //   console.log("测试结果",response)
+  //   return response.json(); // 解析响应为JSON
+  // })
+
+  fetcher('http://w9.ao-tu.com/SPD-API/Repository/get', { method: 'GET' });
 }

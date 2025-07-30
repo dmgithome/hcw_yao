@@ -16,7 +16,7 @@
       "comment": "仓库ID",
       "label": "仓库ID",
       "name": "rpId",
-      "type": "integer"
+      "type": "string"
     },
     {
       "comment": "仓库名称",
@@ -68,7 +68,7 @@
     {
       "id": 1,
       "name": "高值柜测试货架组",
-      "rpId": 0,
+      "rpId": "",
       "rpName": "高值柜测试货架组",
       "sdIp": "",
       "sdType": 0,
