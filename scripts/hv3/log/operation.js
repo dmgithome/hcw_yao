@@ -110,6 +110,7 @@ function addTakeAndReturnLog(params) {
     console.log("params", params);
     log.Info("%v", "开始创建取用/归还操作记录");
     let {
+      timestamp,
       operatorId,
       openDoorTime,
       closeDoorTime,
@@ -141,6 +142,7 @@ function addTakeAndReturnLog(params) {
       takedNum: takeList.length,
       returnNum: returnList.length,
       cabinetID: cabinetID,
+      created_at: timestamp || Process("utils.now.datetime"),
     });
 
     takeList.forEach((item) => {
@@ -158,6 +160,7 @@ function addTakeAndReturnLog(params) {
         operationRecordId: mainRecord,
         expiryDate: item.expiryDate,
         productionDate: item.productionDate,
+        created_at: timestamp || Process("utils.now.datetime")
       });
     });
 
@@ -177,6 +180,7 @@ function addTakeAndReturnLog(params) {
         operationRecordId: mainRecord,
         expiryDate: item.expiryDate,
         productionDate: item.productionDate,
+        created_at: timestamp || Process("utils.now.datetime")
       });
     });
 

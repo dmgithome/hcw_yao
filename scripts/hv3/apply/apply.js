@@ -80,6 +80,7 @@ function createApplyOrder(params) {
     try {
       // 调用spd接口
       if (spdtype == 0) {
+        spdParams.rpId = Number(rpId);
         //调用诺诺接口
         console.log("调用诺浦接口");
         spdParams.rpId = Number(rpId);

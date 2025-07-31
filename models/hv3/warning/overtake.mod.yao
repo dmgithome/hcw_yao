@@ -114,6 +114,12 @@
       "nullable": false,
       "comment": "外键，关联货柜ID",
       "index": true
+    },
+    {
+      "label":"创建时间",
+      "name":"created_at",
+      "type":"timestamp",
+      "default":""
     }
   ],
   "relations": {
@@ -138,6 +144,6 @@
     }
   },
   "option": {
-    "timestamps": true
+    "timestamps": false
   }
 }

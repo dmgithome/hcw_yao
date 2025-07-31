@@ -730,7 +730,7 @@ function stockCheck(params) {
           ]
         })[0]
 
-        console.log("------",stockItem);
+        console.log("------", stockItem);
         resultData.unshift({
           rfid,
           checkStatus: "overData",
@@ -950,6 +950,7 @@ function handleOverTakeByUserPermission(params) {
   );
   log.Info("用户权限限制：byOutboundOrder，按待上架单中的权限设计进行越单处理");
   const {
+    timestamp,
     userID,
     userName,
     cabinetID,
@@ -988,6 +989,7 @@ function handleOverTakeByUserPermission(params) {
           userID,
           userName,
           id: null,
+          created_at: timestamp,
         });
       }
     }
@@ -1016,6 +1018,7 @@ function handleOverTakeByUserPermission(params) {
           userID,
           userName,
           id: null,
+          created_at: timestamp,
         });
       }
     }
@@ -1029,6 +1032,7 @@ function handleOverTakeByUserPermission(params) {
 
 function handleOverTakeBySpecifyCabinet(params) {
   const {
+    timestamp,
     userID,
     userName,
     specifyCabinetID,
@@ -1055,6 +1059,7 @@ function handleOverTakeBySpecifyCabinet(params) {
       userName,
       userID,
       id: null,
+      created_at: timestamp,
     }));
     console.log("越权操作记录为：" + JSON.stringify(obj1));
     const obj2 = returnList.map((item) => ({
@@ -1065,6 +1070,7 @@ function handleOverTakeBySpecifyCabinet(params) {
       userName,
       userID,
       id: null,
+      created_at: timestamp,
     }));
     const OverTakeObj = [...obj1, ...obj2];
     console.log("越权操作记录为：" + JSON.stringify(OverTakeObj));
@@ -1122,6 +1128,7 @@ function createTakeAndReturnLog(params) {
     if (user.dictionaryManagementPermission === "specifyCabinet") {
       //指定货柜
       handleOverTakeBySpecifyCabinet({
+        timestamp: closeDoorTime || Process("utils.now.datetime"),
         userID,
         userName,
         specifyCabinetID,
@@ -1132,6 +1139,7 @@ function createTakeAndReturnLog(params) {
     } else if (user.dictionaryManagementPermission === "byOutboundOrder") {
       //按待上架单中的权限设计进行越单处理
       handleOverTakeByUserPermission({
+        timestamp: closeDoorTime || Process("utils.now.datetime"),
         userID,
         userName,
         cabinetID,
@@ -1147,6 +1155,7 @@ function createTakeAndReturnLog(params) {
       cabinetID: Number(cabinetID),
       openDoorTime: openDoorTime,
       closeDoorTime: closeDoorTime,
+      timestamp: closeDoorTime || Process("utils.now.datetime"),
       takeList: takeList.map((item) => ({
         ...item,
         cabinetID: Number(cabinetID),
@@ -1158,7 +1167,7 @@ function createTakeAndReturnLog(params) {
     };
 
     //向spd提交取用归还记录
-    const createTime = Process("utils.now.datetime");
+    const createTime = closeDoorTime | Process("utils.now.datetime");
     const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
     if (!sdCode) {
       log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
@@ -1237,7 +1246,7 @@ function getInventoryWarningList(params) {
       "scripts.hv3.schedules.autoApply.getStockStatus"
     );
     console.log(suppliesList);
-    console.log("hasApp",hasAppWithoutReplList);
+    console.log("hasApp", hasAppWithoutReplList);
     //得到数量
     const appliedNum = hasAppWithoutReplList.length;
     const unappliedNum = suppliesList.length;
@@ -1256,31 +1265,31 @@ function getInventoryWarningList(params) {
     const inventoryList = Process("models.hv3.dictionary.all.Get", {
       wheres: [{ column: "subCode", value: [...goodsCodes], op: "in" }],
     });
-     console.log(inventoryList);
+    console.log(inventoryList);
     const stockMap = inventoryList.reduce((map, item) => {
       map[item.subCode] = item;
       return map;
     }, {});
-   // console.log("stockMap",JSON.stringify(stockMap));
+    // console.log("stockMap",JSON.stringify(stockMap));
 
     // 分页处理
     const list = paginateResults(finalList, page, pagesize);
-//console.log("list",list);
+    //console.log("list",list);
     const items = list?.items?.map((item) => {
-      console.log("子码：",item.code);
+      console.log("子码：", item.code);
       return ({
-      name: stockMap[item.code].name || "",
-      code: item.code || "",
-      spec: stockMap[item.code].specifiacation || "",
-      brand: stockMap[item.code].brand || "",
-      manufacturer: stockMap[item.code].manufacturer || "",
-      safeStockQuantity: item.safeStockQuantity || 0,
-      unit: stockMap[item.code].unit || "",
-      status: item.status || "",
-      number: item.number || 0,
-      maxStockQuantity: item.maxStockQuantity || 0,
-    })
-  });
+        name: stockMap[item.code].name || "",
+        code: item.code || "",
+        spec: stockMap[item.code].specifiacation || "",
+        brand: stockMap[item.code].brand || "",
+        manufacturer: stockMap[item.code].manufacturer || "",
+        safeStockQuantity: item.safeStockQuantity || 0,
+        unit: stockMap[item.code].unit || "",
+        status: item.status || "",
+        number: item.number || 0,
+        maxStockQuantity: item.maxStockQuantity || 0,
+      })
+    });
 
     return Process(
       "scripts.return.Success",
@@ -1322,7 +1331,7 @@ function getOvertakeHandle(params) {
         op: "notnull", //不是空的
       },
     ];
-        const  orders= [{ column: "id", option: "desc" }];
+    const orders = [{ column: "id", option: "desc" }];
 
     // 条件过滤
     let user = null;
@@ -1441,15 +1450,15 @@ function getCallInventoryErrorHandle(params) {
       wheres.push({ column: "cabinetID", value: params.cabinetID });
     }
     if (params.handleType) {
-      if (["return", "takeAway", "correctRecord","disappear"].includes(params.handleType)) {
+      if (["return", "takeAway", "correctRecord", "disappear"].includes(params.handleType)) {
         let handleType = "disappear";
         if (params.handleType == "return") {
           handleType = "putback";
         } else if (params.handleType == "takeAway") {
           handleType = "delete";
-        } else if(params.handleType == "correctRecord") {
+        } else if (params.handleType == "correctRecord") {
           handleType = "modify";
-        }else{
+        } else {
 
         }
         wheres.push({ column: "handleMethod", value: handleType });
@@ -1484,7 +1493,7 @@ function getCallInventoryErrorHandle(params) {
         },
       },
     };
-    const orders=[{ column: "inventoryTime", option: "desc" }];
+    const orders = [{ column: "inventoryTime", option: "desc" }];
     console.log("wheres:", wheres);
     // 获取操作日志数据
     const res = Process(
@@ -1516,7 +1525,7 @@ function getCallInventoryErrorHandle(params) {
           callInventoryTime: item.inventoryTime,
           handleType: (item.handleMethod == "putback" ? "return" :
             (item.handleMethod == "delete" ? "takeAway" :
-              (item.handleMethod == "modify" ? "correctRecord" : 
+              (item.handleMethod == "modify" ? "correctRecord" :
                 (item.handleMethod == "disappear" ? "disappear" : "")))) || "",
           description: item.remark || "",
           user: item.user,
@@ -2079,15 +2088,15 @@ function compareRfidLists(orderRfids, itemsRfids) {
 
   return true;
 }
-function wzhTest(){
-    const query = new Query("default");
+function wzhTest() {
+  const query = new Query("default");
   //use statement
-  const logId=1;
-      query.Get({
-      sql: {
-        stmt: "delete from TakeAndReturnLogDetail WHERE id =?",
-        args: [logId],
-      },
-    });
+  const logId = 1;
+  query.Get({
+    sql: {
+      stmt: "delete from TakeAndReturnLogDetail WHERE id =?",
+      args: [logId],
+    },
+  });
   console.log("ok");
 }
