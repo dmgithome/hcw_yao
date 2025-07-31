@@ -1322,6 +1322,7 @@ function getOvertakeHandle(params) {
         op: "notnull", //不是空的
       },
     ];
+        const  orders= [{ column: "id", option: "desc" }];
 
     // 条件过滤
     let user = null;
@@ -1362,6 +1363,7 @@ function getOvertakeHandle(params) {
       "models.hv3.warning.overtake.Paginate",
       {
         wheres,
+        orders,
         withs: {
           user: { select: ["name"] },
         },

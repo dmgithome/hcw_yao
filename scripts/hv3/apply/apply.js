@@ -319,6 +319,7 @@ function getApplicationOrder(params) {
         "created_at",
       ],
       wheres: [],
+      orders: [{ column: "id", option: "desc" }],
     };
 
     // 动态过滤条件（保持原有逻辑）
