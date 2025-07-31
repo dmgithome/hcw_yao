@@ -69,6 +69,20 @@
       "type": "integer",
       "comment": "外键，关联用户表",
       "index": true
+    },
+    {
+      "label": "创建时间",
+      "name": "created_at",
+      "type": "datetime",
+      "comment": "创建时间",
+      "default":""
+    },
+    {
+      "label": "更新时间",
+      "name": "updated_at",
+      "type": "datetime",
+      "comment": "更新时间",
+      "default":""
     }
   ],
   "relations": {
@@ -98,6 +112,6 @@
     }
   },
   "option": {
-    "timestamps": true
+    "timestamps": false
   }
 }

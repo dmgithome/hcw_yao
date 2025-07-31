@@ -2016,6 +2016,7 @@ function hasOrderOutbound(params) {
       type: "completed",
       operatorID: params.userID,
     });
+    const created_at=params?.timestamp|| Process("utils.now.datetime");
 
     //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
     const query = new Query("default");
@@ -2042,6 +2043,7 @@ function hasOrderOutbound(params) {
       cabinetID: cabinetID,
       operationType: "return",
       reason: "",
+      created_at
     };
     // 批量创建出库记录
     const res = Process(

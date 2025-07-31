@@ -8,6 +8,7 @@ function handleInventoryCorrection(params) {
   try {
     const { rfid, userID, type, cabinetID, remark, inventoryTime, errorType } =
       params;
+      const created_at=params?.timestamp|| Process("utils.now.datetime");
 
     // console.log("校正参数：", params);
     // 参数校验
@@ -50,6 +51,7 @@ function handleInventoryCorrection(params) {
       inventoryTime: inventoryTime,
       errorType: errorType,
       handleMethod: type,
+      created_at: created_at,
     };
     console.log("校正参数：", updateData);
     Process("models.hv3.log.InventoryAbnormalRecord.create", updateData);

@@ -267,6 +267,7 @@ function noOrderAddStock(params) {
   let errorItems = [];
   let successCount = 0; //入库成功数量
   let failCount = 0; //入库失败数量
+  const created_at=params?.timestamp|| Process("utils.now.datetime");
 
   // 遍历每个货柜的codeList
   items.forEach((item) => {
@@ -348,6 +349,7 @@ function noOrderAddStock(params) {
           items: result.data.items,
           operationType: "inbound",
           cabinetID: item.cabinetID,
+          created_at
         };
         Process(
           "scripts.hv3.log.operation.addInBoundAndReturnLog",
