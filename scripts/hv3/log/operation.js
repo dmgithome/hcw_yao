@@ -12,6 +12,7 @@
  */
 function addInBoundAndReturnLog(params) {
   try {
+    console.log("params", params);
     let {
       userID,
       orderType,
@@ -19,8 +20,14 @@ function addInBoundAndReturnLog(params) {
       cabinetID,
       operationType,
       reason = "",
+      created_at,
     } = params;
-    let time = Process("scripts.hv3.utils.time.currentTime");
+
+    if (!created_at) {
+      created_at = Process("utils.now.datetime");
+    }
+
+    let time = created_at;
     const orderNo = generateOrderNo(operationType);
     // 创建主订单记录
     let value = {
@@ -31,6 +38,7 @@ function addInBoundAndReturnLog(params) {
       orderType: orderType === 1 ? "hasOrder" : "noOrder", // 转换订单类型枚举
       number: items.length | 0, // 计算总数
       operationType,
+      created_at
     };
     if (reason) {
       value.reason = reason;
@@ -57,6 +65,7 @@ function addInBoundAndReturnLog(params) {
         inboundOutboundOrderID: mainOrder,
         expiryDate: item.expiryDate,
         productionDate: item.productionDate,
+        created_at: created_at,
       });
     });
 

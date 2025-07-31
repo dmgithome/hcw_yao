@@ -7,6 +7,7 @@
 // 创建退库单 （调一次接口，生成一个出库单记录）
 function createReturnOrder(params) {
   try {
+    console.log("params", params);
     const { list, type, userID, reason = "" } = params;
     if (!list || !type || !userID) {
       throw new Error("缺少必要参数");
@@ -57,6 +58,7 @@ function createReturnOrder(params) {
       operationType: "return", // 明确操作类型为退库
       cabinetID: cabinetID,
       reason,
+      created_at: params?.timestamp || Process("utils.now.datetime"),
     };
     console.log("addData", addData);
     // 调用退库日志方法（根据operation.js参数结构调整）

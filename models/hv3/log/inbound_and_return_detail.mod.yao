@@ -112,6 +112,20 @@
       "type": "string",
       "nullable": true,
       "comment": "生产日期"
+    },
+    {
+      "label": "创建时间",
+      "name": "created_at",
+      "type": "datetime",
+      "comment": "创建时间",
+      "default":""
+    },
+    {
+      "label": "更新时间",
+      "name": "updated_at",
+      "type": "datetime",
+      "comment": "更新时间",
+      "default":""
     }
   ],
   "relations": {
@@ -135,7 +149,7 @@
     }
   },
   "option": {
-    "timestamps": true,
+    "timestamps": false,
     "soft_deletes": true
   }
 }

@@ -15,7 +15,7 @@
 function hasOrderAddStock(params) {
   try {
     const { userID, type, items } = params;
-
+    const created_at=params?.timestamp|| Process("utils.now.datetime");
     // 判断type是否为 hasOrder 或 noOrder
     if (!["hasOrder", "noOrder"].includes(type)) {
       return Process(
@@ -135,6 +135,7 @@ function hasOrderAddStock(params) {
           items: group.list,
           cabinetID: group.cabinetID, // 添加货柜ID参数
           operationType: "inbound",
+          created_at:created_at
         });
       });
 
