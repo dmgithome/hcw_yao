@@ -19,7 +19,7 @@ function createApplyOrder(params) {
         log.Error("用户不存在");
         throw new Error("用户不存在");
       }
-userDepId = user.deptID||0;
+      userDepId = user.deptID||0;
       userNname = user.name;
     }
     //获取科室申领接口信息
@@ -82,6 +82,7 @@ userDepId = user.deptID||0;
       if (spdtype == 0) {
         //调用诺诺接口
         console.log("调用诺浦接口");
+        spdParams.rpId = Number(rpId);
         const spdResponse = Process(
           "scripts.hv3.spd.spd.sentApplyOrderToSpd",
           spdParams
@@ -124,6 +125,7 @@ userDepId = user.deptID||0;
       remark: "",
       rpId: rpId,
       repositoryName: repositoryName,
+      created_at:params.timestamp|| Process("utils.now.datetime"),
     };
 
     // 插入主表并获取自增ID
@@ -161,6 +163,7 @@ userDepId = user.deptID||0;
         applyNumber: item.num,
         state: spdSccess ? "申领" : "",
         hospId: consumable.hospId || 0,
+        created_at:params.timestamp|| Process("utils.now.datetime"),
       };
       // 插入明细
       Process("models.hv3.log.apply_detail.Create", detail);
