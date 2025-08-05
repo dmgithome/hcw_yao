@@ -41,8 +41,8 @@ function getPendingInboundOrderFromView(startDate) {
   try {
     console.warn("从视图中获取待上架耗材信息");
     // 获取上次记录的时间
-    
-console.warn("startDate:", startDate);
+
+    console.warn("startDate:", startDate);
     let _data = Process(
       "scripts.hv3.connect_db.db.getPendingInboundOrder",
       startDate
@@ -72,6 +72,19 @@ function createPendingInboundOrder(params) {
       params.forEach((item) => {
         try {
           // productionDate 需要转换成2024-05-02 格式
+          // 临时加一个去重判断，根据rfid和orderNo和typ===pending判断是否重复
+          const pendingInboundOrder = Process(
+            "models.hv3.stock.pending_inbound_order.Get",
+            {
+              wheres: [
+                { column: "rfid", value: item.rfid },
+                { column: "orderNo", value: item.orderNo }
+              ],
+            }
+          )
+          if (pendingInboundOrder && pendingInboundOrder.length > 0) {
+            return ("耗材信息已存在");
+          }
 
           Process("models.hv3.stock.pending_inbound_order.Create", {
             orderNo: item.orderNo,
@@ -130,7 +143,7 @@ function updatePendingInboundOrder(startDate) {
   try {
     //按第三方接口还是诺浦接口获取
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
-  
+
     if (spdtype == 0) {
       //调用诺诺接口
       let _data = getPendingInboundOrderFromView(startDate);
@@ -309,13 +322,13 @@ function getReturnOrderFromSpd(params) {
       "scripts.hv3.connect_db.db.getPendingReturnOrder",
       startDate
     );
-     return Process(
+    return Process(
       "scripts.return.Success",
       data,
       "从spd获取退库单成功"
     );
-    
- 
+
+
   }
   catch (e) {
     log.Error("%v", "从spd获取退库单失败:" + e.message);
