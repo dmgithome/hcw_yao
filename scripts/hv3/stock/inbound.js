@@ -15,7 +15,7 @@
 function hasOrderAddStock(params) {
   try {
     const { userID, type, items } = params;
-    const created_at=params?.timestamp|| Process("utils.now.datetime");
+    const created_at = params?.timestamp || Process("utils.now.datetime");
     // 判断type是否为 hasOrder 或 noOrder
     if (!["hasOrder", "noOrder"].includes(type)) {
       return Process(
@@ -59,12 +59,35 @@ function hasOrderAddStock(params) {
     let successList = []; // 成功的入库项列表
     let errorItems = [];
     // 使用更高效的数据结构
+
+
     items.map((item) => {
       try {
         // 合并库存查询和创建操作
         const existing = Process("models.hv3.stock.inventory.Get", {
           wheres: [{ column: "rfid", value: item.rfid }],
         })[0];
+
+        // 判读item.code 是否存在
+        if (!item.code) {
+          throw new Error(`耗材 ${item.name} 未存在耗材中字典`);
+        }
+
+
+        // 从耗材字典中获取数据
+        let dictionary = Process("models.hv3.dictionary.all.Get", { wheres: [{ column: "subCode ", value: item.code }] })
+        // subCode ='COM202507190024'
+
+        if (dictionary && dictionary.length > 0) {
+          item.spec = dictionary[0].specifiacation; // 规格
+          item.unit = dictionary[0].unit; // 单位
+          item.price = dictionary[0].price; // 单价
+          item.brand = dictionary[0].brand; // 品牌
+          item.manufacturer = dictionary[0].manufacturer; // 厂家
+          // 判断item.dictionaryID是否存在
+          item.dictionaryID = dictionary[0]?.id || 0; // 字典ID
+        }
+
         if (existing && type === "hasOrder") {
           Process(
             "models.hv3.stock.pending_inbound_order.UpdateWhere",
@@ -135,7 +158,7 @@ function hasOrderAddStock(params) {
           items: group.list,
           cabinetID: group.cabinetID, // 添加货柜ID参数
           operationType: "inbound",
-          created_at:created_at
+          created_at: created_at
         });
       });
 
@@ -267,7 +290,7 @@ function noOrderAddStock(params) {
   let errorItems = [];
   let successCount = 0; //入库成功数量
   let failCount = 0; //入库失败数量
-  const created_at=params?.timestamp|| Process("utils.now.datetime");
+  const created_at = params?.timestamp || Process("utils.now.datetime");
 
   // 遍历每个货柜的codeList
   items.forEach((item) => {
@@ -772,4 +795,16 @@ function paginateResults(dataArray, page, pagesize) {
     total: dataArray.length,
     items: dataArray.slice(start, end),
   };
+}
+
+
+function test2() {
+  return Process("models.hv3.dictionary.all.Get", {
+    "wheres": [
+      {
+        column: "subCode",
+        value: "COM202507190055",
+      }
+    ]
+  })
 }

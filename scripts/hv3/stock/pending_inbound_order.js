@@ -233,7 +233,7 @@ function getPendingInboundOrder() {
       acc[item.orderNo].children[nameKey].children.push({
         id: item.id,
         name: item.name,
-        code: item.orderNo, // 根据需求将订单号作为code
+        code: item.code, // 根据需求将订单号作为code
         rfid: item.rfid,
         spec: item.spec,
         batch: item.batch,
