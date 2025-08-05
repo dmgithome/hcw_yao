@@ -118,7 +118,6 @@ function createPendingInboundOrder(params) {
       Process("models.hv3.setting.business.Update", 1, {
         pendingInboundOrderLastRecordID: params[params.length - 1].id,
       });
-
       return Process(
         "scripts.return.Success",
         `${successCount} 个耗材添加成功， ${failCount} 个耗材添加失败`,
@@ -130,17 +129,22 @@ function createPendingInboundOrder(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-function test1(){
+function test1() {
   let d = Process("utils.now.datetime");
   console.warn("d:", d);
-  let dd= new Date(d);
+  let dd = new Date(d);
   console.warn("dd:", dd);
-  let ddd=new Date();
+  let ddd = new Date();
   console.warn("ddd:", ddd);
 }
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
   try {
+    // if (!startDate) {
+    //   log.Error("%v", "获取待上架入库单未传开始时间");
+    //   console.log("获取待上架入库单未传开始时间");
+    //   throw new Error("获取待上架入库单未传开始时间");
+    // }
     //按第三方接口还是诺浦接口获取
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
 
@@ -158,17 +162,14 @@ function updatePendingInboundOrder(startDate) {
         throw new Error("获取上架单未配置或未启用");
       }
       const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-      if (!sdCode){
+      if (!sdCode) {
         throw new Error("未查询到智能柜绑定信息");
       }
-      let params = {};
-      if (startDate) {
-        params = {
-          beginDate: startDate,
-          sdCode:sdCode
-        };
-      }
-      console.log("params", params);
+      let params = {
+        beginDate: startDate || Process("utils.now.datetime"),
+        sdCode: sdCode
+      };
+
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
       if (response.code == 200) {
         if (response.data.length > 0) {
@@ -272,8 +273,8 @@ function getPendingInboundOrder() {
 
 function getWarehousingOrderFromSPD(params) {
   try {
-    let beginDate=params.beginDate;
-    if(!beginDate){
+    let beginDate = params.beginDate;
+    if (!beginDate) {
       return Process(
         "scripts.return.Error",
         null,
@@ -285,7 +286,7 @@ function getWarehousingOrderFromSPD(params) {
       "scripts.hv3.connect_db.db.getPendingInboundOrder",
       beginDate
     );
-    console.log("data",data);
+    console.log("data", data);
     return Process(
       "scripts.return.Success",
       data,
@@ -299,8 +300,8 @@ function getWarehousingOrderFromSPD(params) {
 }
 function getReturnOrderFromSpd(params) {
   try {
-    let startDate=params.lastTime;
-    if(!startDate){
+    let startDate = params.lastTime;
+    if (!startDate) {
       return Process(
         "scripts.return.Error",
         null,
