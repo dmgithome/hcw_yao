@@ -95,16 +95,18 @@ function updateReturnOrder(startDate) {
           sdCode: sdCode
         };
       }
-      console.log("params", params);
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
       if (response.code == 200) {
         _data = response.data;
       }
     }
-    if (_data.length === 0) {
+    console.log("获取到的退库单", _data);
+    if (_data?.length === 0) {
       console.log("没有需要更新的退库单");
       return;
     }
+    console.log("开始更新退库单",_data);
+    
     addReturnOrder(_data);
   } catch (e) {
     console.log("退库单更新执行中报错:" + e.message);
@@ -149,33 +151,58 @@ function testadd() {
 //更新退库单
 function addReturnOrder(_data) {
   log.Info("开始更新退库单");
-  let groupData = _data.reduce((acc, item) => {
-    const key = `${item.orderNo}`;
-    if (!acc[key]) {
-      acc[key] = {
-        orderNo: key,  // 使用格式化后的key作为唯一标识
-        rfids: []
+  console.log("开始更新退库单", _data);
+  
+  // 创建单据集合变量，结构：{ orderNo: { 单据详情 } }
+  const orderMap = _data.reduce((acc, item) => {
+    const { orderNo, rfid, ...rest } = item;
+    
+    if (!acc[orderNo]) {
+      acc[orderNo] = {
+        ...rest,
+        orderNo,
+        rfids: new Set() // 使用Set自动去重
       };
     }
-    // 确保rfid存在且有效
-    if (item.rfid && item.rfid.trim() !== "") {
-      acc[key].rfids.push(item.rfid);
+    
+    if (rfid && rfid.trim()) {
+      acc[orderNo].rfids.add(rfid);
     }
+    
     return acc;
-  }, {}); // 添加初始空对象
-  if (Object.keys(groupData).length > 0) {
-    for (const orderNo in groupData) {
-      const item = groupData[orderNo];
-      let order = {
-        orderNo: item.orderNo,
-        rfids: item.rfids,
-        type: "pending",
-      };
-      console.log("添加退库单", order);
-      Process("models.hv3.stock.return_order.Create", order);
-    }
-  }
+  }, {});
 
+  // 转换为可序列化格式
+  const orders = Object.values(orderMap).map(order => ({
+    ...order,
+    rfids: JSON.stringify([...order.rfids]) // 转换为JSON数组
+  }));
+
+  // 处理每个单据
+  orders.forEach(order => {
+    const existing = Process("models.hv3.stock.return_order.Get", {
+      wheres: [{ column: "orderNo", value: order.orderNo }]
+    })[0];
+
+    if (existing) {
+      // 合并已有RFID
+      console.log("合并已有RFID", existing, order);
+      const merged = new Set([
+        ...JSON.parse(existing.rfids),
+        ...JSON.parse(order.rfids)
+      ]);
+      Process("models.hv3.stock.return_order.Update", existing.id, {
+        rfids: JSON.stringify([...merged]),
+        type: "pending"
+      });
+    } else {
+      console.log("创建退库单", order);
+      Process("models.hv3.stock.return_order.Create", {
+        ...order,
+        type: "pending"
+      });
+    }
+  });
 
   log.Info("退库单更新完成");
 }
