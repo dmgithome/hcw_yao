@@ -31,7 +31,7 @@ function updateCabinetGroup(params) {
     if (
       cabinetGroupInfo &&
       (cabinetGroupInfo.rpId !== params.rpId ||
-        cabinetGroupInfo.rpName !== params.rpName || (params.sdCode!== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId!== 0 ))
+        cabinetGroupInfo.rpName !== params.rpName || (params.sdCode !== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId !== 0))
     ) {
       // 需要判断cabinetGroupInfo.rpId =0，如果是解绑，不是则不需要调用解绑接口
       if (cabinetGroupInfo.rpId !== 0 && cabinetGroupInfo.rpId !== "") {
@@ -167,7 +167,7 @@ function getDepartment() {
   }
 }
 //获取货柜组绑定的sdCode
-function getBindSdCode(){
+function getBindSdCode() {
   let cabinetGroup = Process(
     "models.hv3.cabinet.smart_cabinet_bind.Get",
     {}
@@ -176,4 +176,177 @@ function getBindSdCode(){
     throw new Error("未查询到智能柜绑定信息");
   }
   return cabinetGroup.sdCode;
+}
+
+
+// 从spd 获取科室信息
+function getDepartmentInfoFromSpd() {
+  try {
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取科室信息");
+
+    if (!status) {
+      throw new Error("所有仓库未配置或未启用");
+    }
+
+    // 获取sdCode
+    let sdCode = getBindSdCode();
+
+    let params = {
+      sdCode: sdCode, // 替换为实际的sdCode
+    };
+    if (spdtype === 1) {
+      // 第三方
+
+      let rs = Process("scripts.hv3.spd.spd.SpdhttpPost2", url, params);
+      return Process("scripts.return.Success", rs, "请求成功");
+    }
+    return Process("scripts.return.Error", null, 404, `获取科室信息异常:不支持当前从spd获取科室信息，请检查系统配置是否正确`);
+  } catch (e) {
+    console.log("获取失败:", e.message);
+    return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);
+  }
+}
+
+// 导入第三方接口信息方法
+function importSpdInterface() {
+  try {
+    let data = [
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 1,
+        "interfaceChineseName": "地址",
+        "interfaceName": "spd地址",
+        "status": "enable",
+        "type": "spdAddress",
+        "updated_at": "2025-07-30 01:44:04",
+        "value": "http://101.43.232.197:8081/SPD-API"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 2,
+        "interfaceChineseName": "耗材字典",
+        "interfaceName": "耗材字典",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:09:50",
+        "value": "/listGoods"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 3,
+        "interfaceChineseName": "唯一码查询",
+        "interfaceName": "唯一码查询",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:08",
+        "value": "/QueryStock"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 4,
+        "interfaceChineseName": "科室申领",
+        "interfaceName": "科室申领",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:21",
+        "value": "/apply/add"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 5,
+        "interfaceChineseName": "提交无单入库",
+        "interfaceName": "提交无单入库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-30 06:51:07",
+        "value": "/device/inbound\u0000"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 6,
+        "interfaceChineseName": "提交无单退库",
+        "interfaceName": "提交无单退库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-30 06:49:59",
+        "value": "/admin/foreign/sub/ReturnNoOrder"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 7,
+        "interfaceChineseName": "提交取用归还",
+        "interfaceName": "提交取用归还",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/takeAndeReturnRecords"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 8,
+        "interfaceChineseName": "获取消耗单",
+        "interfaceName": "获取消耗单",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:11:01",
+        "value": "/ConsumeList"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 9,
+        "interfaceChineseName": "获取退库单",
+        "interfaceName": "获取退库单",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:11:10",
+        "value": "/return/order/detail"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 10,
+        "interfaceChineseName": "获取上架单",
+        "interfaceName": "获取上架单",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:11:22",
+        "value": "/out/order/detail"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 11,
+        "interfaceChineseName": "绑定仓库",
+        "interfaceName": "绑定仓库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:11:39",
+        "value": "/Repository/bind"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 12,
+        "interfaceChineseName": "解绑仓库",
+        "interfaceName": "解绑仓库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:11:51",
+        "value": "/Repository/unbind"
+      },
+      {
+        "created_at": "2025-07-28 11:12:37",
+        "id": 13,
+        "interfaceChineseName": "获取所有仓库列表a",
+        "interfaceName": "所有仓库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-30 01:45:37",
+        "value": "/Repository/get"
+      }
+    ]
+
+    Process("models.hv3.interface.interface.eachSave",data)
+
+  } catch (e) {
+    console.log("导入第三方接口信息失败:", e.message);
+    return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);
+  }
 }

@@ -138,6 +138,18 @@
                 "status":200,
                 "type":"application/json"
             }
+       },
+       {
+        "label":"从spd获取科室信息",
+        "method":"POST",
+        "path":"/getDepartmentInfoFromSpd",
+        "description":"从spd获取科室信息",
+        "process":"scripts.hv3.cabinet.cabinet_group.getDepartmentInfoFromSpd",
+        "in":[],
+        "out":{
+            "status":200,
+            "type":"application/json"
+        }
        }
     ]
 }
