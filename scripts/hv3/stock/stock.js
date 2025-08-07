@@ -27,7 +27,7 @@ function checkDictionaryID() {
 
     stock.forEach((item) => {
       // 仅处理没有字典ID的记录
-
+      console.log("item", item)
       if (
         !item.dictionaryID ||
         item.dictionaryID === 0 ||
@@ -1182,6 +1182,7 @@ function createTakeAndReturnLog(params) {
           createTime: createTime, // 操作时间
           userName: userName, // 操作用户
           deptName: deptName, // 科室名称 
+          timestamp: closeDoorTime
         }));
         spdParams.push(...returnData);
       }
@@ -1193,6 +1194,7 @@ function createTakeAndReturnLog(params) {
           createTime: createTime, // 操作时间
           userName: userName, // 操作用户
           deptName: deptName, // 科室名称
+          timestamp: closeDoorTime
         }))
         spdParams.push(...takeData);
       }
@@ -1953,21 +1955,30 @@ function getReturnStockOrder() {
     returnOrderList.forEach((order) => {
       let arrGoods = [];
       let rfids = order.rfids;
-      console.log("rfids:", rfids, Array.isArray(rfids));
+    
+      if (!Array.isArray(rfids)) {
+        rfids = JSON.parse(rfids);
+      }
+
       rfids.forEach((rfid) => {
-        let sql = `select * from inventory where rfid=${rfid}`;
-        const inboundDetail = query.First({
-          sql: {
-            stmt: sql,
-            args: [],
-          },
-        });
+        // let sql = `select * from inventory where rfid=${rfid}`;
+        // const inboundDetail = query.First({
+        //   sql: {
+        //     stmt: sql,
+        //     args: [],
+        //   },
+        // });
+        const inboundDetail = Process("models.hv3.stock.inventory.get", {
+          wheres: [{ column: "rfid", value: rfid }],
+          limit: 1,
+        })
+     
         arrGoods.push({
           id: inboundDetail?.id || 0,
           rfid: rfid,
           batch: inboundDetail?.batch || "",
           code: inboundDetail?.code || "",
-          name: inboundDetail?.name || "",
+          name: inboundDetail?.name || "未知耗材",
           spec: inboundDetail?.spec || "",
           manufacturer: inboundDetail?.manufacturer || "",
           brand: inboundDetail?.brand || "",
@@ -2025,7 +2036,7 @@ function hasOrderOutbound(params) {
       type: "completed",
       operatorID: params.userID,
     });
-    const created_at=params?.timestamp|| Process("utils.now.datetime");
+    const created_at = params?.timestamp || Process("utils.now.datetime");
 
     //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
     const query = new Query("default");
