@@ -326,7 +326,7 @@ function queryStockByThird(rfids, url) {
     }
     const body = {
       rfids: rfids, // 院内码，多个院内码用逗号分隔
-      sn: sdCode, // 智能设备唯一编号
+      sdCode: sdCode, // 智能设备唯一编号
     };
     return SpdhttpPost2(body, url);
 
@@ -470,7 +470,7 @@ function SpdhttpPost2(params, url, contentType) {
       return {
         message: response.data.msg,
         code: response.data.code,
-        data: response.data.data,
+        data: response.data?.data ||response.data?.result,
       };
     } else {
       console.log("spd接口调用失败:", response);
