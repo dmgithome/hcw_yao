@@ -16,8 +16,7 @@ function saveFingerprintToDB(params) {
         // 从主柜中获取指纹信息
         let { FingerData } = readFingerprintFeature(userFID)
         // let result = readFingerprintFeature(userFID);
-        console.log("-----",FingerData,FingerData.Data)
-
+     
         let { Data: templates, FingerId: FID } = FingerData;
 
         if (FingerData && templates && FID) {
@@ -94,6 +93,7 @@ function deleteFingerprint(userFID) {
         }
         // 获取所有货柜信息
         const cabinets = Process('scripts.hv3.cabinet.cabinet.getCabinetList', 1)
+       
         if (!cabinets.data || cabinets.data.length === 0) {
             return Process('scripts.return.Error', null, 404, "未找到任何货柜信息");
         }
@@ -104,8 +104,8 @@ function deleteFingerprint(userFID) {
             const cabinetIp = cabinet.ipAddress; // 货柜IP
             // cabinetIp + ':/api/FingerVein/DelSingle
 
-            const response = deleteFingerprintByID(userFID, cabinetIp )
-            console.log("******", response)
+            const response = deleteFingerprintByID(cabinetIp, userFID)
+            console.log("删除指静脉信息", response)
             if (response.
                 status != 200 || response.data?.Success != true) {
                 errorCount.push({ name: cabinet?.name, ip: cabinetIp, error: response.data?.message || "0" });
@@ -140,21 +140,21 @@ function readFingerprintFeature(id) {
         // const response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, {fingerId:id},);
         let FingerData = null;
         let response = null;
-        
-      
-        
+
+
+
         // 添加3次重试逻辑
         for (let retry = 0; retry < 3; retry++) {
-            const _response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, {fingerId: id});
-            
+            const _response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, { fingerId: id });
+
             console.log("******", _response);
-            if (_response.code === 200 && _response.data?.FingerData?.Data && _response.data?.FingerData?.Data!== "") {
+            if (_response.code === 200 && _response.data?.FingerData?.Data && _response.data?.FingerData?.Data !== "") {
                 console.log("00000", _response)
                 FingerData = _response.data.FingerData;
                 return _response.data;
                 break; // 成功获取后跳出循环
             }
-            
+
             // 可添加延迟等待逻辑（如果需要）
             // await new Promise(resolve => setTimeout(resolve, 500));
         }
@@ -543,9 +543,12 @@ function deleteFingerprintByID(ip, fingerId) {
         // 调用硬件接口
         const response = Process('http.delete', url + `/api/WeiDunVein/finger/${fingerId}`);
         // {Success: false, Message: "响应数据不完整", ConfirmCode: null}
+        console.log("删除结果", response);
         if (response.data.Success != true) {
+            console.log("删除单个指静脉信息失败", response.data);
             return Process('scripts.return.Error', response.data, "删除单个指静脉信息失败");
         } else {
+            console.log("删除单个指静脉信息成功", response.data);
             return Process('scripts.return.Success', response.data, "删除单个指静脉信息成功");
         }
     } catch (e) {
@@ -584,5 +587,5 @@ function deleteAllFingerprint(ip) {
 
 function test() {
     console.log("test2");
-  return saveFingerprintToDB({fingerID:2})
+    return deleteFingerprintByID("172.0.101.90", 4)
 }
