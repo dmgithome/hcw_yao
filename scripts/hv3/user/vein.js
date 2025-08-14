@@ -15,6 +15,9 @@ function saveFingerprintToDB(params) {
 
         // 从主柜中获取指纹信息
         let { FingerData } = readFingerprintFeature(userFID)
+        // let result = readFingerprintFeature(userFID);
+        console.log("-----",FingerData,FingerData.Data)
+
         let { Data: templates, FingerId: FID } = FingerData;
 
         if (FingerData && templates && FID) {
@@ -134,8 +137,33 @@ function readFingerprintFeature(id) {
         }
         const cabinetIp = main_cabinet.data.ipAddress; // 主柜IP
 
-        const response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, {},);
+        // const response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, {fingerId:id},);
+        let FingerData = null;
+        let response = null;
+        
+      
+        
+        // 添加3次重试逻辑
+        for (let retry = 0; retry < 3; retry++) {
+            const _response = Process('http.post', `http://${cabinetIp}:7282/api/WeiDunVein/finger/${id}/upload`, {fingerId: id});
+            
+            console.log("******", _response);
+            if (_response.code === 200 && _response.data?.FingerData?.Data && _response.data?.FingerData?.Data!== "") {
+                console.log("00000", _response)
+                FingerData = _response.data.FingerData;
+                return _response.data;
+                break; // 成功获取后跳出循环
+            }
+            
+            // 可添加延迟等待逻辑（如果需要）
+            // await new Promise(resolve => setTimeout(resolve, 500));
+        }
 
+        if (!FingerData) {
+            return Process('scripts.return.Error', null, 500, "读取指纹特征失败：三次尝试均未成功");
+        }
+
+        console.log("******", response)
         return response.code === 200 ? response.data : {};
 
     } catch (e) {
@@ -382,6 +410,7 @@ function cancelLastRegister(params) {
         let url = "http://" + ip + ":7282"; // 主柜IP
         let body = { operation: value };
         // 调用硬件接口
+
         const response = Process('http.post', url + '/api/WeiDunVein/register/end', body,);
 
         return Process('scripts.return.Success', response.data, "取消最后一次注册模板成功");
@@ -551,4 +580,9 @@ function deleteAllFingerprint(ip) {
         log.Error('删除所有指静脉信息失败: %v', e);
         return Process('scripts.return.Error', e.message, 404, `删除所有指静脉信息失败：${e.message}`);
     }
+}
+
+function test() {
+    console.log("test2");
+  return saveFingerprintToDB({fingerID:2})
 }
