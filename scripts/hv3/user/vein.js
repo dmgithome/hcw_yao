@@ -10,13 +10,14 @@ function saveFingerprintToDB(params) {
         }
 
         // 因为写入这个接口还未开发，所以先将数据保存到数据库中，后续再写入
+        console.log("因为写入这个接口还未开发，所以先将数据保存到数据库中，后续再写入");
 
-        // writeFingerprintFeatureToDB({ id: userFID, veinValue: "templates" });
-
+        // let ret = writeFingerprintFeatureToDB({ id: userFID, veinValue: "templates" });
+        //console.log("指静脉保存结果", ret);
         // 从主柜中获取指纹信息
         let { FingerData } = readFingerprintFeature(userFID)
         // let result = readFingerprintFeature(userFID);
-     
+        console.log("从主柜中获取指纹信息", FingerData);
         let { Data: templates, FingerId: FID } = FingerData;
 
         if (FingerData && templates && FID) {
