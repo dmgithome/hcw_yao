@@ -25,10 +25,11 @@ function getFaceInfoByRegisterPicture(params) {
         "Content-Type": "application/json",
     };
     try {
-        // console.log("url", url, params);
+         //console.log("url", url+ "/get_first_face");
 
         // // /getMainCabinetInfo  post
         let res = Process("http.post", url + "/get_first_face", params, null, null, headers);
+        console.log("res", res);
         if (res && res.code === 200 && res.data.Message ===
             "Success") {
             return Process('scripts.return.Success', res.data.Data, "获取人脸信息成功");
@@ -54,16 +55,15 @@ function writeFaceInfoToDB(data) {
 
         let value = {
             face_img: Image,
-            age: Infos[0].Age,
+            age: Infos[0]?.Age,
             userId,
-            anti_spoofing_reality: Infos[0].AntiSpoofing.Reality,
-            left_eye_state: Infos[0].EyeState.LeftEyeState,
-            right_eye_state: Infos[0].EyeState.RightEyeState,
-            face_score: Infos[0].FaceInfo.Score,
+            anti_spoofing_reality: Infos[0]?.AntiSpoofing?.Reality,
+            left_eye_state: Infos[0]?.EyeState?.LeftEyeState,
+            right_eye_state: Infos[0]?.EyeState?.RightEyeState,
+            face_score: Infos[0]?.FaceInfo?.Score,
             gender: Infos[0]?.Gender,
-            mask_result: Infos[0].MaskResult.
-                Status,
-            recognize_data: Infos[0].RecognizeData.join(","),
+            mask_result: Infos[0]?.MaskResult?.Status,
+            recognize_data: Infos[0]?.RecognizeData?.join(",") || "",
         }
         let result;
         if (isExist && isExist.length > 0) {
