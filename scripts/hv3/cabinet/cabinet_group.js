@@ -20,6 +20,8 @@ function updateCabinetGroup(params) {
     if (params.rpId !== undefined) updateFields.rpId = params.rpId;
     if (params.addressIP) updateFields.addressIP = params.addressIP;
     if (params.sdCode) updateFields.sdCode = params.sdCode;
+    if (params.deptCode) updateFields.deptCode = params.deptCode;
+
 
     // 获取当前绑定信息
     let [cabinetGroupInfo] = Process(
@@ -73,8 +75,16 @@ function updateCabinetGroup(params) {
     const deptUpdate = {};
     if (params.deptName) deptUpdate.name = params.deptName;
     if (params.deptAddress) deptUpdate.address = params.deptAddress;
+    if (params.deptCode) deptUpdate.code = params.deptCode;
+    console.log("deptUpdate", params.deptCode);
+
+    
+
     if (Object.keys(deptUpdate).length > 0) {
-      Process("models.admin.dept.update", cabinetGroupInfo.depID, deptUpdate);
+     let _rs= Process("models.admin.dept.update", cabinetGroupInfo.depID, deptUpdate);
+     console.error("_rs", _rs,deptUpdate,cabinetGroupInfo.depID);
+
+
     }
 
     // 执行智能柜绑定信息更新
@@ -83,6 +93,8 @@ function updateCabinetGroup(params) {
       cabinetGroupInfo.id, // 使用真实ID代替硬编码
       updateFields
     );
+
+
 
     // 获取完整更新后的信息
     const [updatedInfo] = Process("models.hv3.cabinet.smart_cabinet_bind.Get", {
@@ -197,8 +209,8 @@ function getDepartmentInfoFromSpd() {
     if (spdtype === 1) {
       // 第三方
 
-      let rs = Process("scripts.hv3.spd.spd.SpdhttpPost2", url, params);
-      return Process("scripts.return.Success", rs, "请求成功");
+      let rs = Process("scripts.hv3.spd.spd.SpdhttpPost2", params,url);
+      return Process("scripts.return.Success", rs.data, "请求成功");
     }
     return Process("scripts.return.Error", null, 404, `获取科室信息异常:不支持当前从spd获取科室信息，请检查系统配置是否正确`);
   } catch (e) {

@@ -36,6 +36,13 @@
       "type": "string",
       "nullable": true,
       "comment": "科室地址"
+    },
+    {
+      "label": "科室编号",
+      "name": "code",
+      "type": "string",
+      "nullable": true,
+      "comment": "科室编号"
     }
   ],
   "values": [
