@@ -1,0 +1,21 @@
+{
+    "name": "手术模式相关接口",
+    "version": "1.0.0",
+    "description": "手术模式相关接口",
+    "group": "surgery",
+    "guard": "-",
+    "paths": [
+        {
+            "label": "获取手术与患者列表",
+            "method": "GET",
+            "path": "/getSurgeryList",
+            "description": "获取手术与患者列表",
+            "process": "scripts.hv3.surgery.surgery.getSurgeryAndPatientListFromSpd",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}
