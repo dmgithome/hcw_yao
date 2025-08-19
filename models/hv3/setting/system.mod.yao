@@ -70,12 +70,34 @@
       "comment": "nfc-NFC卡,face-人脸,finger-指纹,vein-指静脉"
     },
     {
+      "label": "取用归还页面",
+      "name": "takeReturnPage",
+      "type": "string",
+      "default": "RFIDtakeReturn",
+      "comment": "RFIDtakeReturn-RFID取用归还,scantakeReturn-扫码取用归还,surgerytakeReturn-手术模式取用归还"
+    },
+    {
       "label": "退登显示页面",
       "name": "systemExitLoginDisplayPage",
       "type": "string",
       "default": "loginpage",
       "comment": "loginpage-登录页,homepage-首页"
     },
+    {
+      "label": "是否启用首页开门按钮",
+      "name": "homepageOpenButton",
+      "type": "boolean",
+      "default": true,
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "登录时默认开门",
+      "name": "loginDefaultOpen",
+      "type": "boolean",
+      "default": true,
+      "comment": "true-是；false-否"
+    },
+
     {
       "label": "盘点方式",
       "name": "inventoryCountingMethod",
@@ -204,7 +226,11 @@
       "expiryStatusTime": "03:00:00",
       "spdinterfaceType": 0,
       "isShowHighFrequencyInventoryConfirm": false,
-      "fullInventoryMode": "RFID"
+      "fullInventoryMode": "RFID",
+      "homepageOpenButton": true,
+      "loginDefaultOpen": true,
+      "takeReturnPage": "RFIDtakeReturn"
+
     }
   ],
   "option": {
