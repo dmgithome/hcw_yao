@@ -34,7 +34,7 @@ function getFaceInfoByRegisterPicture(params) {
             "Success") {
             return Process('scripts.return.Success', res.data.Data, "获取人脸信息成功");
         }
-        return Process('scripts.return.Error', res, 404, "获取人脸信息失败2");
+        return Process('scripts.return.Error', res.data?.Message || "获取人脸信息失败", 404, "获取人脸信息失败2");
     } catch (error) {
         return Process('scripts.return.Error', error.message, 404, "获取人脸信息失败1");
     }
@@ -184,7 +184,7 @@ function faceRegister(params) {
         // 存在则返回人脸信息
         return Process("scripts.return.Success", null, "人脸注册成功")
     } catch (e) {
-        return Process("scripts.return.Error", e.message, 404, "人脸注册失败")
+        return Process("scripts.return.Error", e.message?.data.message, 404, "人脸注册失败11")
     }
 }
 
