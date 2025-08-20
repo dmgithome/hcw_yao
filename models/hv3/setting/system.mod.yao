@@ -17,7 +17,8 @@
       "comment": "单位：秒"
     },
     {
-      "label": "无操作退出登录",
+      "label": "指静脉检测间隔",
+
       "name": "veinDetectionInterval",
       "type": "integer",
       "comment": "单位：毫秒"
