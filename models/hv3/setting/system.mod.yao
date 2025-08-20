@@ -244,7 +244,9 @@
       "homepageOpenButton": true,
       "loginDefaultOpen": true,
       "takeReturnPage": "RFIDtakeReturn",
-      "veinDetectionInterval": 1000
+      "veinDetectionInterval": 1000,
+      "cameraDirection": "up"
+
 
     }
   ],
