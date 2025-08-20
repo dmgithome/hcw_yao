@@ -17,6 +17,13 @@
       "comment": "单位：秒"
     },
     {
+      "label": "无操作退出登录",
+      "name": "veinDetectionInterval",
+      "type": "integer",
+      "comment": "单位：毫秒"
+    },
+
+    {
       "label": "货柜数据上报间隔",
       "name": "reportCabinetDataInterval",
       "type": "integer",
@@ -189,6 +196,13 @@
       "comment": "true-显示，false-不显示"
     },
     {
+      "label": "摄像头方向",
+      "name": "cameraDirection",
+      "type": "string",
+      "default": "up",
+      "comment": "up-上,down-下,left-左,right-右"
+    },
+    {
       "label": "整库盘点模式",
       "name": "fullInventoryMode",
       "type": "enum",
@@ -229,7 +243,8 @@
       "fullInventoryMode": "RFID",
       "homepageOpenButton": true,
       "loginDefaultOpen": true,
-      "takeReturnPage": "RFIDtakeReturn"
+      "takeReturnPage": "RFIDtakeReturn",
+      "veinDetectionInterval": 1000
 
     }
   ],
