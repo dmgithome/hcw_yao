@@ -56,3 +56,51 @@ function updateSystemSettings(params) {
     return Process("scripts.return.Error", null, 404, `异常:${e.message}`);
   }
 }
+
+// 新增：调用 updateSystemSettings 的测试方法
+function testUpdateSystemSettings() {
+  // 定义完整参数对象
+  const systemParams = {
+    "cameraDirection": "up",
+    "consumeRecord": 1,
+    "dictionaryInterval": 10,
+    "dictionaryTime": "02:00",
+    "expiryStatusTime": "03:00",
+    "fullInventoryMode": "scanner",
+    "homepageOpenButton": true,
+    "id": 1,
+    "imageDirection": "up",
+    "inventoryCountingCycle": 1,
+    "inventoryCountingMethod": "scanner",
+    "inventoryCountingTime": 6,
+    "isEnableInStationMessage": true,
+    "isEnableScheduledRestart": false,
+    "isShowHighFrequencyInventoryConfirm": false,
+    "loginDefaultOpen": true,
+    "noOperationExitLoginWaitTime": 60,
+    "pendingTime": 1,  
+    "previousDayTakeConfirm": true,
+    "reportCabinetDataInterval": 10,
+    "restartTime": "00:00",
+    "spdinterfaceType": 1,
+    "systemApplicationScene": "lowValueCabinet",
+    "systemExitLoginDisplayPage": "homepage",
+    "systemLoginMethods": ["vein", "nfc", "face"],
+    "systemName": "",
+    "takeOrReturnConfirmTime": "04:00",
+    "takeReturnPage": "scantakeReturn",
+    "veinDetectionInterval": 1000
+  };
+
+  try {
+    // 调用系统设置更新方法
+    const result = updateSystemSettings(systemParams);
+    
+    // 打印调用结果
+    log.Info("系统设置更新结果:", result);
+    return Process("scripts.return.Success", result, "测试调用成功");
+  } catch (e) {
+    log.Error("测试调用失败:", e.message);
+    return Process("scripts.return.Error", null, 500, `测试调用异常:${e.message}`);
+  }
+}

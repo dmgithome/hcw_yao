@@ -65,9 +65,9 @@ function GoodsTypeTop4() {
 
   const valuesArray = Array.from(goodsMap.values()); // 转换Map的values为数组
   // console.log(valuesArray.length);
-  const top4Items = valuesArray
+  const formattedItems = valuesArray
     .sort((a, b) => b.num - a.num) // 按数量降序排列
-    .slice(0, 4) // 取前四项
+    // .slice(0, 4) // 取前四项
     .map((item) => {
       return {
         name: item.name,
@@ -76,9 +76,9 @@ function GoodsTypeTop4() {
         unit: item.unit || "",
       };
     });
-  // console.log("Top4商品:", top4Items);
+  // console.log("全部商品:", formattedItems);
 
-  return top4Items; // 返回处理后的数组
+  return formattedItems; // 返回处理后的数组
 }
 function getNearExpiryAlert() {
   const query = new Query("default");
