@@ -48,26 +48,36 @@ function addInBoundAndReturnLog(params) {
       "models.hv3.log.inbound_and_return_order.Create",
       value
     );
+    console.log("mainOrder", mainOrder);
 
-    // 创建明细记录
-    items.forEach((item) => {
-      Process("models.hv3.log.inbound_and_return_detail.Create", {
-        name: item.name,
-        brand: item.brand,
-        code: item.code,
-        unit: item.unit || "",
-        manufacturer: item.manufacturer,
-        spec: item.spec,
-        number: Number(item.num ? item.num : item.number),
-        rfid: item.rfid,
-        batch: item.batch,
-        cabinetID: item.cabinetID || Number(cabinetID),
-        inboundOutboundOrderID: mainOrder,
-        expiryDate: item.expiryDate,
-        productionDate: item.productionDate,
-        created_at: created_at,
-      });
-    });
+    // 批量创建明细记录
+    if (items.length > 0) {
+      const detailColumns = [
+        'name', 'brand', 'code', 'unit', 'manufacturer', 'spec',
+        'number', 'rfid', 'batch', 'cabinetID', 'inboundOutboundOrderID',
+        'expiryDate', 'productionDate', 'created_at'
+      ];
+
+      const detailValues = items.map((item) => [
+        item.name || '',
+        item.brand || '',
+        item.code || '',
+        item.unit || '',
+        item.manufacturer || '',
+        item.spec || '',
+        Number(item.num ? item.num : item.number) || 1,
+        item.rfid || '',
+        item.batch || '',
+        item.cabinetID || Number(cabinetID),
+        mainOrder,
+        item.expiryDate || null,
+        item.productionDate || null,
+        created_at
+      ]);
+      console.log("detailValues");
+      Process('models.hv3.log.inbound_and_return_detail.insert', detailColumns, detailValues);
+      console.log(`批量插入 ${items.length} 条入库明细记录成功`);
+    }
 
     return Process(
       "scripts.return.Success",
@@ -79,7 +89,8 @@ function addInBoundAndReturnLog(params) {
       "操作成功"
     );
   } catch (e) {
-    log.Error("%v", "创建入库操作记录失败:" + e.message);
+    // log.Error("%v", "创建入库操作记录失败:" + e.message);
+    console.log("创建入库操作记录失败:" + e.message);
     return Process("scripts.return.Error", null, 400, `异常:${e.message}`);
   }
 }
@@ -119,16 +130,18 @@ function addTakeAndReturnLog(params) {
       cabinetID,
     } = params;
 
+    console.log("timestamp",timestamp)
+
     // 处理取用明细
     let takeErrorItems = [];
     if (takeList.length > 0)
       updateInventoryStatus(
-        takeList.map((item) => item.id),
+        takeList.map((item) => item.rfid),
         "outOfStock"
       ); // 取用时，将库存状态改为outOfStock(已使用)
     if (returnList.length > 0)
       updateInventoryStatus(
-        returnList.map((item) => item.id),
+        returnList.map((item) => item.rfid),
         "inStock"
       ); // 归还时，将库存状态改为inStock(可使用)
 
@@ -145,44 +158,59 @@ function addTakeAndReturnLog(params) {
       created_at: timestamp || Process("utils.now.datetime"),
     });
 
+    // 批量处理取用和归还明细
+    const allDetailItems = [];
+    const detailColumns = [
+      'rfid', 'name', 'code', 'brand', 'spec', 'manufacturer', 'unit',
+      'batch', 'type', 'number', 'operationRecordId', 'expiryDate',
+      'productionDate', 'created_at'
+    ];
+
+    // 处理取用明细
     takeList.forEach((item) => {
-      Process("models.hv3.log.take_and_return_detail.Create", {
-        rfid: item.rfid,
-        name: item.name,
-        code: item.code,
-        brand: item.brand,
-        spec: item.spec,
-        manufacturer: item.manufacturer,
-        unit: item.unit,
-        batch: item.batch,
-        type: "take",
-        number: 1,
-        operationRecordId: mainRecord,
-        expiryDate: item.expiryDate,
-        productionDate: item.productionDate,
-        created_at: timestamp || Process("utils.now.datetime")
-      });
+      allDetailItems.push([
+        item.rfid || '',
+        item.name || '',
+        item.code || '',
+        item.brand || '',
+        item.spec || '',
+        item.manufacturer || '',
+        item.unit || '',
+        item.batch || '',
+        'take',
+        1,
+        mainRecord,
+        item.expiryDate || null,
+        item.productionDate || null,
+        timestamp || Process("utils.now.datetime")
+      ]);
     });
 
     // 处理归还明细
     returnList.forEach((item) => {
-      Process("models.hv3.log.take_and_return_detail.Create", {
-        rfid: item.rfid,
-        name: item.name,
-        code: item.code,
-        brand: item.brand,
-        spec: item.spec,
-        manufacturer: item.manufacturer,
-        unit: item.unit,
-        batch: item.batch,
-        type: "return",
-        number: 1,
-        operationRecordId: mainRecord,
-        expiryDate: item.expiryDate,
-        productionDate: item.productionDate,
-        created_at: timestamp || Process("utils.now.datetime")
-      });
+      allDetailItems.push([
+        item.rfid || '',
+        item.name || '',
+        item.code || '',
+        item.brand || '',
+        item.spec || '',
+        item.manufacturer || '',
+        item.unit || '',
+        item.batch || '',
+        'return',
+        1,
+        mainRecord,
+        item.expiryDate || null,
+        item.productionDate || null,
+        timestamp || Process("utils.now.datetime")
+      ]);
     });
+
+    // 批量插入明细记录
+    if (allDetailItems.length > 0) {
+      Process('models.hv3.log.take_and_return_detail.insert', detailColumns, allDetailItems);
+      console.log(`批量插入 ${allDetailItems.length} 条取用/归还明细记录成功`);
+    }
 
     // if (takeErrorItems.length > 0 || returnErrorItems.length > 0) {
     //     Process('models.hv3.log.take_and_return.Update', mainRecord, {
@@ -218,7 +246,7 @@ function updateInventoryStatus(ids, type) {
   Process(
     "models.hv3.stock.inventory.updatewhere",
     {
-      wheres: [{ column: "id", value: ids, op: "in" }],
+      wheres: [{ column: "rfid", value: ids, op: "in" }],
     },
     { type: type }
   );
