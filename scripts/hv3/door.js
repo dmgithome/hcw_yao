@@ -43,13 +43,13 @@ function callInventory(IP) {
       null,
       headers
     );
-    console.log("res", res);
+    //console.log("res", res);
 
     //    发送 post 请求
     // let url = "http://172.0.100.131:7282/api/R2000Reader/startTimedInventory";
     let params = {
       readerId: 0xff,
-      antennasStr: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
+      antennasStr: "1,2,3,4,5,6,7,8",
       interval: 0,
       repeat: 1,
       customizedSession: true,
@@ -66,6 +66,7 @@ function callInventory(IP) {
         .map((key) => `${key}=${encodeURIComponent(params[key])}`)
         .join("&");
     const response = Process("http.post", url, null, null, null, headers);
+    console.log("调用盘点接口返回结果：", response);
     log.Info(`调用盘点接口返回结果：$(response)`);
     if (response.status !== 200) {
       Process("scripts.return.Error", null, 500, "调用盘点接口失败");
@@ -119,13 +120,13 @@ function callTimedInventory(IP, duration) {
       null,
       headers
     );
-    console.log("res", res);
+    //console.log("res", res);
 
     //    发送 post 请求
     // let url = "http://172.0.100.131:7282/api/R2000Reader/startTimedInventory";
     let params = {
       readerId: 0x01,
-      antennasStr: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
+      antennasStr: "1,2,3,4,5,6,7,8",
       interval: 0,
       repeat: 1,
       customizedSession: true,
@@ -142,6 +143,7 @@ function callTimedInventory(IP, duration) {
         .map((key) => `${key}=${encodeURIComponent(params[key])}`)
         .join("&");
     const response = Process("http.post", url, null, null, null, headers);
+    console.log("调用定时盘存接口返回结果：", response);
     log.Info(`调用定时盘存接口返回结果：$(response)`);
     if (response.status !== 200) {
       Process("scripts.return.Error", null, 500, "调用盘点接口失败");
@@ -174,7 +176,7 @@ function callTimeInventory(IP, times) {
       null,
       headers
     );
-    console.log("res", res);
+    //console.log("res", res);
 
     //    发送 post 请求
     // let url = "http://172.0.100.131:7282/api/R2000Reader/startTimedInventory";
@@ -196,6 +198,7 @@ function callTimeInventory(IP, times) {
         .map((key) => `${key}=${encodeURIComponent(params[key])}`)
         .join("&");
     const response = Process("http.post", url, null, null, null, headers);
+    console.log("调用次数盘存接口返回结果：", response);
     log.Info(`调用次数盘存接口返回结果：$(response)`);
     if (response.status !== 200) {
       Process("scripts.return.Error", null, 500, "调用盘点接口失败");
