@@ -1,160 +1,335 @@
 
 
-// 检测库存表中关联的字典ID
+// 检测库存表中关联的字典ID（优化版本：提升查询和更新性能）
 function checkDictionaryID() {
   try {
-    // 获取所有库存信息
+    console.log("开始检测库存表中关联的字典ID...");
+    const startTime = new Date();
+
+    // 优化：只查询需要的字段，并过滤出需要处理的记录
     const stock = Process("models.hv3.stock.inventory.Get", {
+      select: ["id", "code", "dictionaryID"], // 只查询需要的字段
       wheres: [
-        {
-          column: "type",
-          value: "inStock",
-        },
+        { column: "type", value: "inStock" },
+
       ],
-      limit: 200000,
+      limit: 500000, // 增加限制以处理更多数据
     });
 
-    // 获取所有字典信息（subCode 是唯一键）
+    if (!stock || stock.length === 0) {
+      console.log("没有找到需要更新字典ID的库存记录");
+      return Process("scripts.return.Success", {
+        total: 0,
+        updated: 0,
+        failed: 0,
+        skipped: 0
+      }, "没有需要更新的记录");
+    }
+
+    console.log(`找到 ${stock.length} 条需要检测字典ID的库存记录`);
+
+    // 优化：收集所有唯一的code，减少字典查询范围
+    const uniqueCodes = [...new Set(stock.map(item => item.code).filter(code => code))];
+    console.log(`需要查询 ${uniqueCodes.length} 个唯一的商品编码`);
+
+    // 优化：只查询需要的字典记录，减少数据传输
     const dictionaries = Process("models.hv3.dictionary.all.Get", {
       select: ["id", "subCode"],
-      // 倒序
-      order: [{ column: "id", order: "desc" }],
-      limit: 200000,
+      wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }],
+      limit: 100000,
     });
 
-    const dictMap = new Map(dictionaries.map((d) => [d.subCode, d.id]));
+    console.log(`找到 ${dictionaries.length} 条匹配的字典记录`);
 
-    let success = 0;
-    let fail = 0;
-    const updates = [];
-
-    stock.forEach((item) => {
-      // 仅处理没有字典ID的记录
-      console.log("item", item)
-      if (
-        !item.dictionaryID ||
-        item.dictionaryID === 0 ||
-        item.dictionaryID === null
-      ) {
-        const dictId = dictMap.get(item.code);
-        if (dictId) {
-          updates.push({
-            where: { id: item.id },
-            data: { dictionaryID: dictId },
-          });
-          success++;
-        } else {
-          log.Warn(`未找到匹配字典：${item.code}`);
-          fail++;
-        }
+    // 优化：使用Map提高查找效率
+    const dictMap = new Map();
+    dictionaries.forEach(d => {
+      if (d.subCode && d.id) {
+        dictMap.set(d.subCode, d.id);
       }
     });
 
-    // 批量更新库存记录
-    if (updates.length > 0) {
-      updates.forEach((update) => {
-        let _re = Process(
-          "models.hv3.stock.inventory.Update",
-          update.where.id,
-          update.data
-        );
+    // 分类处理结果
+    const toUpdate = []; // 需要更新的记录
+    const failedCodes = new Set(); // 失败的商品编码
+    let skipped = 0; // 跳过的记录数
+
+    // 优化：使用for循环替代forEach，性能更好
+    for (let i = 0; i < stock.length; i++) {
+      const item = stock[i];
+
+      // 跳过无效的code
+      if (!item.code) {
+        skipped++;
+        continue;
+      }
+
+      // 检查是否需要更新字典ID
+      if (!item.dictionaryID || item.dictionaryID === 0 || item.dictionaryID === null) {
+        const dictId = dictMap.get(item.code);
+        if (dictId) {
+          toUpdate.push([item.id, dictId]); // 使用数组减少内存占用
+        } else {
+          failedCodes.add(item.code);
+        }
+      } else {
+        skipped++;
+      }
+    }
+
+    console.log(`处理结果: 需要更新${toUpdate.length}条，失败${failedCodes.size}个编码，跳过${skipped}条`);
+
+    // 记录失败的商品编码
+    if (failedCodes.size > 0) {
+      const failedCodesArray = Array.from(failedCodes);
+      console.log(`未找到字典的商品编码: ${failedCodesArray.slice(0, 10).join(', ')}${failedCodesArray.length > 10 ? '...' : ''}`);
+      failedCodesArray.forEach(code => {
+        log.Warn(`未找到匹配字典：${code}`);
       });
     }
+
+    // 优化：批量更新，分批处理
+    let successCount = 0;
+    if (toUpdate.length > 0) {
+      const BATCH_SIZE = 1000; // 每批处理1000条
+
+      for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
+        const batch = toUpdate.slice(i, i + BATCH_SIZE);
+
+        try {
+          // 分批更新，减少单次操作负载
+          for (let j = 0; j < batch.length; j++) {
+            const [id, dictionaryID] = batch[j];
+            try {
+              Process("models.hv3.stock.inventory.Update", id, { dictionaryID });
+              successCount++;
+            } catch (singleError) {
+              console.error(`更新单条记录失败 ID:${id}`, singleError.message);
+            }
+          }
+
+          console.log(`批量更新字典ID第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${batch.length} 条记录完成`);
+        } catch (batchError) {
+          console.error(`批量更新第 ${Math.floor(i / BATCH_SIZE) + 1} 批失败:`, batchError.message);
+        }
+      }
+    }
+
+    const endTime = new Date();
+    const processingTime = (endTime - startTime) / 1000;
+
+    console.log(`字典ID检测完成: 处理${stock.length}条记录，更新${successCount}条，失败${failedCodes.size}个编码，跳过${skipped}条，耗时${processingTime}秒`);
 
     return Process(
       "scripts.return.Success",
       {
         total: stock.length,
-        updated: success,
-        failed: fail,
+        updated: successCount,
+        failed: failedCodes.size,
+        skipped: skipped,
+        failedCodes: Array.from(failedCodes).slice(0, 20), // 返回前20个失败的编码
+        processingTime: processingTime
       },
       "字典ID检测完成"
     );
   } catch (e) {
+    console.error("检测库存表中关联的字典ID失败:", e.message);
     log.Error("%v", "检测库存表中关联的字典ID失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
 
-// 更新耗材效期状态
+// 更新耗材效期状态（优化版本：批量处理，提升性能）
 function updateExpiryStatus() {
   try {
-    // 获取所有库存信息
+    console.log("开始更新耗材效期状态...");
+    const startTime = new Date();
+
+    // 优化：只查询需要的字段，减少数据传输
     const stock = Process("models.hv3.stock.inventory.Get", {
+      select: ["id", "code", "expiryDate", "expiryStatus", "nearExpiryDays"], // 只查询需要的字段
       wheres: [
-        {
-          column: "type",
-          value: "inStock",
-        },
+        { column: "type", value: "inStock" }
+        // 移除 expiryDate 过滤条件，在应用层处理
       ],
-      limit: 200000,
+      limit: 500000, // 增加限制以处理更多数据
     });
-    // 获取效期预警配置
+
+    if (!stock || stock.length === 0) {
+      console.log("没有找到需要更新效期状态的库存记录");
+      return Process("scripts.return.Success", { updated: 0, total: 0 }, "没有需要更新的记录");
+    }
+
+    console.log(`找到 ${stock.length} 条库存记录需要检查效期状态`);
+
+    // 优化：只查询需要的字段
     const expireWarnings = Process("models.hv3.setting.expire.Get", {
-      limit: 200000,
+      select: ["code", "expiryWarningTime"],
+      limit: 100000,
     });
-    // 获取业务设置默认值
+
+    // 优化：只查询需要的字段
     const businessSetting = Process("models.hv3.setting.business.Get", {
+      select: ["expiryWarningDefaultValue"],
       limit: 1,
     })[0];
 
-    const updates = [];
-    const now = new Date();
-
-    stock.forEach((item) => {
-      // 获取该耗材的预警天数
-      let warningDays = businessSetting?.expiryWarningDefaultValue || 30;
-      const expireConfig = expireWarnings.find((e) => e.code === item.code);
-
-      //效期预警配置
-      if (expireConfig?.expiryWarningTime) {
-        warningDays = parseInt(expireConfig.expiryWarningTime);
+    // 优化：建立预警配置映射表，提高查找效率
+    const expireWarningMap = new Map();
+    expireWarnings.forEach(config => {
+      if (config.code && config.expiryWarningTime) {
+        expireWarningMap.set(config.code, parseInt(config.expiryWarningTime));
       }
-
-      // 计算剩余天数当前时间
-      const expiryDate = new Date(item.expiryDate);
-      const daysRemaining = Math.ceil((expiryDate - now) / (1000 * 3600 * 24));
-
-      // 确定效期状态
-      let status = "normal";
-      if (daysRemaining < 0) {
-        status = "expired";
-      } else if (daysRemaining <= warningDays) {
-        status = "nearExpiry";
-      }
-
-      updates.push({
-        where: { id: item.id },
-        data: {
-          expiryStatus: status,
-          nearExpiryDays: daysRemaining,
-        },
-      });
     });
 
-    // 批量更新库存记录
-    if (updates.length > 0) {
-      updates.forEach((update) => {
-        Process(
-          "models.hv3.stock.inventory.Update",
-          update.where.id,
-          update.data
-        );
-      });
+    const defaultWarningDays = businessSetting?.expiryWarningDefaultValue || 30;
+    const now = new Date();
+    const nowTime = now.getTime(); // 预计算时间戳，提高性能
+
+    // 分类更新数据
+    const expiredUpdates = [];
+    const nearExpiryUpdates = [];
+    const normalUpdates = [];
+    let unchangedCount = 0;
+
+    // 优化：使用 for 循环替代 forEach，性能更好
+    let skippedCount = 0;
+    for (let i = 0; i < stock.length; i++) {
+      const item = stock[i];
+
+      // 跳过无效的效期数据（包括null、undefined、空字符串、无效日期）
+      if (!item.expiryDate ||
+          item.expiryDate === '' ||
+          item.expiryDate === '0000-00-00' ||
+          item.expiryDate === '1900-01-01') {
+        skippedCount++;
+        continue;
+      }
+
+      // 验证日期格式是否有效
+      const expiryTime = new Date(item.expiryDate).getTime();
+      if (isNaN(expiryTime)) {
+        console.log(`跳过无效日期格式的记录 ID:${item.id}, expiryDate:${item.expiryDate}`);
+        skippedCount++;
+        continue;
+      }
+
+      // 获取该耗材的预警天数
+      const warningDays = expireWarningMap.get(item.code) || defaultWarningDays;
+
+      // 计算剩余天数（expiryTime已经在上面验证过了）
+      const daysRemaining = Math.ceil((expiryTime - nowTime) / (1000 * 3600 * 24));
+
+      // 确定效期状态
+      let newStatus = "normal";
+      if (daysRemaining < 0) {
+        newStatus = "expired";
+      } else if (daysRemaining <= warningDays) {
+        newStatus = "nearExpiry";
+      }
+
+      // 优化：只更新状态发生变化的记录
+      if (item.expiryStatus !== newStatus || item.nearExpiryDays !== daysRemaining) {
+        const updateData = {
+          expiryStatus: newStatus,
+          nearExpiryDays: daysRemaining,
+        };
+
+        // 按状态分类，便于批量处理
+        if (newStatus === "expired") {
+          expiredUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
+        } else if (newStatus === "nearExpiry") {
+          nearExpiryUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
+        } else {
+          normalUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
+        }
+      } else {
+        unchangedCount++;
+      }
     }
+
+    const totalUpdates = expiredUpdates.length + nearExpiryUpdates.length + normalUpdates.length;
+    console.log(`效期状态分析完成: 过期${expiredUpdates.length}条, 近效期${nearExpiryUpdates.length}条, 正常${normalUpdates.length}条, 无变化${unchangedCount}条, 跳过${skippedCount}条`);
+
+    // 优化：批量更新，分状态处理
+    let successCount = 0;
+    const BATCH_SIZE = 1000; // 每批处理1000条
+
+    if (totalUpdates > 0) {
+      const updateColumns = ['expiryStatus', 'nearExpiryDays'];
+
+      // 批量更新过期商品
+      if (expiredUpdates.length > 0) {
+        successCount += batchUpdateExpiryStatus(expiredUpdates, updateColumns, BATCH_SIZE, "过期");
+      }
+
+      // 批量更新近效期商品
+      if (nearExpiryUpdates.length > 0) {
+        successCount += batchUpdateExpiryStatus(nearExpiryUpdates, updateColumns, BATCH_SIZE, "近效期");
+      }
+
+      // 批量更新正常商品
+      if (normalUpdates.length > 0) {
+        successCount += batchUpdateExpiryStatus(normalUpdates, updateColumns, BATCH_SIZE, "正常");
+      }
+    }
+
+    const endTime = new Date();
+    const processingTime = (endTime - startTime) / 1000;
+
+    console.log(`效期状态更新完成: 处理${stock.length}条记录，更新${successCount}条，跳过${skippedCount}条，耗时${processingTime}秒`);
 
     return Process(
       "scripts.return.Success",
       {
-        updated: updates.length,
+        updated: successCount,
         total: stock.length,
+        expired: expiredUpdates.length,
+        nearExpiry: nearExpiryUpdates.length,
+        normal: normalUpdates.length,
+        unchanged: unchangedCount,
+        skipped: skippedCount,
+        processingTime: processingTime
       },
       "效期状态更新成功"
     );
   } catch (e) {
+    console.error("更新耗材效期状态失败:", e.message);
     log.Error("%v", "更新耗材效期状态失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
+}
+
+// 批量更新效期状态的辅助函数
+function batchUpdateExpiryStatus(updates, columns, batchSize, statusType) {
+  let successCount = 0;
+
+  for (let i = 0; i < updates.length; i += batchSize) {
+    const batch = updates.slice(i, i + batchSize);
+
+    try {
+      // 分批处理更新，减少单次操作的负载
+      for (let j = 0; j < batch.length; j++) {
+        const update = batch[j];
+        try {
+          Process("models.hv3.stock.inventory.Update", update[0], {
+            expiryStatus: update[1],
+            nearExpiryDays: update[2]
+          });
+          successCount++;
+        } catch (singleError) {
+          console.error(`更新单条记录失败 ID:${update[0]}`, singleError.message);
+        }
+      }
+
+      console.log(`批量更新${statusType}商品第 ${Math.floor(i / batchSize) + 1} 批：${batch.length} 条记录完成`);
+    } catch (batchError) {
+      console.error(`批量更新${statusType}商品第 ${Math.floor(i / batchSize) + 1} 批失败:`, batchError.message);
+    }
+  }
+
+  console.log(`${statusType}商品更新完成：总共更新 ${successCount} 条记录`);
+  return successCount;
 }
 
 // 优化后的库存查询方法
