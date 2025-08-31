@@ -97,6 +97,24 @@ function getLocalStockDictAll(params) {
     let result = Process(
       "models.hv3.dictionary.location.Paginate",
       {
+        select: [
+          "id",
+          "subCode",
+          "name",
+          "specifiacation",
+          "dictionaryStatus",
+          "brand",
+          "manufacturer",
+          "salePrice",
+          "purchasePrice",
+          "unit",
+          "manufacturer",
+          "salePrice",
+          "sellPkgSpec",
+          "sellPkgUnit",
+          "sellPkgUnitNum",
+          "dsEpName"
+        ],
         wheres: options,
       },
       page,
@@ -145,6 +163,7 @@ function deleteLocalStockDict(params) {
     idList.forEach((item) => {
       // 检查本地字典是否存在
       const existing = Process("models.hv3.dictionary.location.Get", {
+        select: ["id"],
         wheres: [{ column: "id", value: item }],
         limit: 1,
       });
@@ -185,6 +204,24 @@ function importLocalStockDict(targetModel) {
     }
     // 获取本地字典所有耗材
     const localConsumables = Process("models.hv3.dictionary.location.Get", {
+      select: [
+        "id",
+        "subCode",
+        "name",
+        "specifiacation",
+        "dictionaryStatus",
+        "brand",
+        "manufacturer",
+        "salePrice",
+        "purchasePrice",
+        "unit",
+        "manufacturer",
+        "salePrice",
+        "sellPkgSpec",
+        "sellPkgUnit",
+        "sellPkgUnitNum",
+        "dsEpName"
+      ],
       limit: 100000,
     });
 
@@ -226,24 +263,24 @@ function importLocalStockDict(targetModel) {
       const modelData =
         targetModel === "expire"
           ? {
-              ...baseFields,
-              expiryWarningTime:
-                existing.length > 0
-                  ? existing[0]?.expiryWarningTime
-                  : Process("models.hv3.setting.business.get", {})[0]
-                      .expiryWarningDefaultValue, // 初始化效期预警时间为空
-            }
+            ...baseFields,
+            expiryWarningTime:
+              existing.length > 0
+                ? existing[0]?.expiryWarningTime
+                : Process("models.hv3.setting.business.get", {})[0]
+                  .expiryWarningDefaultValue, // 初始化效期预警时间为空
+          }
           : {
-              ...baseFields,
-              quantityReplenishment: existing[0]?.quantityReplenishment || null, // 初始化补货数量为空
-              participateInApplication: true, // 参与应用
-              safeStockQuantity: existing[0]?.safeStockQuantity || null,
-              maxStockQuantity: existing[0]?.maxStockQuantity || null,
-              reorderPointQuantity: existing[0]?.reorderPointQuantity || null,
-              sellPkgSpec: consumable.sellPkgSpec || null, // 销售包装规格 (可选),
-              sellPkgUnit: consumable.sellPkgUnit || null, // 销售包装单位 (可选)
-              sellPkgUnitNum: consumable.sellPkgUnitNum || null, // 销售包装数量 (可选)
-            };
+            ...baseFields,
+            quantityReplenishment: existing[0]?.quantityReplenishment || null, // 初始化补货数量为空
+            participateInApplication: true, // 参与应用
+            safeStockQuantity: existing[0]?.safeStockQuantity || null,
+            maxStockQuantity: existing[0]?.maxStockQuantity || null,
+            reorderPointQuantity: existing[0]?.reorderPointQuantity || null,
+            sellPkgSpec: consumable.sellPkgSpec || null, // 销售包装规格 (可选),
+            sellPkgUnit: consumable.sellPkgUnit || null, // 销售包装单位 (可选)
+            sellPkgUnitNum: consumable.sellPkgUnitNum || null, // 销售包装数量 (可选)
+          };
 
       if (existing && existing.length > 0) {
         // 更新现有记录
@@ -259,7 +296,7 @@ function importLocalStockDict(targetModel) {
       successCount++;
     });
 
-    return Process("scripts.return.Success", `成功导入 ${successCount} 条记录`,null,"请求成功");
+    return Process("scripts.return.Success", `成功导入 ${successCount} 条记录`, null, "请求成功");
   } catch (error) {
     return Process(
       "scripts.return.Error",

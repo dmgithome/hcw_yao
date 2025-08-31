@@ -224,6 +224,24 @@ function getLocalSpdInfo(params) {
     let result = Process(
       "models.hv3.dictionary.all.Paginate",
       {
+        select: [
+          "id",
+          "subCode",
+          "name",
+          "specifiacation",
+          "dictionaryStatus",
+          "brand",
+          "manufacturer",
+          "salePrice",
+          "purchasePrice",
+          "unit",
+         "manufacturer",
+         "salePrice",
+         "sellPkgSpec",
+         "sellPkgUnit",
+         "sellPkgUnitNum",
+         "dsEpName"
+        ],
         wheres: where,
       },
       page,

@@ -16,6 +16,9 @@ function checkDictionaryID() {
 
     // 获取所有字典信息（subCode 是唯一键）
     const dictionaries = Process("models.hv3.dictionary.all.Get", {
+      select: ["id", "subCode"],
+      // 倒序
+      order: [{ column: "id", order: "desc" }],
       limit: 200000,
     });
 
@@ -1265,6 +1268,7 @@ function getInventoryWarningList(params) {
     let goodsCodes = finalList.map((item) => item.code);
     console.log("所有Code", JSON.stringify(goodsCodes));
     const inventoryList = Process("models.hv3.dictionary.all.Get", {
+      select: ["id","subCode", "name", "specifiacation", "brand", "manufacturer", "unit"],
       wheres: [{ column: "subCode", value: [...goodsCodes], op: "in" }],
     });
     console.log(inventoryList);

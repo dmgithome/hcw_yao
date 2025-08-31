@@ -14,7 +14,7 @@
       "label": "SPS ID",
       "name": "spsId",
       "type": "integer",
-      "unique": true
+      "nullable": true
     },
     {
       "label": "名称",

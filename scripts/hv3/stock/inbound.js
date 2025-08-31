@@ -15,7 +15,7 @@
 function hasOrderAddStock(params) {
   try {
     const { userID, type, items } = params;
-    const created_at = params?.timestamp || Process("utils.now.datetime");
+
 
     // 参数校验增强
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -74,6 +74,17 @@ function hasOrderAddStock(params) {
     // 批量查询字典数据
     if (uniqueCodes.length > 0) {
       const allDictionaries = Process("models.hv3.dictionary.all.Get", {
+        select: [
+          "id",
+          "subCode",
+          "name",
+          "specifiacation",
+          "brand",
+          "manufacturer",
+          "salePrice",
+          "unit",
+          "manufacturer"
+        ],
         wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }]
       });
 
@@ -112,7 +123,7 @@ function hasOrderAddStock(params) {
       if (dictionary) {
         item.spec = dictionary.specifiacation; // 规格
         item.unit = dictionary.unit; // 单位
-        item.price = dictionary.price; // 单价
+        item.price = dictionary?.price || dictionary?.salePrice || 0; // 单价
         item.brand = dictionary.brand; // 品牌
         item.manufacturer = dictionary.manufacturer; // 厂家
         item.dictionaryID = dictionary?.id || 0; // 字典ID
@@ -180,30 +191,40 @@ function hasOrderAddStock(params) {
 
     // 第二阶段：批量数据库操作
     try {
-      // 批量插入新的库存记录
+      // 批量插入新的库存记录（分块处理，每次最多1800条）
       if (itemsToInsert.length > 0) {
         const insertColumns = ['rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand', 'manufacturer', 'dictionaryID', 'cabinetID', 'type', 'expiryStatus', 'batch', 'expiryDate', 'productionDate'];
-        const insertValues = itemsToInsert.map(item => [
-          item.rfid || '',
-          item.name || '',
-          item.code || '',
-          item?.unit || '',
-          item?.quantity || item?.number || 1,
-          item?.price || 0,
-          item?.spec || '',
-          item?.brand || '',
-          item.manufacturer || '',
-          item?.dictionaryID || 0,
-          item?.cabinetID || 0,
-          'inStock',
-          'normal',
-          item?.batch || '',
-          item?.expiryDate || null,
-          item?.productionDate || null
-        ]);
+        const BATCH_SIZE = 1800; // 每批次插入的最大数量
+        let totalInserted = 0;
 
-        Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
-        console.log(`批量插入 ${itemsToInsert.length} 条库存记录成功`);
+        // 分块处理大批量数据
+        for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
+          const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
+          const insertValues = chunk.map(item => [
+            item.rfid || '',
+            item.name || '',
+            item.code || '',
+            item?.unit || '',
+            item?.quantity || item?.number || 1,
+            item?.price || 0,
+            item?.spec || '',
+            item?.brand || '',
+            item.manufacturer || '',
+            item?.dictionaryID || 0,
+            item?.cabinetID || 0,
+            'inStock',
+            'normal',
+            item?.batch || '',
+            item?.expiryDate || null,
+            item?.productionDate || null
+          ]);
+
+          Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
+          totalInserted += chunk.length;
+          console.log(`批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
+        }
+
+        console.log(`批量插入完成：总共插入 ${totalInserted} 条库存记录`);
       }
 
       // 批量更新现有库存记录
@@ -262,7 +283,7 @@ function hasOrderAddStock(params) {
     // 记录操作日志（批量处理）
     // if (successList.length > 0) {
     //   // 按货柜分类
-    
+
     //   // 批量更新库存状态
     //   // Process("scripts.hv3.stock.stock.checkDictionaryID");
 
@@ -301,7 +322,7 @@ function hasOrderAddStock(params) {
 
     // 批量更新库存状态
     // Process("scripts.hv3.stock.stock.checkDictionaryID");
-    Process("scripts.hv3.stock.stock.updateExpiryStatus");
+    // Process("scripts.hv3.stock.stock.updateExpiryStatus");
 
     //向spd提交无单上架信息
     if (type === "noOrder" && successList.length > 0) {

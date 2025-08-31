@@ -44,6 +44,7 @@ function createApplyOrder(params) {
     const repositoryName = cabgroup.rpName || "";
     const list = params.suppliesList.map((item) => {
       const consumable = Process("models.hv3.dictionary.all.Get", {
+        select: ["spmId", "spsId", "hospId"],
         wheres: [{ column: "subCode", value: item.code }],
         limit: 1,
       })?.[0];
