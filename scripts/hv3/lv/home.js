@@ -43,107 +43,116 @@ function getInboundList() {
   });
   return data;
 }
-//分组统计
+//分组统计（优化版本：直接在SQL中按code分组统计，减少数据库访问）
 function GoodsTypeTop4() {
   const query = new Query("default");
+
+  // 优化：直接在SQL中按code分组统计，并关联获取picture和price信息
   const list = query.Get({
     sql: {
-      stmt: "SELECT a.*,b.picture FROM inventory a left join AllConsumablesDictionary b on a.dictionaryID=b.id where a.type='inStock'",
+      stmt: `SELECT
+               a.code,
+               a.name,
+               a.unit,
+               COUNT(*) as number,
+               b.picture,
+               b.salePrice
+             FROM inventory a
+             LEFT JOIN AllConsumablesDictionary b ON a.dictionaryID = b.id
+             WHERE a.type = 'inStock'
+             GROUP BY a.code, a.name, a.unit, b.picture, b.salePrice
+             ORDER BY COUNT(*) DESC`,
       args: [],
     },
   });
 
-  //从list，分组,code相同的为同一种
-  const goodsMap = list.reduce((acc, cur) => {
-    if (acc.has(cur.code)) {
-      acc.get(cur.code).number += 1;
-    } else {
-      acc.set(cur.code, { ...cur, number: 1 });
-    }
-    return acc;
-  }, new Map());
+  // 直接格式化返回结果，无需额外的分组处理
+  const formattedItems = list.map((item) => {
+    return {
+      name: item.name,
+      number: item.number,
+      picture: item.picture || "",
+      unit: item.unit || "",
+      price: item.salePrice || 0, // 添加价格信息
+    };
+  });
 
-  const valuesArray = Array.from(goodsMap.values()); // 转换Map的values为数组
-  // console.log(valuesArray.length);
-  const formattedItems = valuesArray
-    .sort((a, b) => b.num - a.num) // 按数量降序排列
-    // .slice(0, 4) // 取前四项
-    .map((item) => {
-      return {
-        name: item.name,
-        number: item.number,
-        picture: item.picture || "",
-        unit: item.unit || "",
-      };
-    });
   // console.log("全部商品:", formattedItems);
-
   return formattedItems; // 返回处理后的数组
 }
+// 优化：直接在SQL中统计近效期预警信息
 function getNearExpiryAlert() {
   const query = new Query("default");
-  const list = query.Get({
+
+  // 优化：直接在SQL中按code分组统计，避免在应用层去重和计数
+  const result = query.Get({
     sql: {
-      stmt: "SELECT code FROM inventory WHERE type='inStock' and expiryStatus='nearExpiry'",
+      stmt: `SELECT
+               COUNT(DISTINCT code) as consumableTypeCount,
+               COUNT(*) as totalNum
+             FROM inventory
+             WHERE type='inStock' AND expiryStatus='nearExpiry'`,
       args: [],
     },
   });
-  const count = new Set(list.map((x) => x.code)).size;
-  const data = {
-    consumableTypeCount: count,
-    totalNum: list.length,
+
+  // 直接返回统计结果，无需额外处理
+  return {
+    consumableTypeCount: result[0]?.consumableTypeCount || 0,
+    totalNum: result[0]?.totalNum || 0,
   };
-  return data;
 }
+// 优化：直接在SQL中统计今日入库信息，包含耗材种类、数量和金额
 function getTodayInbound(startDay, endDay) {
   // console.log("入库时间：", startDay, endDay);
   const query = new Query("default");
-  const inboundList = query.Get({
+
+  // 优化：直接在SQL中统计，关联字典表获取价格信息
+  const result = query.Get({
     sql: {
-      stmt: "SELECT * FROM inboundAndReturnDetail WHERE  created_at BETWEEN  ? AND ?",
+      stmt: `SELECT
+               COUNT(DISTINCT a.code) as consumableTypeCount,
+               COUNT(*) as totalNum,
+               COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
+             FROM inboundAndReturnDetail a
+             LEFT JOIN AllConsumablesDictionary b ON a.code = b.subCode
+             WHERE a.created_at BETWEEN ? AND ?`,
       args: [startDay, endDay],
     },
   });
-  return returnTodayInfo(inboundList);
+
+  return {
+    consumableTypeCount: result[0]?.consumableTypeCount || 0,
+    totalNum: result[0]?.totalNum || 0,
+    price: result[0]?.price || 0,
+  };
 }
+// 优化：直接在SQL中统计今日出库信息，包含耗材种类、数量和金额
 function getTodayOutbound(startDay, endDay) {
   // console.log("出库时间：", startDay, endDay);
   const query = new Query("default");
-  const outboundList = query.Get({
+
+  // 优化：直接在SQL中统计，关联字典表获取价格信息
+  const result = query.Get({
     sql: {
-      stmt: "SELECT * FROM TakeAndReturnLogDetail WHERE type='take' and created_at BETWEEN ? AND?",
+      stmt: `SELECT
+               COUNT(DISTINCT a.code) as consumableTypeCount,
+               COUNT(*) as totalNum,
+               COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
+             FROM TakeAndReturnLogDetail a
+             LEFT JOIN AllConsumablesDictionary b ON a.code = b.subCode
+             WHERE a.type='take' AND a.created_at BETWEEN ? AND ?`,
       args: [startDay, endDay],
     },
   });
-  return returnTodayInfo(outboundList);
-}
-function returnTodayInfo(inboundList) {
-  //从inboundList计算耗材的种数，code一样的为同一种
-  const arrCodes = [
-    ...new Set(
-      inboundList
-        .filter((x) => x.code) // 过滤空值
-        .map((x) => x.code.toString())
-    ),
-  ]; // 转字符串
-
-  const consumableTypeCount = arrCodes.length;
-  //从inboundList计算总数量
-  const totalNum = inboundList.length;
-  //从inboundList计算总价格，价格从getGoodsPrice方法获取
-  const goodsPrice = getGoodsPrice(arrCodes);
-  //计算总价格，价格从getGoodsPrice方法获取
-  const price = inboundList.reduce(
-    (acc, cur) => acc + (goodsPrice.get(cur.code) || 0),
-    0
-  );
 
   return {
-    consumableTypeCount,
-    totalNum,
-    price,
+    consumableTypeCount: result[0]?.consumableTypeCount || 0,
+    totalNum: result[0]?.totalNum || 0,
+    price: result[0]?.price || 0,
   };
 }
+// 注意：returnTodayInfo 和 getGoodsPrice 函数已被优化的SQL查询替代，不再需要
 function getYesterday() {
   const yesterday = new Date();
   const year = yesterday.getFullYear();
@@ -151,22 +160,4 @@ function getYesterday() {
   const day = String(yesterday.getDate()).padStart(2, "0"); // 日期补零
 
   return `${year}-${month}-${day}`;
-}
-function getGoodsPrice(arrCodes) {
-  // console.log("arrCodes:", arrCodes);
-  let subCodes = Array.from(arrCodes);
-
-  let list = Process("models.hv3.dictionary.all.get", {
-    select: ["subCode", "salePrice"],
-    wheres: [{ column: "subCode", value: subCodes, op: "in" }],
-  });
-  const priceMap = list.reduce((acc, cur) => {
-    acc.set(cur.subCode, cur.salePrice || 0);
-    return acc;
-  }, new Map());
-  // 方法2：遍历打印每个键值对
-  priceMap.forEach((value, key) => {
-    // console.log(`耗材编码:${key} -> 价格:${value}`);
-  });
-  return priceMap; // 需要返回生成的Map
 }
