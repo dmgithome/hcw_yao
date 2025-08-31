@@ -58,7 +58,7 @@ function GoodsTypeTop4() {
                b.picture,
                b.salePrice
              FROM inventory a
-             LEFT JOIN AllConsumablesDictionary b ON a.dictionaryID = b.id
+             LEFT JOIN LocationDictionary b ON a.dictionaryID = b.id
              WHERE a.type = 'inStock'
              GROUP BY a.code, a.name, a.unit, b.picture, b.salePrice
              ORDER BY COUNT(*) DESC`,
@@ -115,7 +115,7 @@ function getTodayInbound(startDay, endDay) {
                COUNT(*) as totalNum,
                COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
              FROM inboundAndReturnDetail a
-             LEFT JOIN AllConsumablesDictionary b ON a.code = b.subCode
+             LEFT JOIN LocationDictionary b ON a.code = b.subCode
              WHERE a.created_at BETWEEN ? AND ?`,
       args: [startDay, endDay],
     },
@@ -140,7 +140,7 @@ function getTodayOutbound(startDay, endDay) {
                COUNT(*) as totalNum,
                COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
              FROM TakeAndReturnLogDetail a
-             LEFT JOIN AllConsumablesDictionary b ON a.code = b.subCode
+             LEFT JOIN LocationDictionary b ON a.code = b.subCode
              WHERE a.type='take' AND a.created_at BETWEEN ? AND ?`,
       args: [startDay, endDay],
     },
