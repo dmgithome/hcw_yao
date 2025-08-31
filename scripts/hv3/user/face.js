@@ -25,11 +25,11 @@ function getFaceInfoByRegisterPicture(params) {
         "Content-Type": "application/json",
     };
     try {
-         //console.log("url", url+ "/get_first_face");
+        //console.log("url", url+ "/get_first_face");
 
         // // /getMainCabinetInfo  post
         let res = Process("http.post", url + "/get_first_face", params, null, null, headers);
-        console.log("res", res);
+        console.log("未检测到人脸res", res);
         if (res && res.code === 200 && res.data.Message ===
             "Success") {
             return Process('scripts.return.Success', res.data.Data, "获取人脸信息成功");
@@ -83,7 +83,7 @@ function writeFaceInfoToDB(data) {
 }
 
 // 比较人脸信息接口
-function recognize_face(faceServiceUrl, recognize_date) {
+function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = "login") {
 
     const inputFeatures = recognize_date;
 
@@ -148,6 +148,27 @@ function recognize_face(faceServiceUrl, recognize_date) {
             // 增加匹配数量
             matchingCount++;
             matchingUserIdsArray.push(item.userId);
+            
+            if(type==="register"){
+                  // 异步记录人脸识别匹配日志
+            try {
+                //  new Job("scripts.hv3.user.face.writeFaceTraceLog" 异步好像不生效
+                writeFaceTraceLog({
+                    type: type,
+                    userId: item.userId,
+                    faceId: item.id,
+                    recognize_data: item.recognize_data,
+                    face_img: item.face_img || null,
+                    current_user_recognize_data: inputFeatures,
+                    matchResult: isMatch,
+                    current_user_face_img: face_img
+                });
+            } catch (logError) {
+                console.error("启动异步日志记录失败:", logError.message);
+                // 不影响主流程，继续执行
+            }
+            }
+          
         }
     });
     // 返回匹配的用户ID数组和匹配数量
@@ -175,9 +196,9 @@ function faceRegister(params) {
             return url;
         }
         // 判断人脸信息是否存在
-        let recognizeResult = recognize_face(url + "/CompareFaces", faceInfo.data.Infos[0].RecognizeData.join(","));
+        let recognizeResult = recognize_face(url + "/CompareFaces", faceInfo.data.Infos[0].RecognizeData.join(","), faceInfo.data.Image, "register");
         if (recognizeResult.count > 0 && !recognizeResult.userIds.includes(userId)) {
-            return Process("scripts.return.Error", null, 404, "人脸疑似已注册，请检查现有人员人脸信息，请勿重复注册")
+            return Process("scripts.return.Error", null, 404, `人脸疑似已注册，请检查现有人员人脸信息，请勿重复注册。（人脸类似用户ID：${recognizeResult.userIds.join(",")}}）`)
         }
         // 不存在则写入数据库
         writeFaceInfoToDB({ userId, ...faceInfo.data });
@@ -254,7 +275,7 @@ function faceLogin(params) {
         }
 
         // 判断人脸信息是否存在
-        let recognizeResult = recognize_face(url + "/CompareFaces", data.Infos[0].RecognizeData.join(","));
+        let recognizeResult = recognize_face(url + "/CompareFaces", data.Infos[0].RecognizeData.join(","), data.Image, "login");
         if (recognizeResult.count > 0) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
             var userId = recognizeResult.userIds[0];
@@ -327,5 +348,134 @@ function closeVideoStream() {
         return Process('scripts.return.Error', res, 404, "关闭视频流失败");
     } catch (e) {
         return Process('scripts.return.Error', e.message, 404, "关闭视频流失败");
+    }
+}
+
+function testFace() {
+    let item = {
+        userId: "1", // 替换为实际的用户ID
+        id: "1", // 替换为实际的人脸ID
+        recognize_face: "8888888888888888888888", // 替换为实际的人脸特征值
+        face_img: "base64_encoded_image" // 替换为实际的人脸图片数据
+
+    }
+
+    let inputFeatures = "8888888888888888888888"; //数据库的特征值
+
+    console.log("开始测试异步日志写入...");
+
+    // 方式1：使用异步Job调用（推荐，与第150行保持一致）
+    try {
+        console.log("启动异步日志写入任务...");
+        const job = new Job("scripts.hv3.user.face.writeFaceTraceLog", {
+            userId: item.userId,
+            faceId: item.id,
+            recognize_data: item.recognize_face,
+            face_img: item.face_img,
+            current_user_recognize_data: inputFeatures, // 注意：使用正确的字段名
+            matchResult: true,
+            action: "face_recognition_test"
+        });
+
+        console.log("异步任务已启动");
+
+    } catch (asyncError) {
+        console.error("异步调用失败:", asyncError.message);
+
+        // 方式2：备用同步调用
+        console.log("使用同步方式写入日志...");
+        try {
+            const result = writeFaceTraceLog({
+                userId: item.userId,
+                faceId: item.id,
+                recognize_data: item.recognize_face,
+                face_img: item.face_img,
+                current_user_recognize_data: inputFeatures, // 注意：使用正确的字段名
+                matchResult: true,
+                action: "face_recognition_test_sync"
+            });
+            console.log("同步日志写入结果:", result);
+        } catch (syncError) {
+            console.error("同步日志写入也失败:", syncError.message);
+        }
+    }
+}
+
+// 公共的人脸识别日志写入方法（异步调用）
+function writeFaceTraceLog(logData) {
+    try {
+        const logFilePath = "logs/face_trace_record.log";
+        console.log("异步写入人脸识别日志，路径:", logFilePath);
+
+        // 创建日志目录（如果不存在）
+        try {
+            console.log("创建目录 logs...");
+            const mkdirResult = Process("fs.system.MkdirAll", "logs", 0o755);
+            console.log("创建目录结果:", mkdirResult);
+        } catch (e) {
+            console.log("创建目录错误:", e.message);
+        }
+
+        // 构建日志记录
+        const logEntry = {
+            timestamp: Process("utils.now.datetime"),
+            type: logData.type,
+            userId: logData.userId,
+            faceId: logData.faceId,
+            recognize_data: logData.recognize_data,
+            face_img: logData.face_img,
+            current_user_recognize_data: logData.current_user_recognize_data,
+            current_user_face_img: logData.current_user_face_img,
+            matchResult: logData.matchResult,
+        };
+
+        console.log("构建的日志记录:", JSON.stringify(logEntry, null, 2));
+
+        // 将日志记录转换为JSON字符串并添加换行符
+        const logLine = JSON.stringify(logEntry) + "\n";
+        console.log("日志行长度:", logLine.length);
+
+        // 检查日志文件是否存在，读取现有内容
+        let existingContent = "";
+        console.log("检查文件是否存在...");
+        const fileExists = Process("fs.system.Exists", logFilePath);
+        console.log("文件存在:", fileExists);
+
+        if (fileExists) {
+            try {
+                console.log("读取现有文件内容...");
+                existingContent = Process("fs.system.ReadFile", logFilePath);
+                console.log("现有内容长度:", existingContent ? existingContent.length : 0);
+            } catch (e) {
+                console.log("读取文件错误:", e.message);
+                existingContent = "";
+            }
+        }
+
+        // 将新内容追加到现有内容后面
+        const newContent = existingContent + logLine;
+        console.log("新内容总长度:", newContent.length);
+
+        // 写入完整内容到文件
+        console.log("写入文件...");
+        const writeResult = Process("fs.system.WriteFile", logFilePath, newContent, "0644");
+        console.log("写入结果:", writeResult);
+
+        // 验证写入是否成功
+        console.log("验证写入结果...");
+        const verifyExists = Process("fs.system.Exists", logFilePath);
+        console.log("写入后文件存在:", verifyExists);
+
+        if (verifyExists) {
+            const verifyContent = Process("fs.system.ReadFile", logFilePath);
+            console.log("写入后文件内容长度:", verifyContent ? verifyContent.length : 0);
+        }
+
+        console.log("异步人脸识别日志写入完成:", logFilePath);
+        return { success: true, message: "日志写入成功" };
+    } catch (logError) {
+        console.error("异步日志写入失败:", logError.message);
+        console.error("错误堆栈:", logError.stack);
+        return { success: false, message: logError.message };
     }
 }
