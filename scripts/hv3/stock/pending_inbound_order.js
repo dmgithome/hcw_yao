@@ -60,162 +60,117 @@ function getPendingInboundOrderFromView(startDate) {
   }
 }
 
-// 创建待上架单记录（优化版本：批量插入 + 分块处理）
+// 创建待上架单记录
+// 创建待上架单记录
 function createPendingInboundOrder(params) {
   try {
-    console.log("createPendingInboundOrder params length:", Array.isArray(params) ? params.length : 1);
+    //  判断params 是否是数组，如果是数组，就遍历数组，创建待上架单记录，如果不是数组，就直接创建待上架单记录
 
     if (Array.isArray(params)) {
       let errorItems = [];
       let successCount = 0;
       let failCount = 0;
+      // 新增去重逻辑：根据orderNo和rfid去重
+      const uniqueParams = params.filter((item, index, self) =>
+        index === self.findIndex((t) =>
+          t.orderNo === item.orderNo && t.rfid === item.rfid
+        )
+      );
 
-      // 第一阶段：批量去重检查
-      const allRfids = params.map(item => item.rfid).filter(rfid => rfid);
-      const allOrderNos = [...new Set(params.map(item => item.orderNo).filter(orderNo => orderNo))];
-
-      let existingRecordsMap = {};
-      if (allRfids.length > 0) {
-        // 批量查询现有记录，避免N次单独查询
-        const existingRecords = Process("models.hv3.stock.pending_inbound_order.Get", {
-          wheres: [
-            { column: "rfid", value: allRfids, op: "in" },
-            { column: "type", value: "pending" }
-          ]
-        });
-
-        // 建立映射表，便于快速查找
-        existingRecords.forEach(record => {
-          const key = `${record.rfid}_${record.orderNo}`;
-          existingRecordsMap[key] = record;
-        });
-
-        console.log(`批量去重检查：查询 ${allRfids.length} 个RFID，找到 ${existingRecords.length} 条现有记录`);
-      }
-
-      // 第二阶段：数据预处理和分类
-      let itemsToInsert = [];
-
-      params.forEach((item) => {
-        const key = `${item.rfid}_${item.orderNo}`;
-
-        // 检查是否已存在
-        if (existingRecordsMap[key]) {
-          failCount++;
-          errorItems.push({
-            ...item,
-            reason: "耗材信息已存在"
-          });
-          return;
-        }
-
-        // 数据格式化和验证
+      uniqueParams.forEach((item) => {
         try {
-          const formattedItem = {
-            orderNo: item.orderNo || '',
-            name: item.name || '',
-            rfid: item.rfid || '',
-            spec: item.spec || '',
-            batch: item.batch || '',
-            code: item.code || '',
+          // productionDate 需要转换成2024-05-02 格式
+          // 临时加一个去重判断，根据rfid和orderNo和typ===pending判断是否重复
+          const pendingInboundOrder = Process(
+            "models.hv3.stock.pending_inbound_order.Get",
+            {
+              wheres: [
+                { column: "rfid", value: item.rfid },
+                { column: "orderNo", value: item.orderNo }
+              ],
+            }
+          )
+          if (pendingInboundOrder && pendingInboundOrder.length > 0) {
+            return ("耗材信息已存在");
+          }
+
+          Process("models.hv3.stock.pending_inbound_order.Create", {
+            orderNo: item.orderNo,
+            name: item.name,
+            rfid: item.rfid,
+            spec: item.spec,
+            batch: item.batch,
+            code: item.code || "",
             quantity: item.quantity || 1,
-            unit: item.unit || '',
-            productionDate: new Date(item.productionDate).toISOString().split("T")[0],
+            unit: item.unit || "",
+            productionDate: new Date(item.productionDate)
+              .toISOString()
+              .split("T")[0],
             expiryDate: new Date(item.expiryDate).toISOString().split("T")[0],
             type: "pending",
             consumePermission: item.consumePermission || null,
-          };
-
-          itemsToInsert.push(formattedItem);
+          });
+          successCount++;
         } catch (e) {
           failCount++;
           errorItems.push({
             ...item,
-            reason: `数据格式错误: ${e.message}`
+            reason: e.message.includes("UNIQUE constraint failed")
+              ? "耗材信息已存在"
+              : e.message,
           });
         }
       });
 
-      // 第三阶段：批量插入（分块处理，每次最多1800条）
-      if (itemsToInsert.length > 0) {
-        const BATCH_SIZE = 1800; // 每批次插入的最大数量
-        const insertColumns = [
-          'orderNo', 'name', 'rfid', 'spec', 'batch', 'code',
-          'quantity', 'unit', 'productionDate', 'expiryDate',
-          'type', 'consumePermission'
-        ];
-
-        // 分块处理大批量数据
-        for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
-          const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
-          const insertValues = chunk.map(item => [
-            item.orderNo,
-            item.name,
-            item.rfid,
-            item.spec,
-            item.batch,
-            item.code,
-            item.quantity,
-            item.unit,
-            item.productionDate,
-            item.expiryDate,
-            item.type,
-            item.consumePermission
-          ]);
-
-          try {
-            Process('models.hv3.stock.pending_inbound_order.insert', insertColumns, insertValues);
-            successCount += chunk.length;
-            console.log(`批量插入待上架单第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
-          } catch (batchError) {
-            console.error(`批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批失败:`, batchError.message);
-            // 如果批量插入失败，将这批数据加入错误列表
-            chunk.forEach(item => {
-              failCount++;
-              errorItems.push({
-                ...item,
-                reason: `批量插入失败: ${batchError.message}`
-              });
-            });
-            successCount -= chunk.length; // 回滚成功计数
-          }
-        }
-
-        console.log(`批量插入待上架单完成：总共插入 ${successCount} 条记录`);
-      }
-
       // 更新最后记录id
-      if (params.length > 0 && params[params.length - 1].id) {
-        Process("models.hv3.setting.business.Update", 1, {
-          pendingInboundOrderLastRecordID: params[params.length - 1].id,
-        });
-      }
+      Process("models.hv3.setting.business.Update", 1, {
+        pendingInboundOrderLastRecordID: params[params.length - 1].id,
+      });
 
       return Process(
         "scripts.return.Success",
-        {
-          successCount,
-          failCount,
-          errorItems: errorItems.length > 0 ? errorItems : undefined
-        },
-        `${successCount} 个耗材添加成功，${failCount} 个耗材添加失败`
+        `${successCount} 个耗材添加成功， ${failCount} 个耗材添加失败`,
+        "创建待上架单记录成功"
       );
-    } else {
-      // 单个记录处理（保持原有逻辑）
-      return Process("scripts.return.Error", null, 400, "参数必须是数组格式");
     }
   } catch (e) {
-    log.Error("%v", "创建待上架单记录:" + e.message);
+    log.Error("%v", "创建待上架单记录:" + e);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
 function test1() {
-  let d = Process("utils.now.datetime");
-  console.warn("d:", d);
-  let dd = new Date(d);
-  console.warn("dd:", dd);
-  let ddd = new Date();
-  console.warn("ddd:", ddd);
+  return createPendingInboundOrder([
+    {
+      "orderNo": "PO202508001",
+      "name": "高值耗材演示商品",
+      "code": "00002-0030",
+      "rfid": "202405212327000030",
+      "spec": "TEST-2",
+      "batch": "2024052102",
+      "productionDate": "2024-05-02",
+      "expiryDate": "2031-05-04",
+      "manufacturer": "待补充",
+      "brand": "待补充",
+      "unit": "个",
+      "quantity": 1,
+      "createTime": "2025-08-28T04:54:18.688Z"
+    },
+    {
+      "orderNo": "PO202508009",
+      "name": "高值耗材演示商品",
+      "code": "00002-0030",
+      "rfid": "202405212327000030",
+      "spec": "TEST-2",
+      "batch": "2024052102",
+      "productionDate": "2024-05-02",
+      "expiryDate": "2031-05-04",
+      "manufacturer": "待补充",
+      "brand": "待补充",
+      "unit": "个",
+      "quantity": 1,
+      "createTime": "2025-08-28T04:54:18.688Z"
+    }
+  ])
 }
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
