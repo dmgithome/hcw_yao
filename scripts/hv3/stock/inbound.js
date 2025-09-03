@@ -354,6 +354,83 @@ function hasOrderAddStock(params) {
         log.Info("%v", " 向spd提交入库上架记录 结果》》》" + JSON.stringify(spdResult));
       }
     }
+    //向spd提交有单上架信息
+    else if (type === "hasOrder" && successList.length > 0){
+        log.Info("有单入库，入库信息发送给spd");
+      console.log("有单入库，入库信息发送给spd");
+    
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode) {
+        console.log("未查询到智能柜绑定信息,向spd提交有单上架信息终止");
+        log.Error("未查询到智能柜绑定信息,向spd提交有单上架信息终止");
+      }else {
+        //1.从pending_inbound_order表查询rfid对应的订单号
+        const orderRecords = Process("models.hv3.stock.pending_inbound_order.Get", {
+          wheres: [
+            { column: "rfid", value: allRfids, op: "in" },
+            { column: "type", value: "completed" }
+          ],
+          select: ["orderNo", "rfid"]
+        });
+        console.log("orderRecords", orderRecords);
+        // 获取所有items 中的cabinetID
+        const cabinetIds = items.map((item) => item.cabinetID);
+        console.log("cabinetIDs", cabinetIds);
+        // 去重
+        const uniqueCabinetIds = [...new Set(cabinetIds)];
+        console.log("uniqueCabinetIds", uniqueCabinetIds);
+        // 3. 批量从智能柜表查询智能柜编码
+        const cabinetMap = {};
+        const cabinetRecords = Process("models.hv3.cabinet.cabinet.Get", {
+          wheres: [{ column: "id", value: uniqueCabinetIds, op: "in" }],
+          select: ["id", "macAddress"]
+        });
+        cabinetRecords.forEach(cabinet => {
+          cabinetMap[cabinet.id] = cabinet.macAddress || "unknown";
+        });
+        console.log("cabinetMap", cabinetMap);
+       
+
+
+        // 2. 按orderNo和cabinetID分组rfids
+        const orderMap = {};
+        items.forEach(record => {
+          const { orderNo, rfid, cabinetID } = record;
+
+          if (!orderMap[orderNo]) {
+            orderMap[orderNo] = { orderNo, data: {} };
+          }
+
+          
+          const cabinetCode = cabinetMap[cabinetID] || "unknown";
+
+          if (!orderMap[orderNo].data[cabinetCode]) {
+            orderMap[orderNo].data[cabinetCode] = [];
+          }
+          orderMap[orderNo].data[cabinetCode].push(rfid);
+        });
+        console.log("orderMap", orderMap);
+
+        // 3. 构建最终orders数组
+        const orders = Object.values(orderMap).map(order => ({
+          orderNo: order.orderNo,
+          data: Object.entries(order.data).map(([cabinetCode, rfidList]) => ({
+            cabinetCode,
+            rfids: rfidList.join(",")
+          }))
+        }));
+        const createDate = Process("utils.now.datetime");
+        console.log("orders", orders);
+        
+        const spdParams = {
+          sdCode, userName, createDate, orders
+        }
+        console.log("有单入库，向spd提交有单上架的参数：", JSON.stringify(spdParams));
+        log.Info("%v", " 有单入库 向spd提交有单上架的参数：" + JSON.stringify(spdParams));
+        const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderInboundRecordToSpd", spdParams);
+        log.Info("%v", " 向spd提交有单入库上架记录 结果》》》" + JSON.stringify(spdResult));
+      }
+    }
 
     // 返回结果优化
     return buildResultResponse(successList.length, errorItems);
