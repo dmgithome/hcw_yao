@@ -53,13 +53,15 @@
       "path": "/getWarehousingOrder",
       "description": "获取所有待上架单列表",
       "process": "scripts.hv3.stock.pending_inbound_order.getPendingInboundOrder",
-      "in": [],
+      "in": [
+        "$query.type"
+      ],
       "out": {
         "status": 200,
         "type": "application/json"
       }
     },
-     {
+    {
       "label": "从SPD获取上架单记录",
       "method": "POST",
       "path": "/getWarehousingOrderFromSPD",
@@ -73,7 +75,7 @@
         "type": "application/json"
       }
     },
-     {
+    {
       "label": "从SPD获取退库单记录",
       "method": "POST",
       "path": "/getReturnOrderFromSpd",
