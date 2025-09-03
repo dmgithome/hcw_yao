@@ -274,6 +274,11 @@ function test1() {
     }
   ])
 }
+
+// 测试优化后的 getPendingInboundOrder 方法
+function testGetPendingInboundOrder() {
+  return getPendingInboundOrder();
+}
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
   try {
@@ -321,17 +326,20 @@ function updatePendingInboundOrder(startDate) {
   }
 }
 
-// // 获取未上架的待上架单
-function getPendingInboundOrder() {
+// 获取未上架的待上架单 - 优化版本 Get 获取信息；Update 更新耗材字典
+function getPendingInboundOrder(type="Get") {
   try {
     // 获取待上架单前需要更新待上架单
-    let _data = updatePendingInboundOrder();
-    if (_data.status !== 200) {
-      throw {
-        message: _data.message,
-        code: _data.status,
-      };
+    if(type=="Update"){
+    const updateResult = updatePendingInboundOrder();
+             if (updateResult.status !== 200) {
+               throw {
+                 message: updateResult.message,
+                 code: updateResult.status,
+               };
+             }
     }
+
 
     // 查询所有状态为pending的记录
     const pendingOrders = Process(
@@ -343,59 +351,25 @@ function getPendingInboundOrder() {
       }
     );
 
-    // 按订单号分组
-    const groupedData = pendingOrders.reduce((acc, item) => {
-      // 初始化订单分组
-      if (!acc[item.orderNo]) {
-        acc[item.orderNo] = {
-          orderNo: item.orderNo,
-          number: 0,
-          shelfedNumber: 0,
-          children: {},
-        };
-      }
+    // 数据验证
+    if (!pendingOrders || !Array.isArray(pendingOrders)) {
+      return Process(
+        "scripts.return.Success",
+        [],
+        "暂无待上架单数据"
+      );
+    }
 
-      // 按耗材名称分组
-      const nameKey = item.name;
-      if (!acc[item.orderNo].children[nameKey]) {
-        acc[item.orderNo].children[nameKey] = {
-          name: item.name,
-          number: 0,
-          shelfedNumber: 0,
-          children: [],
-        };
-      }
+    if (pendingOrders.length === 0) {
+      return Process(
+        "scripts.return.Success",
+        [],
+        "暂无待上架单数据"
+      );
+    }
 
-      // 添加耗材详细信息
-      acc[item.orderNo].children[nameKey].children.push({
-        id: item.id,
-        name: item.name,
-        code: item.code, // 根据需求将订单号作为code
-        rfid: item.rfid,
-        spec: item.spec,
-        batch: item.batch,
-        productionDate: new Date(item.productionDate)
-          .toISOString()
-          .split("T")[0],
-        expiryDate: new Date(item.expiryDate).toISOString().split("T")[0],
-        manufacturer: "待补充", // 模型中没有该字段，需确认数据来源
-        brand: "待补充", // 模型中没有该字段，需确认数据来源
-        number: 1, // 默认数量为1
-        isShelfed: false, // 默认未上架
-      });
-
-      // 更新计数器
-      acc[item.orderNo].number++;
-      acc[item.orderNo].children[nameKey].number++;
-
-      return acc;
-    }, {});
-
-    // 转换数据结构
-    const formattedData = Object.values(groupedData).map((order) => ({
-      ...order,
-      children: Object.values(order.children),
-    }));
+    // 优化的数据分组处理
+    const formattedData = _processAndGroupPendingOrders(pendingOrders);
 
     return Process(
       "scripts.return.Success",
@@ -406,6 +380,94 @@ function getPendingInboundOrder() {
     log.Error("%v", "获取未上架的待上架单:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
+}
+
+// 辅助函数：处理和分组待上架订单数据
+function _processAndGroupPendingOrders(pendingOrders) {
+  // 使用 Map 提高查找性能
+  const orderMap = new Map();
+
+  // 预编译日期格式化函数，避免重复创建
+  const formatDate = _createDateFormatter();
+
+  // 单次遍历完成分组和数据处理
+  pendingOrders.forEach((item) => {
+    const orderNo = item.orderNo;
+    const nameKey = item.name;
+
+    // 获取或创建订单分组
+    if (!orderMap.has(orderNo)) {
+      orderMap.set(orderNo, {
+        orderNo: orderNo,
+        number: 0,
+        shelfedNumber: 0,
+        children: new Map(), // 使用 Map 提高性能
+      });
+    }
+
+    const orderGroup = orderMap.get(orderNo);
+
+    // 获取或创建耗材名称分组
+    if (!orderGroup.children.has(nameKey)) {
+      orderGroup.children.set(nameKey, {
+        name: nameKey,
+        number: 0,
+        shelfedNumber: 0,
+        children: [],
+      });
+    }
+
+    const nameGroup = orderGroup.children.get(nameKey);
+
+    // 处理单个耗材项目数据
+    const processedItem = _createPendingOrderItem(item, formatDate);
+    nameGroup.children.push(processedItem);
+
+    // 更新计数器
+    orderGroup.number++;
+    nameGroup.number++;
+  });
+
+  // 转换数据结构：Map -> Array
+  return Array.from(orderMap.values()).map((order) => ({
+    ...order,
+    children: Array.from(order.children.values()),
+  }));
+}
+
+// 辅助函数：创建日期格式化器
+function _createDateFormatter() {
+  return (dateValue) => {
+    if (!dateValue) return null;
+    try {
+      // 缓存日期对象，避免重复创建
+      if (typeof dateValue === 'string' && dateValue.includes('T')) {
+        return dateValue.split("T")[0];
+      }
+      return new Date(dateValue).toISOString().split("T")[0];
+    } catch (e) {
+      log.Error("%v", `日期格式化失败: ${dateValue}, 错误: ${e.message}`);
+      return null;
+    }
+  };
+}
+
+// 辅助函数：创建待上架订单项目
+function _createPendingOrderItem(item, formatDate) {
+  return {
+    id: item.id,
+    name: item.name,
+    code: item.code || "", // 根据需求将订单号作为code
+    rfid: item.rfid,
+    spec: item.spec || "",
+    batch: item.batch || "",
+    productionDate: formatDate(item.productionDate),
+    expiryDate: formatDate(item.expiryDate),
+    manufacturer: "待补充", // 模型中没有该字段，需确认数据来源
+    brand: "待补充", // 模型中没有该字段，需确认数据来源
+    number: 1, // 默认数量为1
+    isShelfed: false, // 默认未上架
+  };
 }
 
 function getWarehousingOrderFromSPD(params) {
