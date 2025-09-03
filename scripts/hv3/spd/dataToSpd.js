@@ -1,5 +1,5 @@
 /**
- * 向spd提交入库上架记录
+ * 向spd提交无单入库上架记录
  * @param {string} rfids 商品唯一码，多个用逗号分隔
  * @param {string} sdCode 智能柜唯一编码
  * @param {string} cabinetCode 上架货柜编码
@@ -55,6 +55,95 @@ function test() {
 
     inboundRecordToSpd(spdParams);
     console.log("提交无单入库完成");
+}
+
+
+
+/**
+ * 向spd提交有单入库上架记录
+ * @param {Object} params 请求参数
+ * @param {string} params.sdCode 智能柜唯一编码
+ * @param {string} params.userName 操作人账号
+ * @param {string} params.createDate 创建时间（格式：yyyy-MM-dd HH:mm:ss）
+ * @param {Array} params.orders 订单数组
+ * @param {string} params.orders[].orderNo 订单编号
+ * @param {Array} params.orders[].data 入库数据数组
+ * @param {string} params.orders[].data[].cabinetCode 货柜编码
+ * @param {string} params.orders[].data[].rfids 商品唯一码，多个用逗号分隔
+ * @returns {Promise<Object>} 返回接口响应数据
+ */
+function hasOrderInboundRecordToSpd(params) {
+    try {
+        const { sdCode, userName, createDate, orders } = params;
+        // 参数校验
+        if (!sdCode || !userName || !createDate || !orders || !Array.isArray(orders) || orders.length === 0) {
+            throw new Error('缺少必填参数或orders不是有效数组');
+        }
+
+        // 校验orders数组中的每个订单
+        orders.forEach((order, index) => {
+            if (!order.orderNo || !order.data || !Array.isArray(order.data) || order.data.length === 0) {
+                throw new Error(`订单${index+1}缺少orderNo或data数组`);
+            }
+            order.data.forEach((item, itemIndex) => {
+                if (!item.cabinetCode || !item.rfids) {
+                    throw new Error(`订单${index+1}数据项${itemIndex+1}缺少cabinetCode或rfids`);
+                }
+            });
+        });
+
+        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交有单入库");
+        if (!status) {
+            throw new Error("提交有单入库未配置或未启用");
+        }
+
+        if (spdtype == 0) {
+            //调用诺诺接口
+            throw new Error("提交有单入库接口，诺浦未实现此接口，无法提交");
+        } else {
+            // 透传完整参数给SPD接口
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+            if (response.code === 200) {
+                log.Info("提交有单入库成功");
+                return Process("scripts.return.Success", [], "提交有单入库成功");
+            }
+            else {
+                throw new Error(response.message);
+            }
+        }
+
+    } catch (error) {
+        log.Error("向spd提交有单入库失败:", error.message);
+        return Process(
+            "scripts.return.Error",
+            null,
+            400,
+            "异常:" + error.message
+        );
+    }
+}
+
+
+function test2() {
+    const spdParams = {
+   "sdCode": "supply_room_test",
+   "userName": "管理员",
+   "createDate": "2025-07-09 10:10:10",
+   "orders": [
+     {
+       "orderNo": "165416515",
+       "data": [
+         {
+           "cabinetCode": "00:E0:B4:60:35:A3",
+          "rfids":"13456156,1256215,256151"
+         }
+       ]
+     }
+   ]
+ };
+
+    hasOrderInboundRecordToSpd(spdParams);
+    console.log("提交有单入库完成");
 }
 
 /**
