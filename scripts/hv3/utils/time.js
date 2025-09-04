@@ -73,4 +73,5 @@ function currentTimeWithMillis() {
 function testCurrentTimeInTimezone() {
     let beijingTime = currentTimeInTimezone(480); // UTC+8
     console.log("北京时间：", beijingTime);
+    return beijingTime; // 返回当前时间字符串，方便在脚本中使用
 }
