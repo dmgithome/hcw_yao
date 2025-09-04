@@ -153,6 +153,26 @@ function createPendingInboundOrder(params) {
       errorItems: errorItems.length > 0 ? errorItems : undefined
     };
 
+
+    // 更新时间
+    const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+      wheres: [{ column: "name", value: "lastupdatependingorderdate" }],
+      limit: 1,
+    })[0];
+    const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const sysconfigConsumeId = sysconfigObj?.id;
+    if (sysconfigConsumeId) {
+      Process("models.hv3.setting.sysconfig.save", {
+        id: sysconfigConsumeId,
+        value: lastUpdateTime,
+      });
+    } else {
+      Process("models.hv3.setting.sysconfig.create", {
+        name: "lastupdatependingorderdate",
+        value: lastUpdateTime,
+      });
+    }
+
     return Process("scripts.return.Success", resultData, resultMessage);
 
   } catch (e) {
@@ -277,7 +297,7 @@ function test1() {
 
 // 测试优化后的 getPendingInboundOrder 方法
 function testGetPendingInboundOrder() {
-  return getPendingInboundOrder();
+  return getPendingInboundOrder("Update");
 }
 // // 更新待上架单记录
 function updatePendingInboundOrder(startDate) {
@@ -308,7 +328,7 @@ function updatePendingInboundOrder(startDate) {
         throw new Error("未查询到智能柜绑定信息");
       }
       let params = {
-        beginDate: startDate || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+        beginDate: startDate ? startDate : Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
         sdCode: sdCode
       };
 
@@ -319,6 +339,7 @@ function updatePendingInboundOrder(startDate) {
         }
       }
     }
+
     return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);
@@ -327,17 +348,23 @@ function updatePendingInboundOrder(startDate) {
 }
 
 // 获取未上架的待上架单 - 优化版本 Get 获取信息；Update 更新耗材字典
-function getPendingInboundOrder(type="Get") {
+function getPendingInboundOrder(type = "Get") {
   try {
     // 获取待上架单前需要更新待上架单
-    if(type=="Update"){
-    const updateResult = updatePendingInboundOrder();
-             if (updateResult.status !== 200) {
-               throw {
-                 message: updateResult.message,
-                 code: updateResult.status,
-               };
-             }
+    if (type == "Update") {
+      const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+        wheres: [{ column: "name", value: "lastupdatependingorderdate" }],
+        limit: 1,
+      })[0];
+
+      let lastTime = sysconfigObj?.value || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+      const updateResult = updatePendingInboundOrder(lastTime);
+      if (updateResult.status !== 200) {
+        throw {
+          message: updateResult.message,
+          code: updateResult.status,
+        };
+      }
     }
 
 
