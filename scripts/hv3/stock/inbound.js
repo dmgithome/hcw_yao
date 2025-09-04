@@ -216,7 +216,7 @@ function hasOrderAddStock(params) {
             'normal',
             item?.batch || '',
             item?.expiryDate || null,
-            item?.productionDate || null
+            item?.productionDate || null,
           ]);
 
           Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
@@ -249,7 +249,8 @@ function hasOrderAddStock(params) {
             wheres: [{ column: 'rfid', value: pendingOrderRfids, op: 'in' }]
           },
           {
-            type: 'completed'
+            type: 'completed',
+            cabinetID: items[0].cabinetID
           }
         );
         console.log(`批量更新 ${pendingOrderRfids.length} 条待入库订单状态成功`);
@@ -355,10 +356,10 @@ function hasOrderAddStock(params) {
       }
     }
     //向spd提交有单上架信息
-    else if (type === "hasOrder" && successList.length > 0){
-        log.Info("有单入库，入库信息发送给spd");
+    else if (type === "hasOrder" && successList.length > 0) {
+      log.Info("有单入库，入库信息发送给spd");
       console.log("有单入库，入库信息发送给spd");
-    
+
       const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
       if (!sdCode) {
         console.log("未查询到智能柜绑定信息,向spd提交有单上架信息终止");
@@ -373,6 +374,7 @@ function hasOrderAddStock(params) {
           select: ["orderNo", "rfid"]
         });
         console.log("orderRecords", orderRecords);
+
         // 获取所有items 中的cabinetID
         const cabinetIds = items.map((item) => item.cabinetID);
         console.log("cabinetIDs", cabinetIds);
@@ -389,20 +391,28 @@ function hasOrderAddStock(params) {
           cabinetMap[cabinet.id] = cabinet.macAddress || "unknown";
         });
         console.log("cabinetMap", cabinetMap);
-       
+
 
 
         // 2. 按orderNo和cabinetID分组rfids
         const orderMap = {};
-        items.forEach(record => {
-          const { orderNo, rfid, cabinetID } = record;
+
+        orderRecords.forEach(record => {
+          const { rfid, cabinetID, orderNo } = record;
+
+          if (!orderNo) {
+            console.warn("未找到rfid对应的订单号:", rfid);
+            return; // 跳过无订单号的记录
+          }
+          console.log("orderNo", orderNo);
+
 
           if (!orderMap[orderNo]) {
             orderMap[orderNo] = { orderNo, data: {} };
           }
 
-          
-          const cabinetCode = cabinetMap[cabinetID] || "unknown";
+
+          const cabinetCode = cabinetMap[cabinetIds] || "unknown";
 
           if (!orderMap[orderNo].data[cabinetCode]) {
             orderMap[orderNo].data[cabinetCode] = [];
@@ -421,7 +431,7 @@ function hasOrderAddStock(params) {
         }));
         const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
         console.log("orders", orders);
-        
+
         const spdParams = {
           sdCode, userName, createDate, orders
         }
