@@ -466,7 +466,7 @@ function paginateResults(dataArray, page, pagesize) {
 }
 
 function test1() {
-  const d = Process("utils.now.datetime");
+  const d = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
   console.log(d);
 
   const params = {
@@ -1306,7 +1306,7 @@ function createTakeAndReturnLog(params) {
     if (user.dictionaryManagementPermission === "specifyCabinet") {
       //指定货柜
       handleOverTakeBySpecifyCabinet({
-        timestamp: closeDoorTime || Process("utils.now.datetime"),
+        timestamp: closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
         userID,
         userName,
         specifyCabinetID,
@@ -1317,7 +1317,7 @@ function createTakeAndReturnLog(params) {
     } else if (user.dictionaryManagementPermission === "byOutboundOrder") {
       //按待上架单中的权限设计进行越单处理
       handleOverTakeByUserPermission({
-        timestamp: closeDoorTime || Process("utils.now.datetime"),
+        timestamp: closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
         userID,
         userName,
         cabinetID,
@@ -1333,7 +1333,7 @@ function createTakeAndReturnLog(params) {
       cabinetID: Number(cabinetID),
       openDoorTime: openDoorTime,
       closeDoorTime: closeDoorTime,
-      timestamp: closeDoorTime || Process("utils.now.datetime"),
+      timestamp: closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
       takeList: takeList.map((item) => ({
         ...item,
         cabinetID: Number(cabinetID),
@@ -1345,7 +1345,7 @@ function createTakeAndReturnLog(params) {
     };
 
     //向spd提交取用归还记录
-    const createTime = closeDoorTime | Process("utils.now.datetime");
+    const createTime = closeDoorTime | Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
     if (!sdCode) {
       log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
@@ -2215,7 +2215,7 @@ function hasOrderOutbound(params) {
       type: "completed",
       operatorID: params.userID,
     });
-    const created_at = params?.timestamp || Process("utils.now.datetime");
+    const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
     //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
     const query = new Query("default");

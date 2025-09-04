@@ -308,7 +308,7 @@ function updatePendingInboundOrder(startDate) {
         throw new Error("未查询到智能柜绑定信息");
       }
       let params = {
-        beginDate: startDate || Process("utils.now.datetime"),
+        beginDate: startDate || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
         sdCode: sdCode
       };
 

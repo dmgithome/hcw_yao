@@ -20,7 +20,7 @@ function update() {
 
     let lastTime = sysconfigObj?.value;
     if (!lastTime) {
-      const today = Process("utils.now.datetime");
+      const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
       const date = new Date(today);
       date.setDate(date.getDate() - 7); // 减去7天
       lastTime = date;
@@ -44,7 +44,7 @@ function update() {
       log.Info("退库单更新完成");
     }
     //记录消耗更新的时间
-    const lastUpdateTime = Process("utils.now.datetime");
+    const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const sysconfigConsumeId = sysconfigObj?.id;
     if (sysconfigConsumeId) {
       Process("models.hv3.setting.sysconfig.save", {

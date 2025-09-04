@@ -10,7 +10,7 @@ function addErrorLog(params) {
         }
 
         // 获取当前时间YYYY-MM-DD HH:MM:SS格式
-        let time = datetime || Process("utils.now.datetime")
+        let time = datetime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone")
 
         Process('models.hv3.log.error.Create', {
             cabinetID: cabinetID || "",

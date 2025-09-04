@@ -534,7 +534,7 @@ function getUserDeptSelectData() {
 
 function setLastLoginDate() {
   try {
-    const date = Process("utils.now.datetime");
+    const date = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
     Process(
       "models.hv3.setting.sysconfig.updatewhere",
@@ -588,7 +588,7 @@ function isSameDay(date1, date2) {
 }
 function testtime() {
   const dt = new Date("2025-07-17 12:00:00");
-  const today = new Date(Process("utils.now.datetime"));
+  const today = new Date(Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"));
   console.log("dt", dt);
   console.log("today", today);
   //判断是否是同一天

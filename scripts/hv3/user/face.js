@@ -418,7 +418,7 @@ function writeFaceTraceLog(logData) {
 
         // 构建日志记录
         const logEntry = {
-            timestamp: Process("utils.now.datetime"),
+            timestamp: Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
             type: logData.type,
             userId: logData.userId,
             faceId: logData.faceId,

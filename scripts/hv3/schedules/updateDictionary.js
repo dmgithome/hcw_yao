@@ -80,7 +80,7 @@ function IsIncrementTime() {
     IncrementUpdate(lastTime);
   }
   //记录消耗更新的时间
-  const lastUpdateTime = Process("utils.now.datetime");
+  const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
   const sysconfigConsumeId = sysconfigObj?.id;
   if (sysconfigConsumeId) {

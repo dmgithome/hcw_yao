@@ -24,7 +24,7 @@ function addInBoundAndReturnLog(params) {
     } = params;
 
     if (!created_at) {
-      created_at = Process("utils.now.datetime");
+      created_at = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     }
 
     let time = created_at;
@@ -50,7 +50,7 @@ function addInBoundAndReturnLog(params) {
     );
     console.log("mainOrder", mainOrder);
 
-    // 批量创建明细记录
+    // 批量创建明细记录（分块处理，每次最多1800条）
     if (items.length > 0) {
       const detailColumns = [
         'name', 'brand', 'code', 'unit', 'manufacturer', 'spec',
@@ -58,25 +58,35 @@ function addInBoundAndReturnLog(params) {
         'expiryDate', 'productionDate', 'created_at'
       ];
 
-      const detailValues = items.map((item) => [
-        item.name || '',
-        item.brand || '',
-        item.code || '',
-        item.unit || '',
-        item.manufacturer || '',
-        item.spec || '',
-        Number(item.num ? item.num : item.number) || 1,
-        item.rfid || '',
-        item.batch || '',
-        item.cabinetID || Number(cabinetID),
-        mainOrder,
-        item.expiryDate || null,
-        item.productionDate || null,
-        created_at
-      ]);
-      console.log("detailValues");
-      Process('models.hv3.log.inbound_and_return_detail.insert', detailColumns, detailValues);
-      console.log(`批量插入 ${items.length} 条入库明细记录成功`);
+      const BATCH_SIZE = 1800; // 每批次插入的最大数量
+      let totalInserted = 0;
+
+      // 分块处理大批量数据
+      for (let i = 0; i < items.length; i += BATCH_SIZE) {
+        const chunk = items.slice(i, i + BATCH_SIZE);
+        const detailValues = chunk.map((item) => [
+          item.name || '',
+          item.brand || '',
+          item.code || '',
+          item.unit || '',
+          item.manufacturer || '',
+          item.spec || '',
+          Number(item.num ? item.num : item.number) || 1,
+          item.rfid || '',
+          item.batch || '',
+          item.cabinetID || Number(cabinetID),
+          mainOrder,
+          item.expiryDate || null,
+          item.productionDate || null,
+          created_at
+        ]);
+
+        Process('models.hv3.log.inbound_and_return_detail.insert', detailColumns, detailValues);
+        totalInserted += chunk.length;
+        console.log(`批量插入入库明细第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
+      }
+
+      console.log(`批量插入入库明细完成：总共插入 ${totalInserted} 条记录`);
     }
 
     return Process(
@@ -155,7 +165,7 @@ function addTakeAndReturnLog(params) {
       takedNum: takeList.length,
       returnNum: returnList.length,
       cabinetID: cabinetID,
-      created_at: timestamp || Process("utils.now.datetime"),
+      created_at: timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
     });
 
     // 批量处理取用和归还明细
@@ -182,7 +192,7 @@ function addTakeAndReturnLog(params) {
         mainRecord,
         item.expiryDate || null,
         item.productionDate || null,
-        timestamp || Process("utils.now.datetime")
+        timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone")
       ]);
     });
 
@@ -202,14 +212,24 @@ function addTakeAndReturnLog(params) {
         mainRecord,
         item.expiryDate || null,
         item.productionDate || null,
-        timestamp || Process("utils.now.datetime")
+        timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone")
       ]);
     });
 
-    // 批量插入明细记录
+    // 批量插入明细记录（分块处理，每次最多1800条）
     if (allDetailItems.length > 0) {
-      Process('models.hv3.log.take_and_return_detail.insert', detailColumns, allDetailItems);
-      console.log(`批量插入 ${allDetailItems.length} 条取用/归还明细记录成功`);
+      const BATCH_SIZE = 1800; // 每批次插入的最大数量
+      let totalInserted = 0;
+
+      // 分块处理大批量数据
+      for (let i = 0; i < allDetailItems.length; i += BATCH_SIZE) {
+        const chunk = allDetailItems.slice(i, i + BATCH_SIZE);
+        Process('models.hv3.log.take_and_return_detail.insert', detailColumns, chunk);
+        totalInserted += chunk.length;
+        console.log(`批量插入取用/归还明细第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
+      }
+
+      console.log(`批量插入取用/归还明细完成：总共插入 ${totalInserted} 条记录`);
     }
 
     // if (takeErrorItems.length > 0 || returnErrorItems.length > 0) {

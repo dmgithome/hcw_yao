@@ -127,7 +127,7 @@ function createApplyOrder(params) {
       remark: "",
       rpId: rpId,
       repositoryName: repositoryName,
-      created_at:params.timestamp|| Process("utils.now.datetime"),
+      created_at:params.timestamp|| Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
     };
 
     // 插入主表并获取自增ID
@@ -165,7 +165,7 @@ function createApplyOrder(params) {
         applyNumber: item.num,
         state: spdSccess ? "申领" : "",
         hospId: consumable.hospId || 0,
-        created_at:params.timestamp|| Process("utils.now.datetime"),
+        created_at:params.timestamp|| Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
       };
       // 插入明细
       Process("models.hv3.log.apply_detail.Create", detail);

@@ -88,7 +88,7 @@ function Get() {
     console.log(`开始处理 ${consumableLog.length} 条消耗日志`);
 
     if (consumableLog && consumableLog.length > 0) {
-      const latestTime = Process("utils.now.datetime");
+      const latestTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
       // 优化：数据预处理和验证
       const validConsumableLog = consumableLog.filter(item =>
@@ -173,7 +173,7 @@ function Get() {
       }
 
       //优化：记录消耗更新的时间
-      const lastUpdateTime = Process("utils.now.datetime");
+      const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
       const sysconfigConsumeId = consumeTimeObj?.id;
 
       // 优化：使用更高效的更新方式
@@ -227,7 +227,7 @@ function testconsume() {
   console.log("消耗单:" + JSON.stringify(consumableLog));
   console.log(consumableLog.length);
   if (consumableLog && consumableLog.length > 0) {
-    const latestTime = Process("utils.now.datetime");
+    const latestTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const addConsumableLog = consumableLog.map((item) => {
       return {
         code: item.code,

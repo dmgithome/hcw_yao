@@ -5,7 +5,7 @@ function Create() {
       return;
     }
     log.Info("生成前一天的取用归还确认记录单的时间到，开始执行定时任务");
-    const today = Process("utils.now.datetime");
+    const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1); // 减去1天
     // 格式化日期为 YYYY-MM-DD 格式，用于数据库查询 conditio

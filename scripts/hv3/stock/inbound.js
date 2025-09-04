@@ -308,7 +308,7 @@ function hasOrderAddStock(params) {
     //   //         cabinetCode = cabinet.macAddress || "";
     //   //       }
     //   //     }
-    //   //     const createDate = Process("utils.now.datetime");
+    //   //     const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     //   //     const spdParams = {
     //   //       sdCode, cabinetCode, createDate, rifds, userName
     //   //     }
@@ -344,7 +344,7 @@ function hasOrderAddStock(params) {
             cabinetCode = cabinet.macAddress || "";
           }
         }
-        const createDate = Process("utils.now.datetime");
+        const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
         const spdParams = {
           sdCode, cabinetCode, createDate, rifds, userName
         }
@@ -419,7 +419,7 @@ function hasOrderAddStock(params) {
             rfids: rfidList.join(",")
           }))
         }));
-        const createDate = Process("utils.now.datetime");
+        const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
         console.log("orders", orders);
         
         const spdParams = {
@@ -504,8 +504,8 @@ function noOrderAddStock(params) {
   // 失败记录
   let errorItems = [];
   let successCount = 0; //入库成功数量
-  let failCount = 0; //入库失败数量
-  const created_at = params?.timestamp || Process("utils.now.datetime");
+  let failCount = 0; //入库失败数量 yao run scripts.hv3.utils.time.testCurrentTimeInTimezone
+  const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
   // 遍历每个货柜的codeList
   items.forEach((item) => {

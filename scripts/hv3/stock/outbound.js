@@ -58,7 +58,7 @@ function createReturnOrder(params) {
       operationType: "return", // 明确操作类型为退库
       cabinetID: cabinetID,
       reason,
-      created_at: params?.timestamp || Process("utils.now.datetime"),
+      created_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
     };
     console.log("addData", addData);
     // 调用退库日志方法（根据operation.js参数结构调整）
@@ -86,7 +86,7 @@ function createReturnOrder(params) {
         );
       }
 
-      const createDate = Process("utils.now.datetime");
+      const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
       const spdParams = {
         rfids,
         sdCode,
@@ -479,6 +479,7 @@ function getTakeOrderDetail(ID, type) {
         unit: item.unit || "",
         batch: item.batch || "",
         number: item.number || 0,
+        created_at:item.created_at||""
       };
     });
     return Process("scripts.return.Success", data, "请求成功");

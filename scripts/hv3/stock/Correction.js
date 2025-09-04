@@ -8,7 +8,7 @@ function handleInventoryCorrection(params) {
   try {
     const { rfid, userID, type, cabinetID, remark, inventoryTime, errorType } =
       params;
-      const created_at=params?.timestamp|| Process("utils.now.datetime");
+      const created_at=params?.timestamp|| Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
     // console.log("校正参数：", params);
     // 参数校验
