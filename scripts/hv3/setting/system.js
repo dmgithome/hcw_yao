@@ -62,7 +62,7 @@ function testUpdateSystemSettings() {
   // 定义完整参数对象
   const systemParams = {
     "cameraDirection": "up",
-    "consumeRecord": 1,
+    "consumeRecord": 60,
     "dictionaryInterval": 10,
     "dictionaryTime": "02:00",
     "expiryStatusTime": "03:00",
@@ -77,20 +77,24 @@ function testUpdateSystemSettings() {
     "isEnableScheduledRestart": false,
     "isShowHighFrequencyInventoryConfirm": false,
     "loginDefaultOpen": true,
-    "noOperationExitLoginWaitTime": 60,
-    "pendingTime": 1,  
+    "noOperationExitLoginWaitTime": 1000,
+    "pendingTime": 120,
     "previousDayTakeConfirm": true,
-    "reportCabinetDataInterval": 10,
+    "reportCabinetDataInterval": 0,
     "restartTime": "00:00",
     "spdinterfaceType": 1,
     "systemApplicationScene": "lowValueCabinet",
     "systemExitLoginDisplayPage": "homepage",
-    "systemLoginMethods": ["vein", "nfc", "face"],
+    "systemLoginMethods": [
+        "vein",
+        "nfc",
+        "face"
+    ],
     "systemName": "",
     "takeOrReturnConfirmTime": "04:00",
     "takeReturnPage": "scantakeReturn",
     "veinDetectionInterval": 1000
-  };
+};
 
   try {
     // 调用系统设置更新方法
