@@ -104,6 +104,14 @@
       "comment": "*外键，关联货柜表",
       "index": true
     },
+     {
+      "label": "术间ID",
+      "name": "operatingRoomID",
+      "type": "integer",
+      "nullable": true,
+      "comment": "外键，关联术间表",
+      "index": true
+    },
     {
       "label": "类型",
       "name": "type",
@@ -158,6 +166,15 @@
           "name",
           "dictionaryStatus"
         ]
+      }
+    },
+    "operatingRoom": {
+      "type": "hasOne",
+      "model": "hv3.surgery.operating_room",
+      "foreign": "operatingRoomID",
+      "key": "id",
+      "query": {
+        "select": ["id", "name"]
       }
     }
   },

@@ -135,24 +135,27 @@ function addTakeAndReturnLog(params) {
       operatorId,
       openDoorTime,
       closeDoorTime,
+      operatingRoomID,
       takeList,
       returnList,
       cabinetID,
     } = params;
 
-    console.log("timestamp",timestamp)
+    console.log("timestamp", timestamp)
 
     // 处理取用明细
     let takeErrorItems = [];
     if (takeList.length > 0)
       updateInventoryStatus(
         takeList.map((item) => item.rfid),
-        "outOfStock"
+        "outOfStock",
+        operatingRoomID || null
       ); // 取用时，将库存状态改为outOfStock(已使用)
     if (returnList.length > 0)
       updateInventoryStatus(
         returnList.map((item) => item.rfid),
-        "inStock"
+        "inStock",
+        operatingRoomID || null
       ); // 归还时，将库存状态改为inStock(可使用)
 
     // 创建主操作记录
@@ -262,13 +265,13 @@ function addTakeAndReturnLog(params) {
   }
 }
 // 更新库存状态
-function updateInventoryStatus(ids, type) {
+function updateInventoryStatus(ids, type, operatingRoomID = null) {
   Process(
     "models.hv3.stock.inventory.updatewhere",
     {
       wheres: [{ column: "rfid", value: ids, op: "in" }],
     },
-    { type: type }
+    { type: type, operatingRoomID }
   );
 }
 

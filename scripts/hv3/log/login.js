@@ -1,6 +1,5 @@
 function addlog(params) {
     try {
-        console.log("添加日志 ", params);
         const { userID, type, way, result } = params;
         //验证参数
         if (!userID || !type || !way || !result) {

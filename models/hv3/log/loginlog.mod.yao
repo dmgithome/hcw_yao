@@ -46,7 +46,7 @@
             "name": "result",
             "type": "string",
             "comment": "成功，失败:密码错误、账号错误、人脸识别失败等"
-        },
+        }
     ],
     "relations": {
          "user": {

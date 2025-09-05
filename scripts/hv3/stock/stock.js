@@ -448,6 +448,7 @@ function buildQueryConditions(params) {
   const withs = {
     cabinet: { query: { select: ["name"] } },
     dictionary: { select: ["name", "dictionaryStatus"] },
+    operatingRoom: { select: ["name"] },
   };
 
   return { wheres, withs };
@@ -1058,6 +1059,11 @@ function getConsumeOrReturnConsumablesByBarcode(params) {
               select: ["name"],
             },
           },
+          operatingRoom: {
+            query: {
+              select: ["name"],
+            },
+          },
         },
         limit: 1,
       });
@@ -1114,6 +1120,7 @@ function formatStockItemByScan(item) {
     brand: item.brand,
     cabinetID: item.cabinetID,
     cabinetName: item.cabinet?.name || "",
+    operatingRoomName: item.operatingRoom?.name || "",
   };
 }
 
@@ -1266,6 +1273,7 @@ function createTakeAndReturnLog(params) {
       openDoorTime,
       closeDoorTime,
       cabinetID,
+      operationroomId,
       takeList = [],
       returnList = [],
     } = params;
@@ -1333,6 +1341,7 @@ function createTakeAndReturnLog(params) {
       cabinetID: Number(cabinetID),
       openDoorTime: openDoorTime,
       closeDoorTime: closeDoorTime,
+      operatingRoomID: operationroomId,
       timestamp: closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
       takeList: takeList.map((item) => ({
         ...item,
