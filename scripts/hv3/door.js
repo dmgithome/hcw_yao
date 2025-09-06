@@ -142,9 +142,10 @@ function callTimedInventory(IP, duration) {
       Object.keys(params)
         .map((key) => `${key}=${encodeURIComponent(params[key])}`)
         .join("&");
+    console.log("url", url);
     const response = Process("http.post", url, null, null, null, headers);
     console.log("调用定时盘存接口返回结果：", response);
-    log.Info(`调用定时盘存接口返回结果：$(response)`);
+    //log.Info(`调用定时盘存接口返回结果：$(response)`);
     if (response.status !== 200) {
       Process("scripts.return.Error", null, 500, "调用盘点接口失败");
     }
