@@ -82,7 +82,7 @@
       "name": "takeReturnPage",
       "type": "string",
       "default": "RFIDtakeReturn",
-      "comment": "RFIDtakeReturn-RFID取用归还,scantakeReturn-扫码取用归还,surgerytakeReturn-手术模式取用归还"
+      "comment": "RFIDtakeReturn-RFID取用归还,scantakeReturn-扫码取用归还,surgerytakeReturn-手术模式取用归还,ReadertakeReturnn-读码取用归还"
     },
     {
       "label": "退登显示页面",
@@ -117,7 +117,7 @@
         "RFIDReader"
       ],
       "default": "ultraHighFrequencyRFID",
-      "comment": "ultraHighFrequencyRFID-超高频RFID,highFrequencyRFID-高频RFID,scanner-扫码器"
+      "comment": "ultraHighFrequencyRFID-超高频RFID,highFrequencyRFID-高频RFID,scanner-扫码器,RFIDReader-读码器"
     },
     {
       "label": "库存盘点时长",
@@ -216,9 +216,11 @@
       "type": "enum",
       "option": [
         "RFID",
-        "scanner"
+        "scanner",
+        "Reader"
       ],
-      "default": "RFID"
+      "default": "RFID",
+      "comment": "RFID-RFID盘点,scanner-扫码器盘点,Reader-读码器盘点"
     }
   ],
   "values": [
