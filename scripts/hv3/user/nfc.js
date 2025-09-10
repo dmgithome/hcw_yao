@@ -8,7 +8,7 @@ function registerNfcInfo(params) {
             return Process('scripts.return.Error', null, 400, "缺少必要参数");
         }
 
-        const encryptedCard = Process("yao.crypto.hash", "SHA1", params.cardNumber);
+        const encryptedCard = Process("encoding.base64.Encode", params.cardNumber);
 
         let option = {
             wheres: [{ column: 'cardNumber', value: encryptedCard },
@@ -45,6 +45,8 @@ function registerNfcInfo(params) {
         return Process('scripts.return.Error', e.message, 404, "注册 nfc 卡号信息失败");
     }
 }
+
+
 
 // 根据用户ID 获取 nfc 卡号信息
 function getNfcInfoByUserID(userID) {
@@ -110,11 +112,11 @@ function deleteNfcInfoByUserID(targetUserId) {
             select: ["id", "type", "name"]
         });
         console.log("当前登录用户信息", currentUser);
-        
+
 
         // 权限验证 - 进允许本人，管理员，超级管理员操作
-        const isAuthorized = ['super', 'admin'].includes(currentUser.type) || currentUser.roleID === 1 || currentUser.id===Number(targetUserId);
-       
+        const isAuthorized = ['super', 'admin'].includes(currentUser.type) || currentUser.roleID === 1 || currentUser.id === Number(targetUserId);
+
         if (!isAuthorized) {
             return Process('scripts.return.Error', null, 403, "无权执行此操作");
         }
@@ -145,7 +147,13 @@ function nfcLogin(params) {
         let { cardNumber, IP } = params;
 
         // AES加密卡号
-        const encryptedCard = Process("yao.crypto.hash", "SHA1", cardNumber);
+        let encryptedCard;
+
+        encryptedCard = Process("encoding.base64.Encode", cardNumber);
+
+        if (!encryptedCard) {
+
+        }
 
         // 根据加密卡号查询用户id
         const nfcData = Process("models.hv3.nfc.nfc_card_recognition_data.Get", {
@@ -156,10 +164,19 @@ function nfcLogin(params) {
         });
 
         console.log("用户信息", nfcData);
-        
+
 
         if (!nfcData || nfcData.length === 0) {
-            return Process('scripts.return.Error', "未找到匹配的NFC卡信息", 404, "未找到匹配的NFC卡信息");
+            encryptedCard = Process("yao.crypto.hash", "SHA1", cardNumber);
+            Process("models.hv3.nfc.nfc_card_recognition_data.Get", {
+                wheres: [{
+                    column: "cardNumber",
+                    value: encryptedCard
+                }]
+            });
+            if (!nfcData || nfcData.length === 0) {
+                return Process('scripts.return.Error', "未找到匹配的NFC卡信息", 404, "未找到匹配的NFC卡信息");
+            }
         }
 
         const userId = nfcData[0].userId;
