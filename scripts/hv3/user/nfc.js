@@ -151,22 +151,15 @@ function nfcLogin(params) {
 
         encryptedCard = Process("encoding.base64.Encode", cardNumber);
 
-        if (!encryptedCard) {
-
-        }
-
         // 根据加密卡号查询用户id
-        const nfcData = Process("models.hv3.nfc.nfc_card_recognition_data.Get", {
+        let nfcData = Process("models.hv3.nfc.nfc_card_recognition_data.Get", {
             wheres: [{
                 column: "cardNumber",
                 value: encryptedCard
             }]
         });
 
-        console.log("用户信息", nfcData);
-
-        let userId = null
-
+       
         if (!nfcData || nfcData.length === 0) {
             encryptedCard = Process("yao.crypto.hash", "SHA1", cardNumber);
             let _nfc = Process("models.hv3.nfc.nfc_card_recognition_data.Get", {
@@ -175,14 +168,17 @@ function nfcLogin(params) {
                     value: encryptedCard
                 }]
             });
+          
             if (!_nfc || _nfc.length === 0) {
                 return Process('scripts.return.Error', "未找到匹配的NFC卡信息", 404, "未找到匹配的NFC卡信息");
-            } else {
-                userId = _nfc[0].userId;
             }
+
+            nfcData = _nfc;
+
         }
 
-        userId = nfcData[0].userId;
+        const userId = nfcData[0].userId;
+      
         const user = Process("models.admin.user.Find", userId, {
             select: ["id", "status"]
         });
