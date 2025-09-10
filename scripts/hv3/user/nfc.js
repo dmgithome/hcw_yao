@@ -175,7 +175,7 @@ function nfcLogin(params) {
                     value: encryptedCard
                 }]
             });
-            if (!nfcData || nfcData.length === 0) {
+            if (!_nfc || _nfc.length === 0) {
                 return Process('scripts.return.Error', "未找到匹配的NFC卡信息", 404, "未找到匹配的NFC卡信息");
             } else {
                 userId = _nfc[0].userId;
