@@ -199,9 +199,9 @@ function updateExpiryStatus() {
 
       // 跳过无效的效期数据（包括null、undefined、空字符串、无效日期）
       if (!item.expiryDate ||
-          item.expiryDate === '' ||
-          item.expiryDate === '0000-00-00' ||
-          item.expiryDate === '1900-01-01') {
+        item.expiryDate === '' ||
+        item.expiryDate === '0000-00-00' ||
+        item.expiryDate === '1900-01-01') {
         skippedCount++;
         continue;
       }
@@ -1266,6 +1266,13 @@ function handleOverTakeBySpecifyCabinet(params) {
 }
 
 // 创建取用/归还操作记录
+/**
+ * 
+ * @param {*} params 
+ * mode:指定为normal 正常模式，surgery 手术模式
+ * surgeryInfo 手术信息，包含：
+ * @returns 
+ */
 function createTakeAndReturnLog(params) {
   try {
     const {
@@ -1274,6 +1281,8 @@ function createTakeAndReturnLog(params) {
       closeDoorTime,
       cabinetID,
       operationroomId,
+      mode = "normal",
+      surgeryInfo,
       takeList = [],
       returnList = [],
     } = params;
@@ -1283,6 +1292,14 @@ function createTakeAndReturnLog(params) {
     }
     if (!Array.isArray(takeList) || !Array.isArray(returnList)) {
       throw new Error("takeList 和 returnList 必须是数组");
+    }
+
+    if (takeList.length === 0 && returnList.length === 0) {
+      return Process(
+        "scripts.return.Success",
+        {},
+        "无操作记录"
+      );
     }
 
     // 判断 closeDoorTime 和 openDoorTime 是否是dateTimeg格式
@@ -1362,7 +1379,7 @@ function createTakeAndReturnLog(params) {
       let spdParams = [];
       //处理returnList，并添加到spdParams中
       if (returnList.length > 0) {
-        const returnData = returnList.map((item) => ({
+        const returnData = mode === "normal" ? returnList.map((item) => ({
           consumeType: 1, // 归还
           rfid: item.rfid,
           sdCode: sdCode, // 智能柜编码
@@ -1370,11 +1387,21 @@ function createTakeAndReturnLog(params) {
           userName: userName, // 操作用户
           deptName: deptName, // 科室名称 
           timestamp: closeDoorTime
-        }));
-        spdParams.push(...returnData);
+        })) : returnList.reduce((pre, cur) => {
+          return pre === "" ? "" + cur.rfid : pre + "," + cur.rfid;
+        }, "");
+        mode === "normal" ? spdParams.push(...returnData) : spdParams.push({
+          consumeType: 1, // 归还
+          rfid: returnData, // 智能柜编码
+          sdCode: sdCode, // 智能柜编码
+          createTime: createTime, // 操作时间
+          userName: userName, // 操作用户
+          deptName: deptName, // 科室名称
+          timestamp: closeDoorTime
+        })
       }
       if (takeList.length > 0) {
-        const takeData = takeList.map((item) => ({
+        const takeData = mode === "normal" ? takeList.map((item) => ({
           consumeType: 0, // 取用
           rfid: item.rfid,
           sdCode: sdCode, // 智能柜编码
@@ -1382,11 +1409,38 @@ function createTakeAndReturnLog(params) {
           userName: userName, // 操作用户
           deptName: deptName, // 科室名称
           timestamp: closeDoorTime
-        }))
-        spdParams.push(...takeData);
+        })) :// 将RFID转换成字符串每个RFID件用逗号隔开
+          takeList.reduce((pre, cur) => {
+            return pre === "" ? "" + cur.rfid : pre + "," + cur.rfid;
+          }, "")
+
+        mode === "normal" ? spdParams.push(...takeData) : spdParams.push({
+          consumeType: 0, // 取用
+          rfid: takeData, // 智能柜编码
+          sdCode: sdCode, // 智能柜编码
+          createTime: createTime, // 操作时间
+          userName: userName, // 操作用户
+          deptName: deptName, // 科室名称
+          timestamp: closeDoorTime
+        })
       }
+
+      // 判断当前模式是收取用归还还是普通取用归还
+      if (mode === "surgery") {
+        // 手术模式
+        spdParams = spdParams.map((item) => ({
+          ...item,
+          surgeryId: surgeryInfo.surgeryId, // 手术ID
+          surgeryCode: surgeryInfo.surgeryCode, // 手术编码
+          patientId: surgeryInfo.patientId, // 病人ID
+          patientName: surgeryInfo.patientName, // 病人姓名
+
+
+        }))
+      }
+
       console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
-      const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams);
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams, mode);
       console.log("向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
 
       log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
@@ -1408,6 +1462,7 @@ function createTakeAndReturnLog(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
+
 
 // 新增日期时间格式验证函数
 function isValidDateTime(dateTime) {
@@ -1452,7 +1507,7 @@ function getInventoryWarningList(params) {
     let goodsCodes = finalList.map((item) => item.code);
     console.log("所有Code", JSON.stringify(goodsCodes));
     const inventoryList = Process("models.hv3.dictionary.all.Get", {
-      select: ["id","subCode", "name", "specifiacation", "brand", "manufacturer", "unit"],
+      select: ["id", "subCode", "name", "specifiacation", "brand", "manufacturer", "unit"],
       wheres: [{ column: "subCode", value: [...goodsCodes], op: "in" }],
     });
     console.log(inventoryList);
@@ -2143,7 +2198,7 @@ function getReturnStockOrder() {
     returnOrderList.forEach((order) => {
       let arrGoods = [];
       let rfids = order.rfids;
-    
+
       if (!Array.isArray(rfids)) {
         rfids = JSON.parse(rfids);
       }
@@ -2160,7 +2215,7 @@ function getReturnStockOrder() {
           wheres: [{ column: "rfid", value: rfid }],
           limit: 1,
         })
-     
+
         arrGoods.push({
           id: inboundDetail?.id || 0,
           rfid: rfid,

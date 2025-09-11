@@ -207,7 +207,7 @@ function outboundRecordToSpd(params) {
  * @param {string} params.data[].deptName 科室名称
  * @returns {Promise<Object>} 响应结果
  */
-function takeAndReturnRecordsToSpd(params) {
+function takeAndReturnRecordsToSpd(params,mode) {
     try {
         console.log("向spd提交取用归还记录:", params);
         // params.forEach(record => {
@@ -221,7 +221,7 @@ function takeAndReturnRecordsToSpd(params) {
         //     }
         // });
 
-        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交取用归还");
+        const [spdtype, status, url] =mode==="normal" ?Process("scripts.hv3.interface.getSpdUrlByName", "提交取用归还"): Process("scripts.hv3.interface.getSpdUrlByName", "提交手术取用归还记录") ;
         if (!status) {
             throw new Error("取用归还接口未启用");
         }
