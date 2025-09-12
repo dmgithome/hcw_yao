@@ -48,6 +48,20 @@
       }
     },
     {
+      "label": "获取库存表所有信息-耗材屋",
+      "method": "POST",
+      "path": "/getAllConsumables",
+      "description": "获取库存表所有信息-耗材屋",
+      "process": "scripts.hv3.stock.stock.getAllConsumables",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "获取所有待上架单列表",
       "method": "GET",
       "path": "/getWarehousingOrder",

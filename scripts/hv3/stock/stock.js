@@ -404,7 +404,33 @@ function getStock(params) {
   }
 }
 
-// 新增查询条件构建函数
+// 耗材屋- 查询所有耗材信息
+function getAllConsumables(params) {
+  try {
+    let {page,pagesize} = params;
+    
+    if (!params.page || params.page < 1 || !params.pagesize || params.pagesize < 1) {
+      throw new Error("分页参数异常");
+    }
+    const consumables = Process("models.hv3.stock.inventory.Paginate", {
+      withs: {
+        operatingRoom: { select: ["name"] }, // 关联查询
+      }
+    },page,pagesize);
+
+    return Process("scripts.return.Success", consumables, "查询所有耗材信息成功");
+  }catch (e) {
+    log.Error("查询所有耗材信息失败 | 错误: %v", e.stack);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 测试
+function testGetAllConsumables() {
+  return getAllConsumables({page:1,pagesize:10});
+}
+
+// 新增查询条件构建函数 
 function buildQueryConditions(params) {
   const wheres = [
     {
@@ -2313,6 +2339,41 @@ function hasOrderOutbound(params) {
       "scripts.hv3.log.operation.addInBoundAndReturnLog",
       data
     );
+
+    // 向spd 提交有单退库数据
+    const createTime = closeDoorTime | Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+    if (!sdCode) {
+      log.Error("未查询到智能柜绑定信息,向spd提交有单信息终止");
+    } else {
+      // 向 spd 提交数据
+      let userName = Process("models.admin.user.Find", params.userID, {
+        select: ["name"],
+      });
+      const spdParams ={
+        sdCode: sdCode,
+        userName,
+        createTime:createTime,
+        reason:params?.reason||"",
+        orderNo:params?.orderNo||"",
+        data:[
+          {
+            cabinetCode:Process("models.hv3.stock.cabinet.cabinet.Find",cabinetID,{select:["macAddress"]})[0]?.macAddress||"",
+           rfids: items.reduce((pre,cur)=>{
+            return pre==""?cur.rfid:pre+","+cur.rfid
+           },"")
+          }
+        ]
+      }
+      console.log("向spd提交有单信息", JSON.stringify(spdParams));
+
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderOutboundRecordToSpd", spdParams);
+      
+      log.Info("%v", " 向spd提交有单信息 提交结果》》》" + JSON.stringify(spdResult));
+
+
+    }
+
 
     return Process("scripts.return.Success", "退库操作成功");
   } catch (e) {

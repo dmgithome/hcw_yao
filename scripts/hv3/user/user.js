@@ -154,6 +154,10 @@ function getUserList(page, pagesize, name, dictionaryManagementPermission) {
         dept: { name: user.dept?.name },
         createdAt: user.created_at,
         updatedAt: user.updated_at,
+        nfc:{
+          id:user.nfc?.id,
+          cardNumber:Process("encoding.base64.Decode", user.nfc?.cardNumber) || null,
+        }
       })),
     };
 
@@ -163,6 +167,7 @@ function getUserList(page, pagesize, name, dictionaryManagementPermission) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
+
 
 // 清空用户账号列表，需要保留初始的管理员账号
 function clearUserList() {
