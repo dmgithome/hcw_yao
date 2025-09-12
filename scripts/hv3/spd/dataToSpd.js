@@ -83,11 +83,11 @@ function hasOrderInboundRecordToSpd(params) {
         // 校验orders数组中的每个订单
         orders.forEach((order, index) => {
             if (!order.orderNo || !order.data || !Array.isArray(order.data) || order.data.length === 0) {
-                throw new Error(`订单${index+1}缺少orderNo或data数组`);
+                throw new Error(`订单${index + 1}缺少orderNo或data数组`);
             }
             order.data.forEach((item, itemIndex) => {
                 if (!item.cabinetCode || !item.rfids) {
-                    throw new Error(`订单${index+1}数据项${itemIndex+1}缺少cabinetCode或rfids`);
+                    throw new Error(`订单${index + 1}数据项${itemIndex + 1}缺少cabinetCode或rfids`);
                 }
             });
         });
@@ -126,21 +126,21 @@ function hasOrderInboundRecordToSpd(params) {
 
 function test2() {
     const spdParams = {
-   "sdCode": "supply_room_test",
-   "userName": "管理员",
-   "createDate": "2025-07-09 10:10:10",
-   "orders": [
-     {
-       "orderNo": "165416515",
-       "data": [
-         {
-           "cabinetCode": "00:E0:B4:60:35:A3",
-          "rfids":"13456156,1256215,256151"
-         }
-       ]
-     }
-   ]
- };
+        "sdCode": "supply_room_test",
+        "userName": "管理员",
+        "createDate": "2025-07-09 10:10:10",
+        "orders": [
+            {
+                "orderNo": "165416515",
+                "data": [
+                    {
+                        "cabinetCode": "00:E0:B4:60:35:A3",
+                        "rfids": "13456156,1256215,256151"
+                    }
+                ]
+            }
+        ]
+    };
 
     hasOrderInboundRecordToSpd(spdParams);
     console.log("提交有单入库完成");
@@ -195,6 +195,49 @@ function outboundRecordToSpd(params) {
     }
 }
 
+
+/**
+ * 向SPD提交有单退库记录
+ * @param {Object} params 请求参数
+ * @param {string} params.sdCode 智能柜唯一编码
+ * @param {string} params.username 操作人账号
+ * @param {string} params.createDate 创建时间（格式：yyyy-MM-dd HH:mm:ss）
+ * @param {Array} params.orders 订单数组
+ * @param {string} params.orders[].orderNo 订单编号 
+ * @param {Array} params.orders[].data 退库数据数组
+ * */
+function hasOrderOutboundRecordToSpd(params) {
+    try {
+        console.log("向SPD提交有单退库参数为：" + JSON.stringify(params));
+        log.Info("向SPD提交有单退库参数为：" + JSON.stringify(params));
+        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交有单退库");
+        if (!status) {
+            throw new Error("有单退库接口未配置或未启用");
+        }
+
+        if (spdtype === 0) {
+            throw new Error("有单退库接口，诺浦系统暂未实现");
+        } else {
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+
+            if (response.code === 200) {
+                log.Info("有单退库提交成功");
+                return Process("scripts.return.Success", null, "有退库操作成功");
+            }
+            throw new Error(response.message);
+
+        }
+    } catch (error) {
+        log.Error("SPD有退库接口异常:", error.message);
+        return Process(
+            "scripts.return.Error",
+            null,
+            400,
+            "异常:" + error.message
+        );
+    }
+}
+
 /**
  * 提交货柜取用归还记录
  * @param {Object} params 请求参数
@@ -207,7 +250,7 @@ function outboundRecordToSpd(params) {
  * @param {string} params.data[].deptName 科室名称
  * @returns {Promise<Object>} 响应结果
  */
-function takeAndReturnRecordsToSpd(params,mode) {
+function takeAndReturnRecordsToSpd(params, mode) {
     try {
         console.log("向spd提交取用归还记录:", params);
         // params.forEach(record => {
@@ -221,7 +264,7 @@ function takeAndReturnRecordsToSpd(params,mode) {
         //     }
         // });
 
-        const [spdtype, status, url] =mode==="normal" ?Process("scripts.hv3.interface.getSpdUrlByName", "提交取用归还"): Process("scripts.hv3.interface.getSpdUrlByName", "提交手术取用归还记录") ;
+        const [spdtype, status, url] = mode === "normal" ? Process("scripts.hv3.interface.getSpdUrlByName", "提交取用归还") : Process("scripts.hv3.interface.getSpdUrlByName", "提交手术取用归还记录");
         if (!status) {
             throw new Error("取用归还接口未启用");
         }
@@ -406,6 +449,41 @@ function feedbackTakeReturnRecordToSpd(params) {
             null,
             400,
             `反馈失败: ${error.message}`
+        );
+    }
+}
+
+
+// 校正库存
+function correctInventoryToSpd(params) {
+    try {
+        console.log("向spd提交校正库存参数:", params);
+        log.Info("向spd提交校正库存参数:", params);
+        const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "提交盘点数据异常反馈");
+
+        if (!status) {
+            throw new Error("向spd提交校正库存接口未配置或未启用");
+        }
+
+        if (spdtype === 0) {
+            throw new Error("向spd提交校正库存接口，诺浦系统暂未实现");
+        } else {
+            const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
+
+            if (response.code === 200) {
+                log.Info("向spd提交校正库存交成功");
+                return Process("scripts.return.Success", null, "向spd提交校正库存操作成功");
+            }
+            throw new Error(response.message);
+
+        }
+    } catch (error) {
+        log.Error("SPD有退库接口异常:", error.message);
+        return Process(
+            "scripts.return.Error",
+            null,
+            400,
+            "异常:" + error.message
         );
     }
 }

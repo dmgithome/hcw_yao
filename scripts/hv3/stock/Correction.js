@@ -8,7 +8,7 @@ function handleInventoryCorrection(params) {
   try {
     const { rfid, userID, type, cabinetID, remark, inventoryTime, errorType } =
       params;
-      const created_at=params?.timestamp|| Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
     // console.log("校正参数：", params);
     // 参数校验
@@ -36,9 +36,16 @@ function handleInventoryCorrection(params) {
       //并且修改状态为在库（inStock），相应的按逻辑修改添加入库退库表和取还表中的记录
       modifyInventory(rfid, cabinetID);
     }
-    else if(type==="disappear"){
+    else if (type === "disappear") {
       //4、消失：在库存表中不存在，但在盘存中盘到，处理方式直接拿走
-    } else {
+    } else if (type === "errortake") {
+      //5、异常取用：需要在取用记录表补上对应耗材的取用记录，在异常处理记录的表、取用记录明细表和详情表等其他相关表也要同步更新
+      let res = handleTakeAbnormal(params);
+      if (res.status != 200) {
+        throw new Error(res.msg);
+      }
+    }
+    else {
       throw new Error("校正类型错误");
     }
     //添加到日志表InventoryAbnormalRecord中
@@ -53,10 +60,60 @@ function handleInventoryCorrection(params) {
       handleMethod: type,
       created_at: created_at,
     };
-    console.log("校正参数：", updateData);
     Process("models.hv3.log.InventoryAbnormalRecord.create", updateData);
 
     log.Info("%v", `校正成功并已添加库存异常记录表中`);
+
+    // 向spd 发送消息
+    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+    console.log("sdCode", sdCode);
+    if (!sdCode) {
+      log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
+    } else {
+      let spdParams = {};
+      // 根据userID 获取用户信息
+      const userInfo = Process("models.admin.user.Find", userID, {
+        withs: {
+          dept: {
+            query: {
+              select: ["id", "name"]
+            }
+          }
+        }
+      });
+
+      let deptName = Process("models.hv3.cabinet.cabinet.Get", {
+        wheres: [{
+          column: "id",
+          value: cabinetID,
+          operator: "=",
+        }]
+      })[0]?.name || "";
+
+      spdParams = {
+        userName: userInfo.name,
+        sdCode: sdCode,
+        deptName: userInfo.dept.name,
+        operationDate: created_at,
+        data: [
+          {
+            rfid: rfid,
+            cabinetName: deptName,
+            operationType: "inventory",
+            exceptionDescription: returnType(type),
+          }
+        ]
+
+      }
+
+      console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
+      const spdResult = Process("scripts.hv3.spd.dataToSpd.correctInventoryToSpd", spdParams);
+
+      log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
+
+    }
+
+
     return Process(
       "scripts.return.Success",
       null,
@@ -178,8 +235,8 @@ function modifyInventory(rfid, cabinetID) {
     },
   });
   if (res && res.type == "take") {
-    const logId=res.operationRecordId;
-    
+    const logId = res.operationRecordId;
+
     query.Get({
       sql: {
         stmt: "update TakeAndReturnLog set takedNum=takedNum-1 WHERE id =?",
@@ -285,4 +342,97 @@ function calExpiryDay(code, expiryDateStr) {
     expiryStatus: status,
     nearExpiryDays: daysRemaining,
   };
+}
+
+// 异常取用
+function handleTakeAbnormal(params) {
+  try {
+    const { rfid, userID, cabinetID, remark, inventoryTime, errorType } = params;
+    const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    // 参数校验
+    if (!rfid || !userID || !cabinetID || !inventoryTime || !errorType) {
+      throw new Error("缺少必要参数");
+    }
+    // 1.取用归还详情，取用归还记录表，库存表（出库），盘点异常记录校正表
+
+    // 获取库存信息并修改库存表
+    let inventory = Process("models.hv3.stock.inventory.Get", {
+      wheres: [
+        {
+          column: "rfid",
+          value: rfid,
+        },
+      ],
+    })[0]
+
+    let _record = {
+      operatorId: userID,
+      isTake: true,
+      isReturn: false,
+      takedNum: 1,
+      returnNum: 0,
+      openDoorTime: created_at,
+      closeDoorTime: created_at,
+      cabinetID: cabinetID,
+      created_at
+    }
+    let res = Process("models.hv3.log.take_and_return.create", _record);
+
+    // 取用归还详情
+    let _detail = {
+      rfid: rfid,
+      name: inventory?.name || "",
+      code: inventory?.code || "",
+      brand: inventory?.brand || "",
+      spec: inventory?.spec || "",
+      manufacturer: inventory?.manufacturer || "",
+      unit: inventory?.unit || "",
+      batch: inventory?.batch || "",
+      operationRecordId: res ? res : 0,
+      type: "take",
+      number: 1,
+      remark: remark,
+      expiryDate: inventory?.expiryDate || "",
+      expiryStatus: inventory?.expiryStatus || "",
+      created_at: created_at,
+
+    }
+    Process("models.hv3.log.take_and_return_detail.create", _detail);
+
+    // 库存表
+    Process("models.hv3.stock.inventory.update", inventory.id, { type: "outOfStock" });
+
+    log.Info("%v", `异常取用成功`);
+    return Process(
+      "scripts.return.Success",
+      null,
+      "异常取用成功"
+    );
+
+  } catch (e) {
+    console.log("异常取用失败：", e.message);
+    log.Error("%v", `异常取用失败：${e.message}`);
+    return Process("scripts.return.Error", null, 500, `异常：${e.message}`);
+  }
+}
+
+// 返回类型
+function returnType(param) {
+  // delete-删除耗材（缺量）；putback-返回耗材（缺量）;modify-修正记录(超量)；disappear拿走(超量)
+
+  //  处理方式：returnConsumables -放回耗材(缺失) deleteInventory-修正库内记录即取走耗材（缺失） abnormalTake-异常取用(缺失) takeConsumables-取走耗材(超量) modifyInventory-修正库内记录(超量)
+  switch (param) {
+    case "delete":
+      return "deleteInventory";
+    case "putback":
+      return "returnConsumables";
+    case "modify":
+      return "modifyInventory";
+    case "disappear":
+      return "takeConsumables";
+    case "errortake":
+      return "abnormalTake";
+    default:
+      return "未知类型";
+  }
 }
