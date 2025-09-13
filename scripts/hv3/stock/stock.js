@@ -407,8 +407,8 @@ function getStock(params) {
 // 耗材屋- 查询所有耗材信息
 function getAllConsumables(params) {
   try {
-    let {page,pagesize} = params;
-    
+    let { page, pagesize } = params;
+
     if (!params.page || params.page < 1 || !params.pagesize || params.pagesize < 1) {
       throw new Error("分页参数异常");
     }
@@ -416,10 +416,43 @@ function getAllConsumables(params) {
       withs: {
         operatingRoom: { select: ["name"] }, // 关联查询
       }
-    },page,pagesize);
+    }, page, pagesize);
 
-    return Process("scripts.return.Success", consumables, "查询所有耗材信息成功");
-  }catch (e) {
+    // 需要批量从取用归还记录表中获取最后一条记录的操作人和取用时间
+    let consumableList = consumables.data.map((consumable) => {
+      // 从取用归还记录表中获取最后一条记录
+      const lastRecord = Process("models.hv3.log.take_and_return_detail.Get", {
+        select: ["created_at", "operationRecordId"], // 选择需要的字段
+        wheres: [
+          {
+            column: "rfid",
+            value: consumable.rfid,
+            op: "eq"
+          }
+        ],
+        withs: {
+          operationRecord: {
+            query: {
+              select: ["operatorId"]
+            }
+          }
+        },
+        orderby: [["created_at", "desc"]], // 按created_at字段降序排序
+        limit: 1,
+      })
+
+      let _userIfo = Process("models.admin.user.Find", lastRecord[0]?.operationRecord?.operatorId, { select: ["name"] });
+
+      return {
+        ...consumable,
+        lastOperationTime: lastRecord[0]?.created_at, // 最后操作时间
+        lastOperator: _userIfo?.name, // 最后操作人
+      }
+    })
+
+
+    return Process("scripts.return.Success",  consumableList, "查询所有耗材信息成功");
+  } catch (e) {
     log.Error("查询所有耗材信息失败 | 错误: %v", e.stack);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
@@ -427,7 +460,7 @@ function getAllConsumables(params) {
 
 // 测试
 function testGetAllConsumables() {
-  return getAllConsumables({page:1,pagesize:10});
+  return getAllConsumables({ page: 1, pagesize: 10 });
 }
 
 // 新增查询条件构建函数 
@@ -2350,25 +2383,25 @@ function hasOrderOutbound(params) {
       let userName = Process("models.admin.user.Find", params.userID, {
         select: ["name"],
       });
-      const spdParams ={
+      const spdParams = {
         sdCode: sdCode,
         userName,
-        createTime:createTime,
-        reason:params?.reason||"",
-        orderNo:params?.orderNo||"",
-        data:[
+        createTime: createTime,
+        reason: params?.reason || "",
+        orderNo: params?.orderNo || "",
+        data: [
           {
-            cabinetCode:Process("models.hv3.stock.cabinet.cabinet.Find",cabinetID,{select:["macAddress"]})[0]?.macAddress||"",
-           rfids: items.reduce((pre,cur)=>{
-            return pre==""?cur.rfid:pre+","+cur.rfid
-           },"")
+            cabinetCode: Process("models.hv3.stock.cabinet.cabinet.Find", cabinetID, { select: ["macAddress"] })[0]?.macAddress || "",
+            rfids: items.reduce((pre, cur) => {
+              return pre == "" ? cur.rfid : pre + "," + cur.rfid
+            }, "")
           }
         ]
       }
       console.log("向spd提交有单信息", JSON.stringify(spdParams));
 
       const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderOutboundRecordToSpd", spdParams);
-      
+
       log.Info("%v", " 向spd提交有单信息 提交结果》》》" + JSON.stringify(spdResult));
 
 
