@@ -418,51 +418,51 @@ function getAllConsumables(params) {
       }
     }, page, pagesize);
 
-     // 优化点2：批量获取所有RFID
-     const rfids = consumables.data.map(c => c.rfid).filter(Boolean);
-    
-     // 优化点3：一次性获取所有最后操作记录
-     const allLastRecords = Process("models.hv3.log.take_and_return_detail.Get", {
-       select: ["rfid", "created_at", "operationRecordId"],
-       wheres: [{ column: "rfid", value: rfids, op: "in" }],
-       groupby: ["rfid"],  // 按RFID分组获取最后一条
-       withs: {
-         operationRecord: 
-         {
+    // 优化点2：批量获取所有RFID
+    const rfids = consumables.data.map(c => c.rfid).filter(Boolean);
+
+    // 优化点3：一次性获取所有最后操作记录
+    const allLastRecords = Process("models.hv3.log.take_and_return_detail.Get", {
+      select: ["rfid", "created_at", "operationRecordId"],
+      wheres: [{ column: "rfid", value: rfids, op: "in" }],
+      groupby: ["rfid"],  // 按RFID分组获取最后一条
+      withs: {
+        operationRecord:
+        {
           query: {
             select: ["operatorId"],  // 关联查询
           }
-         }  // 关联查询
-       },
-       orderby: [["created_at", "desc"]],
-       limit: rfids.length
-     });
- 
-     // 优化点4：批量获取用户信息
-     const operatorIds = allLastRecords.map(r => r?.operationRecord?.operatorId).filter(Boolean);
-     const users = Process("models.admin.user.Get", {
-       select: ["id", "name"],
-       wheres: [{ column: "id", value: operatorIds, op: "in" }]
-     });
-     const userMap = new Map(users.map(u => [u.id, u.name]));
- 
-     // 优化点5：使用Map结构加速查找
-     const recordMap = new Map();
-     allLastRecords.forEach(r => recordMap.set(r.rfid, {
-       time: r.created_at,
-       operator: userMap.get(r?.operationRecord?.operatorId)
-     }));
- 
-     // 构建最终结果
-     const consumableList = consumables.data.map(consumable => ({
-       ...consumable,
-       lastOperationTime: recordMap.get(consumable.rfid)?.time,
-       lastOperator: recordMap.get(consumable.rfid)?.operator || "未知"
-     }));
+        }  // 关联查询
+      },
+      orderby: [["created_at", "desc"]],
+      limit: rfids.length
+    });
 
-     consumables.data = consumableList;
- 
-     return Process("scripts.return.Success", consumables, "查询所有耗材信息成功");
+    // 优化点4：批量获取用户信息
+    const operatorIds = allLastRecords.map(r => r?.operationRecord?.operatorId).filter(Boolean);
+    const users = Process("models.admin.user.Get", {
+      select: ["id", "name"],
+      wheres: [{ column: "id", value: operatorIds, op: "in" }]
+    });
+    const userMap = new Map(users.map(u => [u.id, u.name]));
+
+    // 优化点5：使用Map结构加速查找
+    const recordMap = new Map();
+    allLastRecords.forEach(r => recordMap.set(r.rfid, {
+      time: r.created_at,
+      operator: userMap.get(r?.operationRecord?.operatorId)
+    }));
+
+    // 构建最终结果
+    const consumableList = consumables.data.map(consumable => ({
+      ...consumable,
+      lastOperationTime: recordMap.get(consumable.rfid)?.time,
+      lastOperator: recordMap.get(consumable.rfid)?.operator || "未知"
+    }));
+
+    consumables.data = consumableList;
+
+    return Process("scripts.return.Success", consumables, "查询所有耗材信息成功");
   } catch (e) {
     log.Error("查询所有耗材信息失败 | 错误: %v", e.stack);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -1112,48 +1112,58 @@ function getConsumeOrReturnConsumablesByBarcode(params) {
       );
     }
 
-    let result = {
-      notInStockData: [],
-      errorData: [],
-      takeList: [],
-      returnList: [],
-    };
+   // 批量查询所有RFID
+   const inventoryData = Process("models.hv3.stock.inventory.Get", {
+    wheres: [{ column: "rfid", value: dataList, op: "in" }],
+    withs: {
+      cabinet: { query: { select: ["name"] } },
+      operatingRoom: { query: { select: ["name"] } }
+    },
+    limit: dataList.length
+  });
 
-    // 根据rfid 获取耗材信息
-    dataList.forEach((item) => {
-      const inventoryData = Process("models.hv3.stock.inventory.Get", {
-        wheres: [{ column: "rfid", value: item }],
-        withs: {
-          cabinet: {
-            query: {
-              select: ["name"],
-            },
-          },
-          operatingRoom: {
-            query: {
-              select: ["name"],
-            },
-          },
-        },
-        limit: 1,
-      });
-      // 如果耗材存在，type=inStock ，将内容放在takeList中，type=outOfStock ，将内容放在returnList中，type=consumed ，将内容放在errorData中，type=return ，将内容放在notInStockData中
-      if (inventoryData.length > 0) {
-        const item = inventoryData[0];
-        if (item.type === "inStock") {
-          result.takeList.push(formatStockItemByScan(item));
-        } else if (item.type === "outOfStock") {
-          result.returnList.push(formatStockItemByScan(item));
-        } else if (item.type === "consumed") {
-          result.errorData.push(item.rfid);
-        } else if (item.type === "return") {
-          result.notInStockData.push(item.rfid);
-        }
-      } else {
-        result.notInStockData.push(item);
-      }
-    });
-    return Process("scripts.return.Success", result, "操作记录创建成功");
+  // 使用Map加速查找
+  const inventoryMap = new Map(inventoryData.map(item => [item.rfid, item]));
+
+  // 预格式化数据
+  const formattedItems = inventoryData.reduce((acc, item) => {
+    acc.set(item.rfid, formatStockItemByScan(item));
+    return acc;
+  }, new Map());
+
+  const result = {
+    notInStockData: [],
+    errorData: [],
+    takeList: [],
+    returnList: []
+  };
+
+  // 单次遍历原始数据列表
+  dataList.forEach(rfid => {
+    const item = inventoryMap.get(rfid);
+    
+    if (!item) {
+      result.notInStockData.push(rfid);
+      return;
+    }
+
+    switch(item.type) {
+      case 'inStock': 
+        result.takeList.push(formattedItems.get(rfid));
+        break;
+      case 'outOfStock':
+        result.returnList.push(formattedItems.get(rfid));
+        break;
+      case 'consumed':
+        result.errorData.push(rfid);
+        break;
+      case 'return':
+        result.notInStockData.push(rfid);
+        break;
+    }
+  });
+
+  return Process("scripts.return.Success", result, "操作记录创建成功");
   } catch (e) {
     log.Error("%v", "创建取用/归还操作失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -1176,8 +1186,32 @@ function formatStockItem(item) {
   };
 }
 
+function testGet(){
+return getConsumeOrReturnConsumablesByBarcode({dataList:["202412201032110125"]})
+}
+
 function formatStockItemByScan(item) {
+  // 根据item.rifd 获取最后一个取用用户信息
+  let takeRecord = Process("models.hv3.log.take_and_return_detail.Get", {
+    wheres: [{ column: "rfid", value: item.rfid }],
+    withs: {
+      operationRecord: {
+        query: {
+          select: ["operationRecordId", "created_at", "operatorId"]
+        }
+      }
+    },
+    order: { column: "created_at", direction: "desc" },
+    limit: 1,
+  })[0];
+
+  let _userIfo = takeRecord.operationRecord.operatorId? Process("models.admin.user.Find", takeRecord.operationRecord.operatorId, {
+    select: ["name"]
+  }):null
+
   return {
+    lastOperationTime: takeRecord.operationRecord?.created_at || "",
+    lastOperatorName: _userIfo?.name || "未知",
     id: item.id,
     rfid: item.rfid,
     batch: item.batch,
