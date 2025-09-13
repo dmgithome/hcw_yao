@@ -1203,14 +1203,14 @@ function formatStockItemByScan(item) {
     },
     order: { column: "created_at", direction: "desc" },
     limit: 1,
-  })[0];
+  });
 
-  let _userIfo = takeRecord.operationRecord.operatorId? Process("models.admin.user.Find", takeRecord.operationRecord.operatorId, {
+  let _userIfo = takeRecord[0]?.operationRecord.operatorId? Process("models.admin.user.Find", takeRecord[0].operationRecord.operatorId, {
     select: ["name"]
   }):null
 
   return {
-    lastOperationTime: takeRecord.operationRecord?.created_at || "",
+    lastOperationTime: takeRecord[0]?.operationRecord?.created_at || "",
     lastOperatorName: _userIfo?.name || "未知",
     id: item.id,
     rfid: item.rfid,
