@@ -418,40 +418,51 @@ function getAllConsumables(params) {
       }
     }, page, pagesize);
 
-    // 需要批量从取用归还记录表中获取最后一条记录的操作人和取用时间
-    let consumableList = consumables.data.map((consumable) => {
-      // 从取用归还记录表中获取最后一条记录
-      const lastRecord = Process("models.hv3.log.take_and_return_detail.Get", {
-        select: ["created_at", "operationRecordId"], // 选择需要的字段
-        wheres: [
-          {
-            column: "rfid",
-            value: consumable.rfid,
-            op: "eq"
+     // 优化点2：批量获取所有RFID
+     const rfids = consumables.data.map(c => c.rfid).filter(Boolean);
+    
+     // 优化点3：一次性获取所有最后操作记录
+     const allLastRecords = Process("models.hv3.log.take_and_return_detail.Get", {
+       select: ["rfid", "created_at", "operationRecordId"],
+       wheres: [{ column: "rfid", value: rfids, op: "in" }],
+       groupby: ["rfid"],  // 按RFID分组获取最后一条
+       withs: {
+         operationRecord: 
+         {
+          query: {
+            select: ["operatorId"],  // 关联查询
           }
-        ],
-        withs: {
-          operationRecord: {
-            query: {
-              select: ["operatorId"]
-            }
-          }
-        },
-        orderby: [["created_at", "desc"]], // 按created_at字段降序排序
-        limit: 1,
-      })
+         }  // 关联查询
+       },
+       orderby: [["created_at", "desc"]],
+       limit: rfids.length
+     });
+ 
+     // 优化点4：批量获取用户信息
+     const operatorIds = allLastRecords.map(r => r?.operationRecord?.operatorId).filter(Boolean);
+     const users = Process("models.admin.user.Get", {
+       select: ["id", "name"],
+       wheres: [{ column: "id", value: operatorIds, op: "in" }]
+     });
+     const userMap = new Map(users.map(u => [u.id, u.name]));
+ 
+     // 优化点5：使用Map结构加速查找
+     const recordMap = new Map();
+     allLastRecords.forEach(r => recordMap.set(r.rfid, {
+       time: r.created_at,
+       operator: userMap.get(r?.operationRecord?.operatorId)
+     }));
+ 
+     // 构建最终结果
+     const consumableList = consumables.data.map(consumable => ({
+       ...consumable,
+       lastOperationTime: recordMap.get(consumable.rfid)?.time,
+       lastOperator: recordMap.get(consumable.rfid)?.operator || "未知"
+     }));
 
-      let _userIfo = Process("models.admin.user.Find", lastRecord[0]?.operationRecord?.operatorId, { select: ["name"] });
-
-      return {
-        ...consumable,
-        lastOperationTime: lastRecord[0]?.created_at, // 最后操作时间
-        lastOperator: _userIfo?.name, // 最后操作人
-      }
-    })
-
-
-    return Process("scripts.return.Success",  consumableList, "查询所有耗材信息成功");
+     consumables.data = consumableList;
+ 
+     return Process("scripts.return.Success", consumables, "查询所有耗材信息成功");
   } catch (e) {
     log.Error("查询所有耗材信息失败 | 错误: %v", e.stack);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
