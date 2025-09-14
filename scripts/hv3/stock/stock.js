@@ -2387,12 +2387,11 @@ function hasOrderOutbound(params) {
     const itemsRfids = params.items.reduce((prev, cur) => {
       return prev.concat(cur.rfid);
     }, []);
-    console.log("orderRfids:", orderRfids, itemsRfids);
+
     //比较两个数组是否完全相同
     compareRfidLists(orderRfids, itemsRfids);
     const cabinetID = params.items[0].cabinetID || 0;
-    console.log("cabinetID:", cabinetID);
-
+   
     Process("models.hv3.stock.return_order.Update", order.id, {
       cabinetID: cabinetID,
       type: "completed",
@@ -2402,22 +2401,23 @@ function hasOrderOutbound(params) {
 
     //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
     
-    let items = [];
-    orderRfids.forEach((rfid) => {
-      console.log("rfid:", rfid);
-     let item = Process("models.hv3.log.inbound_and_return_detail.Get",{
-       wheres: [{ column: "rfid", value: rfid }],
-       limit: 1,
-     })[0]
-      if (!item) {
-        throw new Error(
-          `rfid:${rfid} 耗材在有单退库中不存在，无法处理没有上架的耗材`
-        );
-      }
-      items.push(item);
+    const records = Process("models.hv3.log.inbound_and_return_detail.Get", {
+      wheres: [{ column: "rfid", value: orderRfids, op: "in" }],
+      limit: orderRfids.length
     });
 
-    console.log("items:------------", items);
+    // 优化点2：使用Map加速查找
+    const rfidMap = new Map(records.map(item => [item.rfid, item]));
+    
+    // 优化点3：单次遍历验证
+    const items = orderRfids.map(rfid => {
+      const item = rfidMap.get(rfid);
+      if (!item) {
+        throw new Error(`rfid:${rfid} 耗材在有单退库中不存在，无法处理没有上架的耗材`);
+      }
+      return item;
+    });
+
     const data = {
       userID: params.userID,
       orderType: 1, //hasOrder
