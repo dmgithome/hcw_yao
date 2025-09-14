@@ -17,32 +17,24 @@ function update() {
       wheres: [{ column: "name", value: "lastupdatependingorderdate" }],
       limit: 1,
     })[0];
-
-    let lastTime = sysconfigObj?.value;
-    if (!lastTime) {
-      const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-      const date = new Date(today);
-      date.setDate(date.getDate() - 7); // 减去7天
-      lastTime = date;
-      console.warn("lastTime:", lastTime);
-    } else {
-      //判断当前时刻是否大于上次更新时间+间隔时间
-      if (!isUpdateDate(lastTime, interval)) {
-        console.log("没有到更新时间");
-        return false;
-      }
-      log.Info("更新上架单和退库单时间到，开始更新");
-      //格式化时间
-      lastTime = formatLastUpdateTime(lastTime); // 假设上次更新时间
-      Process(
-        "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",
-        lastTime
-      );
-      log.Info("待上架单更新完成");
-      log.Info("开始更新退库单");
-      updateReturnOrder(lastTime);
-      log.Info("退库单更新完成");
+    let lastTime = getLastUpdateTime("lastupdatependingorderdate");
+    //判断当前时刻是否大于上次更新时间+间隔时间
+    if (!isUpdateDate(lastTime, interval)) {
+      console.log("没有到更新时间");
+      return false;
     }
+    log.Info("更新上架单和退库单时间到，开始更新");
+    //格式化时间
+    lastTime = formatLastUpdateTime(lastTime); // 假设上次更新时间
+    Process(
+      "scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",
+      lastTime
+    );
+    log.Info("待上架单更新完成");
+    log.Info("开始更新退库单");
+    updateReturnOrder(lastTime);
+    log.Info("退库单更新完成");
+
     //记录消耗更新的时间
     const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const sysconfigConsumeId = sysconfigObj?.id;
@@ -63,10 +55,21 @@ function update() {
     log.Error("侍上架单和退库单更新时报错" + e.message);
   }
 }
-function updateReturnOrder(startDate) {
+//获取spd的退库单
+function updateReturnOrder() {
   try {
-    //获取spd的退库单
+    /**
+     * 获取时间上次获取退库单的时间
+     */
+    let startDate = getLastUpdateTime("last_update_pending_return_order_date");
+    const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+      wheres: [{ column: "name", value: "last_update_pending_return_order_date" }],
+      limit: 1,
+    })[0];
+    //判断当前时刻是否大于上次更新时间+间隔时间
 
+    //格式化时间
+    startDate = formatLastUpdateTime(startDate); // 假设上次更新时间
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取退库单");
 
     let _data = [];
@@ -105,9 +108,11 @@ function updateReturnOrder(startDate) {
       console.log("没有需要更新的退库单");
       return;
     }
-    console.log("开始更新退库单",_data);
-    
-    addReturnOrder(_data);
+    console.log("开始更新退库单", _data);
+
+    addReturnOrder(_data, sysconfigObj);
+
+    return true;
   } catch (e) {
     console.log("退库单更新执行中报错:" + e.message);
     log.Error("退库单更新执行中报错:" + e.message);
@@ -146,17 +151,17 @@ function testadd() {
   }
 
   ];
-  addReturnOrder(data);
+  addReturnOrder(data, sysconfigObj);
 }
 //更新退库单
-function addReturnOrder(_data) {
+function addReturnOrder(_data, sysconfigObj) {
   log.Info("开始更新退库单");
   console.log("开始更新退库单", _data);
-  
+
   // 创建单据集合变量，结构：{ orderNo: { 单据详情 } }
   const orderMap = _data.reduce((acc, item) => {
     const { orderNo, rfid, ...rest } = item;
-    
+
     if (!acc[orderNo]) {
       acc[orderNo] = {
         ...rest,
@@ -164,11 +169,11 @@ function addReturnOrder(_data) {
         rfids: new Set() // 使用Set自动去重
       };
     }
-    
+
     if (rfid && rfid.trim()) {
       acc[orderNo].rfids.add(rfid);
     }
-    
+
     return acc;
   }, {});
 
@@ -203,8 +208,23 @@ function addReturnOrder(_data) {
       });
     }
   });
-
   log.Info("退库单更新完成");
+  console.log("退库单更新完成,更新时间");
+  //记录消耗更新的时间
+  const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+  const sysconfigConsumeId = sysconfigObj?.id;
+  if (sysconfigConsumeId) {
+    Process("models.hv3.setting.sysconfig.save", {
+      id: sysconfigConsumeId,
+      value: lastUpdateTime,
+    })
+  } else {
+    Process("models.hv3.setting.sysconfig.create", {
+      name: "last_update_pending_return_order_date",
+      value: lastUpdateTime,
+    })
+  }
+  console.log("更新消耗单时间完成");
 }
 
 //判断是否到达更新时间
@@ -250,4 +270,22 @@ function test() {
   const now = "2025-07-01T03:24:02.862Z"; // 当前时间（本地时区）
   let startDate = formatUTCTimeToLocal(now);
   IncrementUpdate(startDate);
+}
+
+
+// 新增公共方法
+function getLastUpdateTime(configName) {
+  const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+    wheres: [{ column: "name", value: configName }],
+    limit: 1,
+  })[0];
+
+  let lastTime = sysconfigObj?.value;
+  if (!lastTime) {
+    const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const date = new Date(today);
+    date.setDate(date.getDate() - 7);
+    return date;
+  }
+  return lastTime;
 }

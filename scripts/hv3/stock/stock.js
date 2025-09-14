@@ -2282,8 +2282,19 @@ function getTakeAndReturnConfirmList(params) {
 }
 
 //获取退库单
-function getReturnStockOrder() {
+/**
+ * 
+ * @param {*} type get or update  get:获取退库单数据，update:更新退库单数据
+ * @returns 
+ */
+function getReturnStockOrder(type="get") {
   try {
+    
+    if (type == "update") {
+      console.log("开始更新退库单");
+      Process("scripts.hv3.schedules.spdPendingOrder.updateReturnOrder")
+    }
+
     const query = new Query("default");
 
     const returnOrderList = Process("models.hv3.stock.return_order.Get", {
@@ -2308,13 +2319,6 @@ function getReturnStockOrder() {
       }
 
       rfids.forEach((rfid) => {
-        // let sql = `select * from inventory where rfid=${rfid}`;
-        // const inboundDetail = query.First({
-        //   sql: {
-        //     stmt: sql,
-        //     args: [],
-        //   },
-        // });
         const inboundDetail = Process("models.hv3.stock.inventory.get", {
           wheres: [{ column: "rfid", value: rfid }],
           limit: 1,
@@ -2352,8 +2356,13 @@ function getReturnStockOrder() {
     );
   }
 }
-//提交有单退库
 
+// 测试获取有单退库数据
+function testGetHasOrderReturnOrder() {
+ return getReturnStockOrder("update");
+}
+
+//提交有单退库
 function hasOrderOutbound(params) {
   try {
     if (!params.orderNo || !params.items?.length || !params.userID) {

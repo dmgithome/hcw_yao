@@ -278,7 +278,9 @@
       "path": "/getReturnStockOrder",
       "description": "获取（有单）退库单信息",
       "process": "scripts.hv3.stock.stock.getReturnStockOrder",
-      "in": [],
+      "in": [
+        "$query.type"
+      ],
       "out": {
         "status": 200,
         "type": "application/json"
