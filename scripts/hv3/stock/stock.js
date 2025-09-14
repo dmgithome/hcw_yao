@@ -588,7 +588,7 @@ function test() {
   sortByField(list, orderbyName, orderbyDirection);
 
   const data = paginateResults(list, 1, 3);
- 
+
 }
 // 新增公共排序方法
 function sortByField(list, field, direction = "asc") {
@@ -636,7 +636,7 @@ function wzhtestSort() {
   let fields = ["code", "batch", "rfid"];
   let directions = ["asc", "asc", "desc"];
   let data = sortByArrFields(list, fields, directions);
- 
+
 }
 // 新增公共排序方法（支持多字段排序）
 function sortByArrFields(list, fields, directions) {
@@ -1249,14 +1249,14 @@ function handleOverTakeByUserPermission(params) {
   const query = new Query("default");
 
   takeList.forEach((item) => {
-  
+
     const obj = query.First({
       sql: {
         stmt: "SELECT consumePermission FROM pendingInboundOrder WHERE rfid = ?",
         args: [item.rfid],
       },
     });
-   
+
     if (obj) {
       const privilegeUserID = [...obj.consumePermission];
       console.log(
@@ -2321,7 +2321,8 @@ function getReturnStockOrder(type = "get") {
         const inboundDetail = Process("models.hv3.stock.inventory.get", {
           wheres: [{ column: "rfid", value: rfid }],
           limit: 1,
-        })
+        })[0]
+        console.log("inboundDetail:", inboundDetail);
 
         arrGoods.push({
           id: inboundDetail?.id || 0,
@@ -2335,6 +2336,8 @@ function getReturnStockOrder(type = "get") {
           unit: inboundDetail?.unit || "",
           number: 1,
         });
+
+        console.log("arrGoods:", arrGoods);
       });
       data.push({
         orderNo: order.orderNo || "",
@@ -2391,7 +2394,7 @@ function hasOrderOutbound(params) {
     //比较两个数组是否完全相同
     compareRfidLists(orderRfids, itemsRfids);
     const cabinetID = params.items[0].cabinetID || 0;
-   
+
     Process("models.hv3.stock.return_order.Update", order.id, {
       cabinetID: cabinetID,
       type: "completed",
@@ -2400,7 +2403,7 @@ function hasOrderOutbound(params) {
     const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
     //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
-    
+
     const records = Process("models.hv3.log.inbound_and_return_detail.Get", {
       wheres: [{ column: "rfid", value: orderRfids, op: "in" }],
       limit: orderRfids.length
@@ -2408,7 +2411,7 @@ function hasOrderOutbound(params) {
 
     // 优化点2：使用Map加速查找
     const rfidMap = new Map(records.map(item => [item.rfid, item]));
-    
+
     // 优化点3：单次遍历验证
     const items = orderRfids.map(rfid => {
       const item = rfidMap.get(rfid);
@@ -2424,20 +2427,28 @@ function hasOrderOutbound(params) {
       items: items,
       cabinetID: cabinetID,
       operationType: "return",
-      closeDoorTime:params?.closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+      closeDoorTime: params?.closeDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
       openDoorTime: params?.openDoorTime || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
       reason: "",
       created_at
     };
-   
+
     // 批量创建出库记录
     const res = Process(
       "scripts.hv3.log.operation.addInBoundAndReturnLog",
       data
     );
 
+    // 优化点：批量删除代替循环单条删除
+    const rfids = items.map(item => item.rfid).filter(Boolean);
+    if (rfids.length > 0) {
+      Process("models.hv3.stock.inventory.DestroyWhere", {
+        wheres: [{ column: "rfid", value: rfids, op: "in" }]
+      });
+    }
+
     // 向spd 提交有单退库数据
-    const createTime = params?.closeDoorTime | Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const createTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
     if (!sdCode) {
       log.Error("未查询到智能柜绑定信息,向spd提交有单信息终止");
@@ -2445,23 +2456,26 @@ function hasOrderOutbound(params) {
       // 向 spd 提交数据
       let userName = Process("models.admin.user.Find", params.userID, {
         select: ["name"],
-      });
+      })?.name;
+      let cabinet = Process("models.hv3.cabinet.cabinet.Find", cabinetID, {})
+     
+
       const spdParams = {
         sdCode: sdCode,
-        userName,
+        username: userName || "",
         createTime: createTime,
         reason: params?.reason || "",
         orderNo: params?.orderNo || "",
         data: [
           {
-            cabinetCode: Process("models.hv3.cabinet.cabinet.Find", cabinetID, { select: ["macAddress"] })[0]?.macAddress || "",
+            cabinetCode: cabinet?.macAddress || "",
             rfids: items.reduce((pre, cur) => {
               return pre == "" ? cur.rfid : pre + "," + cur.rfid
             }, "")
           }
         ]
       }
-    
+
       const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderOutboundRecordToSpd", spdParams);
 
       log.Info("%v", " 向spd提交有单信息 提交结果》》》" + JSON.stringify(spdResult));
