@@ -100,7 +100,8 @@ function handleInventoryCorrection(params) {
             rfid: rfid,
             cabinetName: deptName,
             operationType: "inventory",
-            exceptionDescription: returnType(type),
+            exceptionDescription: "inventoryShortage",
+            correctiveAction:returnType(type)
           }
         ]
 
