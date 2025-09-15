@@ -1,0 +1,6 @@
+{
+  "name": "每天凌晨3点检查是否要生成前一天取用归还确认记录单",
+  "process": "scripts.hv3.schedules.takeConfirm.Create",
+  "schedule": "0 3 * * *",
+  "args": []
+}

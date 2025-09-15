@@ -1,0 +1,6 @@
+{
+  "name": "每天凌晨2点，效期状态自动更新",
+  "process": "scripts.hv3.stock.stock.updateExpiryStatus",
+  "schedule": "0 2 * * *",
+  "args": []
+}

@@ -1,9 +1,9 @@
 //生成前一天的取用归还确认记录单
 function Create() {
   try {
-    if (!Check()) {
-      return;
-    }
+    // if (!Check()) {
+    //   return;
+    // }
     log.Info("生成前一天的取用归还确认记录单的时间到，开始执行定时任务");
     const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const yesterday = new Date(today);
