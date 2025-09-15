@@ -237,7 +237,7 @@ function importSpdInterface() {
         "created_at": "2025-07-28 11:12:37",
         "id": 2,
         "interfaceChineseName": "获取所有仓库列表",
-        "interfaceName": "获取所有仓库列表",
+        "interfaceName": "所有仓库",
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-30 01:45:37",
