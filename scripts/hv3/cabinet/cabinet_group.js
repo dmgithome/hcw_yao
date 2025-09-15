@@ -179,14 +179,29 @@ function getDepartment() {
   }
 }
 //获取货柜组绑定的sdCode
+/**
+ * 获取智能柜绑定的供应商代码（SD Code）
+ * 该函数用于获取当前智能柜系统绑定的供应商标识码
+ * SD Code是与SPD（Supply Chain Management）系统对接时的关键标识
+ * 
+ * @returns {string} sdCode - 供应商代码，用于SPD系统数据交互
+ * @throws {Error} 当未找到绑定信息或sdCode为空时抛出异常
+ */
 function getBindSdCode() {
+  // 1. 查询智能柜绑定配置表，获取第一条绑定记录
+  // 通常一个智能柜系统只绑定一个供应商
   let cabinetGroup = Process(
     "models.hv3.cabinet.smart_cabinet_bind.Get",
     {}
   )[0];
+  
+  // 2. 验证绑定信息的有效性
+  // 确保存在绑定记录且包含有效的sdCode
   if (!cabinetGroup || !cabinetGroup.sdCode) {
     throw new Error("未查询到智能柜绑定信息");
   }
+  
+  // 3. 返回供应商代码，用于后续SPD系统交互
   return cabinetGroup.sdCode;
 }
 
@@ -233,65 +248,65 @@ function importSpdInterface() {
         "updated_at": "2025-07-30 01:44:04",
         "value": "http://101.43.232.197:8081/SPD-API"
       },
-      {
-        "created_at": "2025-07-10 21:44:29",
+            {
+        "created_at": "2025-07-28 11:12:37",
         "id": 2,
-        "interfaceChineseName": "耗材字典",
-        "interfaceName": "耗材字典",
+        "interfaceChineseName": "获取所有仓库列表",
+        "interfaceName": "获取所有仓库列表",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:09:50",
-        "value": "/listGoods"
+        "updated_at": "2025-07-30 01:45:37",
+        "value": "/Repository/get"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 3,
-        "interfaceChineseName": "唯一码查询",
-        "interfaceName": "唯一码查询",
+        "interfaceChineseName": "绑定仓库",
+        "interfaceName": "绑定仓库",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:10:08",
-        "value": "/QueryStock"
+        "updated_at": "2025-07-28 11:11:39",
+        "value": "/Repository/bind"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 4,
-        "interfaceChineseName": "科室申领",
-        "interfaceName": "科室申领",
+        "interfaceChineseName": "解绑仓库",
+        "interfaceName": "解绑仓库",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:10:21",
-        "value": "/apply/add"
+        "updated_at": "2025-07-28 11:11:51",
+        "value": "/Repository/unbind"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 5,
-        "interfaceChineseName": "提交无单入库",
-        "interfaceName": "提交无单入库",
+        "interfaceChineseName": "获取上架单",
+        "interfaceName": "获取上架单",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-30 06:51:07",
-        "value": "/device/inbound\u0000"
+        "updated_at": "2025-07-28 11:11:22",
+        "value": "/out/order/detail"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 6,
-        "interfaceChineseName": "提交无单退库",
-        "interfaceName": "提交无单退库",
+        "interfaceChineseName": "获取退库单",
+        "interfaceName": "获取退库单",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-30 06:49:59",
-        "value": "/admin/foreign/sub/ReturnNoOrder"
+        "updated_at": "2025-07-28 11:11:10",
+        "value": "/return/order/detail"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 7,
-        "interfaceChineseName": "提交取用归还",
-        "interfaceName": "提交取用归还",
+        "interfaceChineseName": "获取所有在用耗材字典",
+        "interfaceName": "获取所有在用耗材字典",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:10:45",
-        "value": "/device/takeAndeReturnRecords"
+        "updated_at": "2025-07-28 11:09:50",
+        "value": "/listGoods"
       },
       {
         "created_at": "2025-07-10 21:44:29",
@@ -306,52 +321,122 @@ function importSpdInterface() {
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 9,
-        "interfaceChineseName": "获取退库单",
-        "interfaceName": "获取退库单",
+        "interfaceChineseName": "根据耗材唯一码获取耗材信息",
+        "interfaceName": "根据耗材唯一码获取耗材信息",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:11:10",
-        "value": "/return/order/detail"
+        "updated_at": "2025-07-28 11:10:08",
+        "value": "/QueryStock"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 10,
-        "interfaceChineseName": "获取上架单",
-        "interfaceName": "获取上架单",
+        "interfaceChineseName": "获取所有科室信息",
+        "interfaceName": "获取所有科室信息",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:11:22",
-        "value": "/out/order/detail"
+        "updated_at": "2025-07-28 11:10:08",
+        "value": "/Repository/getAllDept"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 11,
-        "interfaceChineseName": "绑定仓库",
-        "interfaceName": "绑定仓库",
+        "interfaceChineseName": "获取手术与患者列表",
+        "interfaceName": "获取手术与患者列表",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:11:39",
-        "value": "/Repository/bind"
+        "updated_at": "2025-07-28 11:10:08",
+        "value": "/operationList"
       },
       {
         "created_at": "2025-07-10 21:44:29",
         "id": 12,
-        "interfaceChineseName": "解绑仓库",
-        "interfaceName": "解绑仓库",
+        "interfaceChineseName": "科室申领",
+        "interfaceName": "科室申领",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-28 11:11:51",
-        "value": "/Repository/unbind"
+        "updated_at": "2025-07-28 11:10:21",
+        "value": "/apply/add"
       },
       {
-        "created_at": "2025-07-28 11:12:37",
+        "created_at": "2025-07-10 21:44:29",
         "id": 13,
-        "interfaceChineseName": "获取所有仓库列表a",
-        "interfaceName": "所有仓库",
+        "interfaceChineseName": "提交无单入库记录",
+        "interfaceName": "提交无单入库记录",
         "status": "enable",
         "type": "spd",
-        "updated_at": "2025-07-30 01:45:37",
-        "value": "/Repository/get"
+        "updated_at": "2025-07-30 06:51:07",
+        "value": "/device/inbound"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 14,
+        "interfaceChineseName": "提交无单退库",
+        "interfaceName": "提交无单退库",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-30 06:49:59",
+        "value": "/device/outbound"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 15,
+        "interfaceChineseName": "提交取用归还记录",
+        "interfaceName": "提交取用归还记录",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/takeAndeReturnRecords"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 16,
+        "interfaceChineseName": "取用归还确认记录异常反馈",
+        "interfaceName": "取用归还确认记录异常反馈",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/feedback"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 17,
+        "interfaceChineseName": "库存盘点异常反馈",
+        "interfaceName": "库存盘点异常反馈",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/invertoryException"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 18,
+        "interfaceChineseName": "提交有单入库上架记录",
+        "interfaceName": "提交有单入库上架记录",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/inboundOrder"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 19,
+        "interfaceChineseName": "提交有单退库记录",
+        "interfaceName": "提交有单退库记录",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/outboundOrder"
+      },
+      {
+        "created_at": "2025-07-10 21:44:29",
+        "id": 20,
+        "interfaceChineseName": "提交手术耗材取用记录",
+        "interfaceName": "提交手术耗材取用记录",
+        "status": "enable",
+        "type": "spd",
+        "updated_at": "2025-07-28 11:10:45",
+        "value": "/device/surgeryTakeRecord"
       }
     ]
 
