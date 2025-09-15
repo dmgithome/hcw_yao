@@ -1474,7 +1474,7 @@ function createTakeAndReturnLog(params) {
     };
 
     //向spd提交取用归还记录
-    const createTime = closeDoorTime | Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const createTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
     if (!sdCode) {
       log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
@@ -1534,10 +1534,9 @@ function createTakeAndReturnLog(params) {
         spdParams = spdParams.map((item) => ({
           ...item,
           surgeryId: surgeryInfo.surgeryId, // 手术ID
-          surgeryCode: surgeryInfo.surgeryCode, // 手术编码
-          patientId: surgeryInfo.patientId, // 病人ID
+          surgeryCode: surgeryInfo.surgerycode, // 手术编码
+          patientId: surgeryInfo.pentientId, // 病人ID pentientId
           patientName: surgeryInfo.patientName, // 病人姓名
-
 
         }))
       }
