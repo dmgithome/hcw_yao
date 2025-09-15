@@ -179,29 +179,14 @@ function getDepartment() {
   }
 }
 //获取货柜组绑定的sdCode
-/**
- * 获取智能柜绑定的供应商代码（SD Code）
- * 该函数用于获取当前智能柜系统绑定的供应商标识码
- * SD Code是与SPD（Supply Chain Management）系统对接时的关键标识
- * 
- * @returns {string} sdCode - 供应商代码，用于SPD系统数据交互
- * @throws {Error} 当未找到绑定信息或sdCode为空时抛出异常
- */
 function getBindSdCode() {
-  // 1. 查询智能柜绑定配置表，获取第一条绑定记录
-  // 通常一个智能柜系统只绑定一个供应商
   let cabinetGroup = Process(
     "models.hv3.cabinet.smart_cabinet_bind.Get",
     {}
   )[0];
-  
-  // 2. 验证绑定信息的有效性
-  // 确保存在绑定记录且包含有效的sdCode
   if (!cabinetGroup || !cabinetGroup.sdCode) {
     throw new Error("未查询到智能柜绑定信息");
   }
-  
-  // 3. 返回供应商代码，用于后续SPD系统交互
   return cabinetGroup.sdCode;
 }
 
@@ -302,7 +287,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 7,
         "interfaceChineseName": "获取所有在用耗材字典",
-        "interfaceName": "获取所有在用耗材字典",
+        "interfaceName": "耗材字典", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:09:50",
@@ -322,7 +307,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 9,
         "interfaceChineseName": "根据耗材唯一码获取耗材信息",
-        "interfaceName": "根据耗材唯一码获取耗材信息",
+        "interfaceName": "唯一码查询", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:08",
@@ -332,7 +317,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 10,
         "interfaceChineseName": "获取所有科室信息",
-        "interfaceName": "获取所有科室信息",
+        "interfaceName": "获取科室信息", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:08",
@@ -342,7 +327,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 11,
         "interfaceChineseName": "获取手术与患者列表",
-        "interfaceName": "获取手术与患者列表",
+        "interfaceName": "获取手术与患者信息列表", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:08",
@@ -362,7 +347,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 13,
         "interfaceChineseName": "提交无单入库记录",
-        "interfaceName": "提交无单入库记录",
+        "interfaceName": "提交无单入库", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-30 06:51:07",
@@ -382,7 +367,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 15,
         "interfaceChineseName": "提交取用归还记录",
-        "interfaceName": "提交取用归还记录",
+        "interfaceName": "提交取用归还", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
@@ -392,7 +377,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 16,
         "interfaceChineseName": "取用归还确认记录异常反馈",
-        "interfaceName": "取用归还确认记录异常反馈",
+        "interfaceName": "提交异常确认单", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
@@ -402,7 +387,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 17,
         "interfaceChineseName": "库存盘点异常反馈",
-        "interfaceName": "库存盘点异常反馈",
+        "interfaceName": "提交盘点数据异常反馈", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
@@ -412,7 +397,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 18,
         "interfaceChineseName": "提交有单入库上架记录",
-        "interfaceName": "提交有单入库上架记录",
+        "interfaceName": "提交有单入库", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
@@ -422,7 +407,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 19,
         "interfaceChineseName": "提交有单退库记录",
-        "interfaceName": "提交有单退库记录",
+        "interfaceName": "提交有单退库", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
@@ -432,7 +417,7 @@ function importSpdInterface() {
         "created_at": "2025-07-10 21:44:29",
         "id": 20,
         "interfaceChineseName": "提交手术耗材取用记录",
-        "interfaceName": "提交手术耗材取用记录",
+        "interfaceName": "提交手术取用归还记录", 
         "status": "enable",
         "type": "spd",
         "updated_at": "2025-07-28 11:10:45",
