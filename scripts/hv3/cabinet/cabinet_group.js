@@ -231,7 +231,7 @@ function importSpdInterface() {
         "status": "enable",
         "type": "spdAddress",
         "updated_at": "2025-07-30 01:44:04",
-        "value": "http://101.43.232.197:8081/SPD-API"
+        "value": "http://192.168.40.118:9999/SPD-API"
       },
             {
         "created_at": "2025-07-28 11:12:37",
