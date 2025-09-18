@@ -74,7 +74,7 @@ function GoodsTypeTop4() {
       number: item.number,
       picture: item.picture || "",
       unit: item.unit || "",
-      price: item.salePrice || 0, // 添加价格信息
+    
     };
   });
 
@@ -105,19 +105,18 @@ function getNearExpiryAlert() {
 }
 // 优化：直接在SQL中统计今日入库信息，包含耗材种类、数量和金额
 function getTodayInbound(startDay, endDay) {
-  // console.log("入库时间：", startDay, endDay);
   const query = new Query("default");
 
-  // 优化：直接在SQL中统计，关联字典表获取价格信息
   const result = query.Get({
     sql: {
       stmt: `SELECT
                COUNT(DISTINCT a.code) as consumableTypeCount,
-               COUNT(*) as totalNum,
-               COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
+               COUNT(*) as totalNum
              FROM inboundAndReturnDetail a
              LEFT JOIN LocationDictionary b ON a.code = b.subCode
-             WHERE a.created_at BETWEEN ? AND ?`,
+             JOIN inboundAndReturnOrder c ON a.inboundOutboundOrderID = c.id
+             WHERE a.created_at BETWEEN ? AND ?
+               AND c.operationType = 'inbound'`,  // 新增关联条件和过滤条件
       args: [startDay, endDay],
     },
   });
@@ -125,9 +124,9 @@ function getTodayInbound(startDay, endDay) {
   return {
     consumableTypeCount: result[0]?.consumableTypeCount || 0,
     totalNum: result[0]?.totalNum || 0,
-    price: result[0]?.price || 0,
   };
 }
+
 // 优化：直接在SQL中统计今日出库信息，包含耗材种类、数量和金额
 function getTodayOutbound(startDay, endDay) {
   // console.log("出库时间：", startDay, endDay);
@@ -138,8 +137,7 @@ function getTodayOutbound(startDay, endDay) {
     sql: {
       stmt: `SELECT
                COUNT(DISTINCT a.code) as consumableTypeCount,
-               COUNT(*) as totalNum,
-               COALESCE(SUM(COALESCE(b.salePrice, 0)), 0) as price
+               COUNT(*) as totalNum
              FROM TakeAndReturnLogDetail a
              LEFT JOIN LocationDictionary b ON a.code = b.subCode
              WHERE a.type='take' AND a.created_at BETWEEN ? AND ?`,
@@ -150,7 +148,7 @@ function getTodayOutbound(startDay, endDay) {
   return {
     consumableTypeCount: result[0]?.consumableTypeCount || 0,
     totalNum: result[0]?.totalNum || 0,
-    price: result[0]?.price || 0,
+   
   };
 }
 // 注意：returnTodayInfo 和 getGoodsPrice 函数已被优化的SQL查询替代，不再需要
