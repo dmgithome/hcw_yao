@@ -323,6 +323,8 @@ function unbindFaceInfoByUserId(userId) {
 
 function faceLogin(params) {
     try {
+        let newDate = new Date(); 
+        console.log("开始人脸识别登录时间",newDate);
         let { Image, Infos } = params;
         // 比较用户
         let url = getFaceServiceUrl();
@@ -330,16 +332,16 @@ function faceLogin(params) {
             return url;
         }
         let { status, data } = getFaceInfoByRegisterPicture(params)
-        console.log("getFaceInfoByRegisterPicture status ,data",status, data);
+        //console.log("getFaceInfoByRegisterPicture status ,data",status, data);
         if (status !== 200) {
-            console.log("获取人脸信息失败", data);
+            //console.log("获取人脸信息失败", data);
             return Process("scripts.return.Error", null, 404, "获取人脸信息失败");
         }
-        console.log("开始获取recognizeResult",data);
+        //console.log("开始获取recognizeResult",data);
         // 判断人脸信息是否存在
-        console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
+        //console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
         let recognizeResult = recognize_face(url + "/CompareFaces", data.Data.Infos[0].RecognizeData, data.Data.Image, "login");
-        console.log("登录判断recognizeResult", recognizeResult);
+        //console.log("登录判断recognizeResult", recognizeResult);
         if (recognizeResult.count > 0) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
             var userId = recognizeResult.userIds[0];
@@ -352,10 +354,12 @@ function faceLogin(params) {
                 //loginResult.status = 200;
                 //console.log(loginResult);
                 closeVideoStream();
+                console.log("结束人脸识别登录时间",newDate);
                 return loginResult;
 
             }
         }
+        console.log("结束人脸识别登录时间",newDate);
         return Process("scripts.return.Error", null, 404, "用户未注册或人脸信息不匹配");
     } catch (e) {
         return Process("scripts.return.Error", e.message, 404, "人脸登录失败")

@@ -25,6 +25,32 @@ function openDoor(IP) {
   }
 }
 
+function openLight(IP) {
+  console.log("ip", IP);
+  try {
+    const headers = {
+      "Content-Type": "application/json",
+    };
+    const url = `http://${IP}:7282/api/ZKCabinetApi/control-door-light`;
+    const response = Process("http.post", url, null, null, null, headers);
+    //console.log("response", response);
+    log.Info(`打开柜灯返回结果：$(response)`);
+    if (response.status !== 200) {
+      return Process("scripts.return.Error", null, 500, "打开柜灯失败");
+    }
+
+    // 根据返回的success字段判断是否成功
+    if (!response.data.success) {
+      return Process("scripts.return.Error", null, 400, "打开柜灯失败");
+    }
+
+    return Process("scripts.return.Success", null, "打开柜灯成功");
+  } catch (e) {
+    log.Error("%v", "打开柜灯:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常${e.message}`);
+  }
+}
+
 let duration = 3; // 持续时间，单位为秒
 
 // 调用盘点接口(例子)
