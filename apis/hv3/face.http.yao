@@ -186,6 +186,19 @@
         "status": 200,
         "type": "application/json"
       }
+    },
+    {
+      "label": "根据数据库中的人脸图片重新生成特征值",
+      "path": "/recreateFeatures",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.recreateFeatures",
+      "in": [
+       
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
     }
   ]
 }
