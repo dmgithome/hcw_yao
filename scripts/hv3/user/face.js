@@ -110,21 +110,55 @@ function writeFaceInfoToDB(data) {
         return Process('scripts.return.Error', error.message, 404, "写入人脸信息失败");
     }
 }
+// 定义一个函数，用于调用 dataSearch 处理器获取所有记录的 recognize_data 值
+function searchData() {
+    // 调用 dataSearch 处理器，这里假设返回的数据格式与文档中描述的一致
+    let data = Process("models.hv3.face.detect.Get", { "select": ["recognize_data", "id", "userId"], "limit": 1000 });
+    return {
+        items: data,
+        total: data.length,
+    };
+}
+const FACE_PREFIX = "face:";
+function clearFaceCache() {
+  const keys = Process("stores.cache.Keys") || [];
+  keys.forEach(k => {
+  const ks = String(k);
+  if (ks.startsWith(FACE_PREFIX)) {
+  Process("stores.cache.Del", ks);
+  }
+  });
+  }
+function cacheFace() {
+  clearFaceCache(); // 先清空 face:* 缓存
+  const allData = searchData();
+  let n = 0;
+  allData.items?.forEach((item) => {
+    if (!item || item.id == null) return;
+    // 1) 缓存键（可按需加前缀避免冲突）
+    const key = "face:" + String(item.id);
+    // 2) 组合 JSON 字符串作为 value
+    const payload = {
+        id: item.id,
+        userId: item.userId ?? null,
+        recognize_data: item.recognize_data ?? null,
+    };
+    const value = JSON.stringify(payload);
+    //console.log("缓存人脸信息", key, value);
+    // 3) 写入 LRU（第三参为 TTL 秒，LRU 会忽略；Redis/Badger 会生效）
+    Process("stores.cache.Set", key, value, 0);
+    n++;
+  });
+  return n;
+}
+
 
 // 比较人脸信息接口
 function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = "login") {
 
     const inputFeatures = recognize_date;
 
-    // 定义一个函数，用于调用 dataSearch 处理器获取所有记录的 recognize_data 值
-    function searchData() {
-        // 调用 dataSearch 处理器，这里假设返回的数据格式与文档中描述的一致
-        let data = Process("models.hv3.face.detect.Get", { "select": ["recognize_data", "id", "userId"], "limit": 1000 });
-        return {
-            items: data,
-            total: data.length,
-        };
-    }
+    
 
     // 定义一个函数，用于调用 compare_face 处理器比较两个特征值数组
     function compareFeatures(faceServiceUrl, features1, features2) {
@@ -149,7 +183,7 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
 
     // 调用 searchData 函数获取所有记录
     //console.log("开始获取所有人脸特征值信息", Date());
-    const allData = searchData();
+    //const allData = searchData();
     //console.log(allData);
     //console.log("获取所有人脸特征值信息完毕", allData);
     // 初始化匹配的用户ID数组和匹配数量
@@ -161,44 +195,52 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
     // 遍历所有获取到的记录
     //console.log("开始逐个对比人脸特征值", Date());
     let matchingUserIdsArray = []; // 用于存储匹配的用户ID数组
-    allData.items?.forEach((item) => {
+
+    const keys = Process("stores.cache.Keys"); // 所有键
+    const faceKeys = keys.filter(k => String(k).startsWith("face:"));
+
+    const result = {};
+    faceKeys.forEach(k => {
+      const raw = Process("stores.cache.Get", k);
+      if (raw !== undefined && raw !== null) {
+         try { result[k] = JSON.parse(raw); } catch { result[k] = raw; }
         // 从每个记录中提取 recognize_data 特征值
-        const recordFeatures = item.recognize_data; //数据库的特征值
+        const recordFeatures = result[k].recognize_data; //数据库的特征值
+        //console.log("userid，faceid:", result[k].userId, result[k].id);
         //console.log("faceServiceUrl,inputFeatures,recordFeatures:", faceServiceUrl, inputFeatures, recordFeatures);
         const isMatch = compareFeatures(faceServiceUrl, inputFeatures, recordFeatures);
-
-        //console.log("特征值匹配结果：", isMatch, "用户ID：", item.userId, "人脸ID：", item.id, "时间：", Date());
-        // 如果特征值匹配
         if (isMatch) {
             // 将用户ID添加到匹配的用户ID数组中
-            matchingUserIds.push(item.userId);
-            matchingFaceIds.push(item.id);
+            matchingUserIds.push(result[k].userId);
+            matchingFaceIds.push(result[k].id);
             // 增加匹配数量
             matchingCount++;
-            matchingUserIdsArray.push(item.userId);
-            
-            if(type==="register"){
-                  // 异步记录人脸识别匹配日志
-            try {
-                //  new Job("scripts.hv3.user.face.writeFaceTraceLog" 异步好像不生效
-                writeFaceTraceLog({
-                    type: type,
-                    userId: item.userId,
-                    faceId: item.id,
-                    recognize_data: item.recognize_data,
-                    face_img: item.face_img || null,
-                    current_user_recognize_data: inputFeatures,
-                    matchResult: isMatch,
-                    current_user_face_img: face_img
-                });
-            } catch (logError) {
-                console.error("启动异步日志记录失败:", logError.message);
-                // 不影响主流程，继续执行
-            }
-            }
+            matchingUserIdsArray.push(result[k].userId);
+            console.log("特征值匹配结果：", isMatch, "用户ID：", result[k].userId, "人脸ID：", result[k].id, "时间：", Date());
+            // if(type==="register"){
+            //       // 异步记录人脸识别匹配日志
+            // try {
+            //     //  new Job("scripts.hv3.user.face.writeFaceTraceLog" 异步好像不生效
+            //     writeFaceTraceLog({
+            //         type: type,
+            //         userId: item.userId,
+            //         faceId: item.id,
+            //         recognize_data: item.recognize_data,
+            //         face_img: item.face_img || null,
+            //         current_user_recognize_data: inputFeatures,
+            //         matchResult: isMatch,
+            //         current_user_face_img: face_img
+            //     });
+            // } catch (logError) {
+            //     console.error("启动异步日志记录失败:", logError.message);
+            //     // 不影响主流程，继续执行
+            // }
+            // }
           
         }
+      }
     });
+    
     // 返回匹配的用户ID数组和匹配数量
     return {
         userIds: matchingUserIds,
@@ -323,8 +365,8 @@ function unbindFaceInfoByUserId(userId) {
 
 function faceLogin(params) {
     try {
-        let newDate = new Date(); 
-        console.log("开始人脸识别登录时间",newDate);
+        //let newDate = new Date(); 
+        console.log("开始人脸识别登录时间",Date());
         let { Image, Infos } = params;
         // 比较用户
         let url = getFaceServiceUrl();
@@ -354,12 +396,13 @@ function faceLogin(params) {
                 //loginResult.status = 200;
                 //console.log(loginResult);
                 closeVideoStream();
-                console.log("结束人脸识别登录时间",newDate);
+                console.log("正常结束人脸识别登录时间",Date());
                 return loginResult;
 
             }
         }
-        console.log("结束人脸识别登录时间",newDate);
+        
+        console.log("结束人脸识别登录时间",Date());
         return Process("scripts.return.Error", null, 404, "用户未注册或人脸信息不匹配");
     } catch (e) {
         return Process("scripts.return.Error", e.message, 404, "人脸登录失败")
