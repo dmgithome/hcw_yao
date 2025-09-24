@@ -1388,6 +1388,7 @@ function createTakeAndReturnLog(params) {
       surgeryInfo,
       takeList = [],
       returnList = [],
+
     } = params;
 
     if (!userID || !cabinetID || !openDoorTime || !closeDoorTime) {
@@ -1471,6 +1472,9 @@ function createTakeAndReturnLog(params) {
         ...item,
         cabinetID: Number(cabinetID),
       })),
+      surgeryInfo: mode === "surgery" ? {
+        ...surgeryInfo
+      } : null
     };
 
     //向spd提交取用归还记录
@@ -1531,14 +1535,29 @@ function createTakeAndReturnLog(params) {
       // 判断当前模式是收取用归还还是普通取用归还
       if (mode === "surgery") {
         // 手术模式
-        spdParams = spdParams.map((item) => ({
-          ...item,
-          surgeryId: surgeryInfo.surgeryId, // 手术ID
-          surgeryCode: surgeryInfo.surgerycode, // 手术编码
-          patientId: surgeryInfo.pentientId, // 病人ID pentientId
-          patientName: surgeryInfo.patientName, // 病人姓名
+        spdParams = spdParams.map((item) => {
+          let surgeryId = surgeryInfo?.surgeryId
+          if (!surgeryInfo) {
+            // 从取用记录中获取手术ID
+            surgeryId = Process("models.hv3.log.take_and_return_detail.Get", {
+              wheres: [{ column: "rfid", value: item.rfid }, { column: "type", value: "take" }],
+              withs: {
+                operationRecord: { query: { select: ["surgerId"] } }
+              },
+              limit: 1,
+              order: { column: "created_at", direction: "desc" }, // 按创建时间降序排序
+            })[0]?.operationRecord?.surgerId || 0
+          }
 
-        }))
+          return {
+            ...item,
+            surgeryId: surgeryId, // 手术ID
+            surgeryCode: surgeryInfo?.surgerycode || "", // 手术编码
+            patientId: surgeryInfo?.pentientId | "", // 病人ID pentientId
+            patientName: surgeryInfo?.patientName | "", // 病人姓名
+
+          }
+        })
       }
 
       console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
@@ -2457,7 +2476,7 @@ function hasOrderOutbound(params) {
         select: ["name"],
       })?.name;
       let cabinet = Process("models.hv3.cabinet.cabinet.Find", cabinetID, {})
-     
+
 
       const spdParams = {
         sdCode: sdCode,

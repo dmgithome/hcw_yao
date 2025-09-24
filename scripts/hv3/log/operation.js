@@ -139,6 +139,7 @@ function addTakeAndReturnLog(params) {
       takeList,
       returnList,
       cabinetID,
+      surgeryInfo
     } = params;
 
     console.log("timestamp", timestamp)
@@ -169,6 +170,7 @@ function addTakeAndReturnLog(params) {
       returnNum: returnList.length,
       cabinetID: cabinetID,
       created_at: timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+      surgerId: surgeryInfo? Number(surgeryInfo.surgeryId) : null,
     });
 
     // 批量处理取用和归还明细
