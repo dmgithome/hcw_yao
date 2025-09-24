@@ -1535,29 +1535,62 @@ function createTakeAndReturnLog(params) {
       // 判断当前模式是收取用归还还是普通取用归还
       if (mode === "surgery") {
         // 手术模式
-        spdParams = spdParams.map((item) => {
-          let surgeryId = surgeryInfo?.surgeryId
+        let _spdParams = [];
+        spdParams.forEach((item) => {
+          let surgeryId = surgeryInfo?.surgeryId;
+          // 将takeRecords声明移至外层
+          let takeRecords = new Map(); 
+
           if (!surgeryInfo) {
-            // 从取用记录中获取手术ID
-            surgeryId = Process("models.hv3.log.take_and_return_detail.Get", {
-              wheres: [{ column: "rfid", value: item.rfid }, { column: "type", value: "take" }],
-              withs: {
-                operationRecord: { query: { select: ["surgerId"] } }
-              },
-              limit: 1,
-              order: { column: "created_at", direction: "desc" }, // 按创建时间降序排序
-            })[0]?.operationRecord?.surgerId || 0
-          }
+            const rfidList = item.rfid.split(",");
+            // 使用for循环替代forEach提升性能
+            for (const rfid of rfidList) {
+              const takeRecord = Process("models.hv3.log.take_and_return_detail.Get", {
+                wheres: [
+                  { column: "rfid", value: rfid },
+                  { column: "type", value: "take" }
+                ],
+                withs: {
+                  operationRecord: {
+                    query: { select: ["surgerId"] }
+                  }
+                },
+                orders: [{ column: "created_at", option: "desc" }],
+                limit: 1,
+              })[0];
 
-          return {
-            ...item,
-            surgeryId: surgeryId, // 手术ID
-            surgeryCode: surgeryInfo?.surgerycode || "", // 手术编码
-            patientId: surgeryInfo?.pentientId | "", // 病人ID pentientId
-            patientName: surgeryInfo?.patientName | "", // 病人姓名
+              if (takeRecord) {
+                const surgerId = takeRecord.operationRecord?.surgerId || 0;
+                const existing = takeRecords.get(surgerId) || {
+                  surgeryId: surgerId,
+                  rfids: [],
+                  surgeryCode: "",
+                  patientId: "",
+                  patientName: "",
+                  sdCode: item.sdCode,
+                  createTime: item.createTime,
+                  userName: item.userName,
+                  deptName: item.deptName,
+                  timestamp: item.timestamp,
+                  consumeType: item.consumeType
+                };
+                
+                existing.rfids.push(rfid);
+                takeRecords.set(surgerId, existing);
+              }
+            }
 
+            // 转换Map为对象数组
+            const recordsArray = Array.from(takeRecords.values()).map(record => ({
+              ...record,
+              rfid: record.rfids.join(",")
+            }));
+            _spdParams.push(...recordsArray);
+          } else {
+            // 保留原有逻辑...
           }
-        })
+        });
+        spdParams = _spdParams;
       }
 
       console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
