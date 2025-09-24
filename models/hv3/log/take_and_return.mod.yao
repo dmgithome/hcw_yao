@@ -65,6 +65,22 @@
             "name": "created_at",
             "type": "timestamp",
             "default": ""
+        },
+        {
+            "label": "关联手术ID",
+            "name": "surgerId",
+            "type": "string",
+            "comment": "外键，关联手术表",
+            "nullable": true,
+            "default": ""
+        },
+        {
+            "label":"备用字段1",
+            "name":"field1",
+            "type":"string",
+            "nullable":true,
+            "comment":"备用字段1",
+            "default":""
         }
     ],
     "relations": {
