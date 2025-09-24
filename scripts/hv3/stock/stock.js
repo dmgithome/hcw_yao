@@ -1535,61 +1535,62 @@ function createTakeAndReturnLog(params) {
       // 判断当前模式是收取用归还还是普通取用归还
       if (mode === "surgery") {
         // 手术模式
-        let _spdParams = [];
+        let _spdParams =[]
         spdParams.forEach((item) => {
-          let surgeryId = surgeryInfo?.surgeryId;
-          // 将takeRecords声明移至外层
-          let takeRecords = new Map(); 
-
+          let surgeryId = surgeryInfo?.surgeryId
+             // 从取用记录中获取手术ID
+             let takeRecords = {}
           if (!surgeryInfo) {
+            //需要将item.rfid 转换成数组，然后
             const rfidList = item.rfid.split(",");
-            // 使用for循环替代forEach提升性能
-            for (const rfid of rfidList) {
+
+            rfidList.forEach((item1) => {
               const takeRecord = Process("models.hv3.log.take_and_return_detail.Get", {
-                wheres: [
-                  { column: "rfid", value: rfid },
-                  { column: "type", value: "take" }
-                ],
+                wheres: [{ column: "rfid", value: item1 }, { column: "type", value: "take" }],
                 withs: {
                   operationRecord: {
-                    query: { select: ["surgerId"] }
+                    query: {
+                      select: ["surgerId"]
+                    }
                   }
                 },
-                orders: [{ column: "created_at", option: "desc" }],
+                orders: [{ column: "created_at",option:"desc" }],
                 limit: 1,
-              })[0];
+              })[0]
+              console.log("从取用记录中获取手术ID", takeRecord);
 
-              if (takeRecord) {
-                const surgerId = takeRecord.operationRecord?.surgerId || 0;
-                const existing = takeRecords.get(surgerId) || {
-                  surgeryId: surgerId,
-                  rfids: [],
+              if (!takeRecords[takeRecord.operationRecord?.surgerId]) {
+                takeRecords[takeRecord.operationRecord?.surgerId] = {
+                  surgeryId: takeRecord.operationRecord?.surgerId || 0,
+                  rfid: "",
                   surgeryCode: "",
                   patientId: "",
                   patientName: "",
-                  sdCode: item.sdCode,
-                  createTime: item.createTime,
-                  userName: item.userName,
-                  deptName: item.deptName,
+                  sdCode: item.sdCode, // 智能柜编码
+                  createTime: item.createTime, // 操作时间
+                  userName: item.userName, // 操作用户
+                  deptName: item.deptName, // 科室名称
                   timestamp: item.timestamp,
-                  consumeType: item.consumeType
-                };
-                
-                existing.rfids.push(rfid);
-                takeRecords.set(surgerId, existing);
+                  consumeType: item.consumeType, // 取用
+                }
               }
-            }
+              takeRecords[takeRecord.operationRecord?.surgerId].rfid = takeRecords[takeRecord.operationRecord?.surgerId].rfid == "" ? takeRecords[takeRecord.operationRecord?.surgerId].rfid + item1 : takeRecords[takeRecord.operationRecord?.surgerId].rfid + "," + item1;
+            })
 
-            // 转换Map为对象数组
-            const recordsArray = Array.from(takeRecords.values()).map(record => ({
-              ...record,
-              rfid: record.rfids.join(",")
-            }));
-            _spdParams.push(...recordsArray);
-          } else {
-            // 保留原有逻辑...
+            console.log("从取用记录中获取手术ID", takeRecords);
           }
-        });
+
+
+          surgeryInfo ? _spdParams.push({
+            ...item,
+            surgeryId: surgeryId, // 手术ID
+            surgeryCode: surgeryInfo?.surgerycode || "", // 手术编码
+            patientId: surgeryInfo?.pentientId | "", // 病人ID pentientId
+            patientName: surgeryInfo?.patientName | "", // 病人姓名
+
+
+          }) : _spdParams.push(...Object.values(takeRecords))
+        })
         spdParams = _spdParams;
       }
 
