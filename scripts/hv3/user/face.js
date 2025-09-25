@@ -428,7 +428,7 @@ function faceLogin(params) {
             return url;
         }
         let { status, data } = getFaceInfoByRegisterPicture(params)
-        console.log("getFaceInfoByRegisterPicture status ,data",status, data);
+        //console.log("getFaceInfoByRegisterPicture status ,data",status, data);
         if (status !== 200) {
             //console.log("获取人脸信息失败", data);
             return Process("scripts.return.Error", null, 404, "获取人脸信息失败");
@@ -438,16 +438,16 @@ function faceLogin(params) {
         //console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
         //let recognizeResult = recognize_face(url + "/CompareFaces", data.Data.Infos[0].RecognizeData, data.Data.Image, "login");
         let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", data.Data.Infos[0].RecognizeData);
-        console.log("登录判断是否已存在人脸recognizeResult", recognizeResult);
+        //console.log("登录判断是否已存在人脸recognizeResult", recognizeResult);
         if (recognizeResult.score > 0.8) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
             //var userId = recognizeResult.userIds[0];
             //var faceId = recognizeResult.faceIds[0];
             var userId = recognizeResult.name;
             var faceId = recognizeResult.faceId;
-            console.log("faceId, userId", faceId, userId);
+            //console.log("faceId, userId", faceId, userId);
             const loginResult = face_login(faceId, userId);
-            console.log("人脸识别登录结果", loginResult);
+            //console.log("人脸识别登录结果", loginResult);
             if (loginResult.message == "处理成功") {
                 //console.log('POST 请求成功:', response.data);
                 //this.props.data = response.data;
@@ -455,7 +455,7 @@ function faceLogin(params) {
                 //loginResult.status = 200;
                 //console.log(loginResult);
                 closeVideoStream();
-                console.log("正常结束人脸识别登录时间",loginResult,Date());
+                console.log("正常结束人脸识别登录时间",Date());
                 return loginResult;
 
             }
