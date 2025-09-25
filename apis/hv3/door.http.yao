@@ -18,6 +18,20 @@
                 "status": 200,
                 "type": "application/json"           
                  }
+        },
+        {
+            "label": "根据货柜IP打开柜灯",            
+            "method": "POST",
+            "path": "/openLight",            
+            "description": "根据货柜IP打开柜灯",
+            "process": "scripts.hv3.door.openLight",            
+            "in": [
+                "$query.IP"           
+                 ],
+            "out": {                
+                "status": 200,
+                "type": "application/json"           
+                 }
         }
     ]
 }

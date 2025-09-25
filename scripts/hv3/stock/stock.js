@@ -1917,7 +1917,7 @@ function getCallInventoryErrorHandle(params) {
       },
     };
     const orders = [{ column: "inventoryTime", option: "desc" }];
-    console.log("wheres:", wheres);
+    //console.log("wheres:", wheres);
     // 获取操作日志数据
     const res = Process(
       "models.hv3.log.InventoryAbnormalRecord.Paginate",
@@ -1929,7 +1929,7 @@ function getCallInventoryErrorHandle(params) {
       page, // 当前页码
       pagesize // 每页数量}
     );
-    console.log("res:", res);
+    //console.log("res:", res);
     const data = {
       page: res.page,
       pagesize: res.pagesize,
@@ -2028,7 +2028,7 @@ function getTakeOrReturnConfirm(params) {
       wheres.push({ column: "confirmTime", value: end, op: "lt" });
 
     }
-    console.log("wheres:", wheres);
+    //console.log("wheres:", wheres);
     // 分页查询
     const res = Process(
       "models.hv3.log.TakeConfirm.Paginate",
@@ -2042,7 +2042,7 @@ function getTakeOrReturnConfirm(params) {
       page,
       pagesize
     );
-    console.log("res:", res);
+    //console.log("res:", res);
     // 格式化返回结果
     const data = {
       page: res.page,

@@ -1,12 +1,37 @@
 // 人脸相关接口
 
-// 获取人脸识别的地址
+// 获取人脸识别的地址（支持通过环境变量覆盖，便于安卓端配置）
+// 优先读取：FACE_SERVICE_BASE_URL（完整含协议，如 http://192.168.1.10:7282）
+// 其次：根据主柜 IP + FACE_SERVICE_PORT（默认为 7282）拼装
 function getFaceServiceUrl() {
+    // 1) 优先检查环境变量覆盖
+    try {
+        const baseFromEnv = Process('utils.env.Get', 'FACE_SERVICE_BASE_URL');
+        if (baseFromEnv && typeof baseFromEnv === 'string' && baseFromEnv.trim() !== '') {
+            return baseFromEnv.trim();
+        }
+    } catch (e) {
+        // 忽略读取失败，走默认流程
+    }
+
+    // 2) 获取主柜地址，按端口拼装
     let _mainCabinet = Process('scripts.hv3.cabinet.cabinet.getMainCabinetInfo');
     if (!_mainCabinet) {
         return Process('scripts.return.Error', null, 404, "未找到主柜信息,无法调用主柜摄像头,请先设置主柜");
     }
-    return `http://${_mainCabinet.data.ipAddress}:7282` //"http://wqfg.healthsource.top" //
+
+    let port = 7282;
+    try {
+        const portEnv = Process('utils.env.Get', 'FACE_SERVICE_PORT');
+        if (portEnv) {
+            const p = parseInt(String(portEnv), 10);
+            if (!isNaN(p) && p > 0) port = p;
+        }
+    } catch (e) {
+        // keep default 7282
+    }
+
+    return `http://${_mainCabinet.data.ipAddress}:${port}`;
 }
 
 
@@ -24,15 +49,20 @@ function getFaceInfoByRegisterPicture(params) {
     const headers = {
         "Content-Type": "application/json",
     };
+    //console.log("getFaceInfoByRegisterPicture params:", params);
+    // const body = {
+    //   "image": params.image      
+    // }
     try {
         //console.log("url", url+ "/get_first_face");
 
         // // /getMainCabinetInfo  post
-        let res = Process("http.post", url + "/get_first_face", params, null, null, headers);
-        console.log("未检测到人脸res", res);
-        if (res && res.code === 200 && res.data.Message ===
-            "Success") {
-            return Process('scripts.return.Success', res.data.Data, "获取人脸信息成功");
+        //console.log("post get_first_face");
+        let res = Process("http.post", url + "/arcsoft/face/detect-feature", params, null, null, headers);
+        //console.log("/arcsoft/face/detect-feature结果", "res.data",res.data,"res.code",res.code, "res.data.Message",res.data.Message);
+        if (res && res.code === 200)// && res.data.Message ===            "Success") 
+          {  //console.log("检测到人脸res", res);
+            return Process('scripts.return.Success', res.data, "获取人脸信息成功");
         }
         return Process('scripts.return.Error', res.data?.Message || "获取人脸信息失败", 404, "获取人脸信息失败2");
     } catch (error) {
@@ -43,16 +73,17 @@ function getFaceInfoByRegisterPicture(params) {
 // 将人脸信息写入数据库接口
 function writeFaceInfoToDB(data) {
     // Height Width Infos:{}
+    //console.log("writeFaceInfoToDB data:", data);
     if (!data && !data.Image && !data.Infos && data.userId) {
         return Process('scripts.return.Error', null, 404, "参数格式错误：请传入图片信息");
     }
-
+    
     try {
         let { Image, Infos, userId, id } = data;
 
         // 根据uerId 获取id
         let isExist = Process("models.hv3.face.detect.Get", { "select": ["id"], "wheres": [{ column: "userId", value: userId }], "limit": 1 });
-
+        //console.log("isExist", isExist);
         let value = {
             face_img: Image,
             age: Infos[0]?.Age,
@@ -63,14 +94,15 @@ function writeFaceInfoToDB(data) {
             face_score: Infos[0]?.FaceInfo?.Score,
             gender: Infos[0]?.Gender,
             mask_result: Infos[0]?.MaskResult?.Status,
-            recognize_data: Infos[0]?.RecognizeData?.join(",") || "",
+            recognize_data: Infos[0]?.RecognizeData || "",
         }
         let result;
         if (isExist && isExist.length > 0) {
-
+            //console.log("更新人脸信息", isExist[0].id, value);
             result = Process("models.hv3.face.detect.update", isExist[0].id, value)
 
         } else {
+            //console.log("写入人脸信息", value);
             result = Process("models.hv3.face.detect.Save", value)
         }
 
@@ -81,22 +113,54 @@ function writeFaceInfoToDB(data) {
         return Process('scripts.return.Error', error.message, 404, "写入人脸信息失败");
     }
 }
+// 定义一个函数，用于调用 dataSearch 处理器获取所有记录的 recognize_data 值
+function searchData() {
+    // 调用 dataSearch 处理器，这里假设返回的数据格式与文档中描述的一致
+    let data = Process("models.hv3.face.detect.Get", { "select": ["recognize_data", "id", "userId"], "limit": 1000 });
+    return {
+        items: data,
+        total: data.length,
+    };
+}
+const FACE_PREFIX = "face:";
+function clearFaceCache() {
+  const keys = Process("stores.cache.Keys") || [];
+  keys.forEach(k => {
+  const ks = String(k);
+  if (ks.startsWith(FACE_PREFIX)) {
+  Process("stores.cache.Del", ks);
+  }
+  });
+  }
+function cacheFace() {
+  clearFaceCache(); // 先清空 face:* 缓存
+  const allData = searchData();
+  let n = 0;
+  allData.items?.forEach((item) => {
+    if (!item || item.id == null) return;
+    // 1) 缓存键（可按需加前缀避免冲突）
+    const key = "face:" + String(item.id);
+    // 2) 组合 JSON 字符串作为 value
+    const payload = {
+        id: item.id,
+        userId: item.userId ?? null,
+        recognize_data: item.recognize_data ?? null,
+    };
+    const value = JSON.stringify(payload);
+    //console.log("缓存人脸信息", key, value);
+    // 3) 写入 LRU（第三参为 TTL 秒，LRU 会忽略；Redis/Badger 会生效）
+    Process("stores.cache.Set", key, value, 0);
+    n++;
+  });
+  return n;
+}
 
 // 比较人脸信息接口
 function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = "login") {
 
     const inputFeatures = recognize_date;
 
-    // 定义一个函数，用于调用 dataSearch 处理器获取所有记录的 recognize_data 值
-
-    function searchData() {
-        // 调用 dataSearch 处理器，这里假设返回的数据格式与文档中描述的一致
-        let data = Process("models.hv3.face.detect.Get", { "select": ["recognize_data", "id", "userId"], "limit": 1000 });
-        return {
-            items: data,
-            total: data.length,
-        };
-    }
+    
 
     // 定义一个函数，用于调用 compare_face 处理器比较两个特征值数组
     function compareFeatures(faceServiceUrl, features1, features2) {
@@ -111,7 +175,7 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
         // 发送 POST 请求
         try {
             const response = Process("http.post", url, body);
-            console.log('response:', response);
+            //console.log('response:', response);
             return response.data;
         } catch (error) {
             console.error('Error sending POST request:', error);
@@ -120,10 +184,10 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
     }
 
     // 调用 searchData 函数获取所有记录
-
-    const allData = searchData();
+    //console.log("开始获取所有人脸特征值信息", Date());
+    //const allData = searchData();
     //console.log(allData);
-    // console.log("获取所有人脸特征值信息完毕", Date());
+    //console.log("获取所有人脸特征值信息完毕", allData);
     // 初始化匹配的用户ID数组和匹配数量
     let matchingUserIds = [];
 
@@ -131,46 +195,54 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
     let matchingCount = 0;
     //inputFeatures=allData.items[0].recognize_data;
     // 遍历所有获取到的记录
-    // console.log("开始逐个对比人脸特征值", Date());
+    //console.log("开始逐个对比人脸特征值", Date());
     let matchingUserIdsArray = []; // 用于存储匹配的用户ID数组
-    allData.items?.forEach((item) => {
+
+    const keys = Process("stores.cache.Keys"); // 所有键
+    const faceKeys = keys.filter(k => String(k).startsWith("face:"));
+
+    const result = {};
+    faceKeys.forEach(k => {
+      const raw = Process("stores.cache.Get", k);
+      if (raw !== undefined && raw !== null) {
+         try { result[k] = JSON.parse(raw); } catch { result[k] = raw; }
         // 从每个记录中提取 recognize_data 特征值
-        const recordFeatures = item.recognize_data; //数据库的特征值
-
+        const recordFeatures = result[k].recognize_data; //数据库的特征值
+        //console.log("userid，faceid:", result[k].userId, result[k].id);
+        //console.log("faceServiceUrl,inputFeatures,recordFeatures:", faceServiceUrl, inputFeatures, recordFeatures);
         const isMatch = compareFeatures(faceServiceUrl, inputFeatures, recordFeatures);
-
-        // console.log("特征值匹配结果：", isMatch, "用户ID：", item.userId, "人脸ID：", item.id, "时间：", Date());
-        // 如果特征值匹配
         if (isMatch) {
             // 将用户ID添加到匹配的用户ID数组中
-            matchingUserIds.push(item.userId);
-            matchingFaceIds.push(item.id);
+            matchingUserIds.push(result[k].userId);
+            matchingFaceIds.push(result[k].id);
             // 增加匹配数量
             matchingCount++;
-            matchingUserIdsArray.push(item.userId);
-            
-            if(type==="register"){
-                  // 异步记录人脸识别匹配日志
-            try {
-                //  new Job("scripts.hv3.user.face.writeFaceTraceLog" 异步好像不生效
-                writeFaceTraceLog({
-                    type: type,
-                    userId: item.userId,
-                    faceId: item.id,
-                    recognize_data: item.recognize_data,
-                    face_img: item.face_img || null,
-                    current_user_recognize_data: inputFeatures,
-                    matchResult: isMatch,
-                    current_user_face_img: face_img
-                });
-            } catch (logError) {
-                console.error("启动异步日志记录失败:", logError.message);
-                // 不影响主流程，继续执行
-            }
-            }
+            matchingUserIdsArray.push(result[k].userId);
+            console.log("特征值匹配结果：", isMatch, "用户ID：", result[k].userId, "人脸ID：", result[k].id, "时间：", Date());
+            // if(type==="register"){
+            //       // 异步记录人脸识别匹配日志
+            // try {
+            //     //  new Job("scripts.hv3.user.face.writeFaceTraceLog" 异步好像不生效
+            //     writeFaceTraceLog({
+            //         type: type,
+            //         userId: item.userId,
+            //         faceId: item.id,
+            //         recognize_data: item.recognize_data,
+            //         face_img: item.face_img || null,
+            //         current_user_recognize_data: inputFeatures,
+            //         matchResult: isMatch,
+            //         current_user_face_img: face_img
+            //     });
+            // } catch (logError) {
+            //     console.error("启动异步日志记录失败:", logError.message);
+            //     // 不影响主流程，继续执行
+            // }
+            // }
           
         }
+      }
     });
+    
     // 返回匹配的用户ID数组和匹配数量
     return {
         userIds: matchingUserIds,
@@ -180,14 +252,44 @@ function recognize_face(faceServiceUrl, recognize_date, face_img = null, type = 
     };
 }
 
-
+function recreateFeatures(){
+    // 调用 searchData 函数获取所有记录
+    // 定义一个函数，用于调用 dataSearch 处理器获取所有记录的 recognize_data 值
+    try {
+        function searchImgData() {
+            // 调用 dataSearch 处理器，这里假设返回的数据格式与文档中描述的一致
+            let data = Process("models.hv3.face.detect.Get", { "select": ["face_img", "id", "userId"], "limit": 1000 });
+            return {
+                items: data,
+                total: data.length,
+            };
+        }
+        const allData = searchImgData();
+        //console.log("重建特征值获取到的人脸图片信息", allData);
+        allData.items?.forEach((item) => {
+            let faceInfo = getFaceInfoByRegisterPicture({ image: item.face_img });
+            //console.log("重建特征值faceInfo from getFaceInfoByRegisterPicture", faceInfo);
+            if (faceInfo.status === 200) {
+                let recognize_data = faceInfo.data.featureBase64;
+                //console.log("重建特征值recognize_data", recognize_data);
+                let userId = item.userId;
+                let id = item.id;
+                writeFaceInfoToDB({ userId, id, ...faceInfo.data.Data });
+            }
+        })
+        return Process("scripts.return.Success", null, "重建特征值成功")
+    } catch (e) {
+        return Process("scripts.return.Error", e.message, 404, "重建特征值失败")
+    }
+}
 // 人脸注册接口
 function faceRegister(params) {
     try {
         let { userId, id, ...data } = params;
         // 调用获取图片信息接口
+        //console.log("faceRegister", params);
         let faceInfo = getFaceInfoByRegisterPicture(data);
-
+        //console.log("faceInfo from getFaceInfoByRegisterPicture", faceInfo);
         if (faceInfo.status !== 200) {
             return faceInfo;
         }
@@ -196,19 +298,26 @@ function faceRegister(params) {
             return url;
         }
         // 判断人脸信息是否存在
-        let recognizeResult = recognize_face(url + "/CompareFaces", faceInfo.data.Infos[0].RecognizeData.join(","), faceInfo.data.Image, "register");
-        if (recognizeResult.count > 0 && !recognizeResult.userIds.includes(userId)) {
-            return Process("scripts.return.Error", null, 404, `人脸疑似已注册，请检查现有人员人脸信息，请勿重复注册。（人脸类似用户ID：${recognizeResult.userIds.join(",")}}）`)
+        //let recognizeResult = recognize_face(url + "/CompareFaces", faceInfo.data.Data.Infos[0].RecognizeData, faceInfo.data.Data.Image, "register");
+        //console.log("recognizeResult", recognizeResult);
+        //console.log("开始调用人脸识别搜索接口,faceInfo.data.Data.Image:",faceInfo.data.Data.Image);
+        let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", faceInfo.data.featureBase64);
+        //console.log("注册时已存在人脸recognizeResult", recognizeResult);
+        if (recognizeResult.score > 0.8){// && !recognizeResult.userIds.includes(userId)) {
+            return Process("scripts.return.Error", null, 404, `人脸疑似已注册，请检查现有人员人脸信息，请勿重复注册。（人脸类似用户ID：${recognizeResult.userId}}）`)
         }
         // 不存在则写入数据库
-        writeFaceInfoToDB({ userId, ...faceInfo.data });
-        // 存在则返回人脸信息
+        writeFaceInfoToDB({ userId, ...faceInfo.data.Data });
+        //console.log("开始调用注册接口,faceInfo.data.Data.Image:",faceInfo.data.Data.Image);
+        let registerResult = arcsoftFaceRegister(url + "/arcsoft/face/register", faceInfo.data.Data.Image, userId);
+        //console.log("注册registerResult", registerResult);
         return Process("scripts.return.Success", null, "人脸注册成功")
     } catch (e) {
-        return Process("scripts.return.Error", e.message?.data.message, 404, "人脸注册失败11")
+        return Process("scripts.return.Error", e.message, 404, "人脸注册失败11")
     }
 }
 
+  
 // 根据人脸ID 解绑人脸信息
 function unbindFaceInfoById(id) {
     try {
@@ -258,40 +367,107 @@ function unbindFaceInfoByUserId(userId) {
     }
 }
 
+function arcsoftFaceSearch(faceServiceUrl, face_img=null) {        
+        const url = faceServiceUrl;
+        // 定义请求体，通常是一个对象
+        const body = {
+            image: face_img
+        };
+        // 发送 POST 请求
+        try {
+            const response = Process("http.post", url, body);
+            //console.log('response:', response);
+            return response.data;
+        } catch (error) {
+            console.error('Error sending POST request:', error);
+            throw error;
+        }
+}
 
+function arcsoftFeatureSearch(faceServiceUrl, feature=null) {        
+        const url = faceServiceUrl;
+        // 定义请求体，通常是一个对象
+        const body = {
+            featureBase64: feature
+        };
+        // 发送 POST 请求
+        try {
+            const response = Process("http.post", url, body);
+            //console.log(' arcsoftFeatureSearch response:', response);
+            return response.data;
+        } catch (error) {
+            console.error('Error sending POST request:', error);
+            throw error;
+        }
+}
+
+function arcsoftFaceRegister(faceServiceUrl, face_img=null, userId=null) {        
+        const url = faceServiceUrl;
+        // 定义请求体，通常是一个对象
+        const body = {
+            image: face_img,
+            name: userId
+        };
+        // 发送 POST 请求
+        try {
+            const response = Process("http.post", url, body);
+            //console.log('response:', response);
+            return response.data;
+        } catch (error) {
+            console.error('Error sending POST request:', error);
+            throw error;
+        }
+}
 // 人脸登录
 
 function faceLogin(params) {
     try {
-        let { Image, Infos } = params;
+        //let newDate = new Date(); 
+        console.log("开始人脸识别登录时间",Date());
+        //let { Image, Infos } = params;
         // 比较用户
         let url = getFaceServiceUrl();
         if (typeof url !== 'string') {
             return url;
         }
         let { status, data } = getFaceInfoByRegisterPicture(params)
+        console.log("人脸识别登录getFaceInfoByRegisterPicture完成", Date());
+        //console.log("getFaceInfoByRegisterPicture status ,data",status, data);
         if (status !== 200) {
+            //console.log("获取人脸信息失败", data);
             return Process("scripts.return.Error", null, 404, "获取人脸信息失败");
         }
-
+        //console.log("开始获取recognizeResult",data);
         // 判断人脸信息是否存在
-        let recognizeResult = recognize_face(url + "/CompareFaces", data.Infos[0].RecognizeData.join(","), data.Image, "login");
-        if (recognizeResult.count > 0) {
+        //console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
+        //let recognizeResult = recognize_face(url + "/CompareFaces", data.Data.Infos[0].RecognizeData, data.Data.Image, "login");
+        let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", data.featureBase64);
+        console.log("登录搜索人脸特征arcsoftFeatureSearch完成", Date());
+        if (recognizeResult.score > 0.8) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
-            var userId = recognizeResult.userIds[0];
-            var faceId = recognizeResult.faceIds[0];
+            //var userId = recognizeResult.userIds[0];
+            //var faceId = recognizeResult.faceIds[0];
+            var userId = recognizeResult.name;
+            var faceId = recognizeResult.faceId;
+            //console.log("faceId, userId", faceId, userId);
+            console.log("开始调用人脸识别登录接口face_login",Date());
             const loginResult = face_login(faceId, userId);
+            console.log("人脸识别登录接口face_login调用完成",Date());
+            //console.log("人脸识别登录结果", loginResult);
             if (loginResult.message == "处理成功") {
                 //console.log('POST 请求成功:', response.data);
                 //this.props.data = response.data;
                 //yao_amis.logout(false);
                 //loginResult.status = 200;
                 //console.log(loginResult);
-                closeVideoStream();
+                //closeVideoStream();
+                console.log("正常结束人脸识别登录时间",Date());
                 return loginResult;
 
             }
         }
+        
+        console.log("结束人脸识别登录时间",Date());
         return Process("scripts.return.Error", null, 404, "用户未注册或人脸信息不匹配");
     } catch (e) {
         return Process("scripts.return.Error", e.message, 404, "人脸登录失败")
@@ -299,22 +475,22 @@ function faceLogin(params) {
 }
 
 function face_login(face_id, user_id) {
-    var userIdFromFace = Process("models.hv3.face.detect.get", {
-        select: [
-            "userId"
-        ],
-        wheres: [
-            { column: "id", value: face_id }
-        ],
-        limit: 1,
-    })[0].userId;
-    // console.log("userIdFromFace:", userIdFromFace, ",user_id", user_id);
-    if (userIdFromFace != user_id) {
-        throw new Exception(`用户id不正确！`);
-    } else {
+    // var userIdFromFace = Process("models.hv3.face.detect.get", {
+    //     select: [
+    //         "userId"
+    //     ],
+    //     wheres: [
+    //         { column: "id", value: face_id }
+    //     ],
+    //     limit: 1,
+    // })[0].userId;
+    // // console.log("userIdFromFace:", userIdFromFace, ",user_id", user_id);
+    // if (userIdFromFace != user_id) {
+    //     throw new Exception(`用户id不正确！`);
+    // } else {
 
-        return Process("scripts.amis.user.LoginById", userIdFromFace);
-    }
+        return Process("scripts.amis.user.LoginById", user_id);
+    //}
 
 }
 

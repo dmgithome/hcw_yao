@@ -140,6 +140,17 @@
       }
     },
     {
+      "label": "读取人脸缓存",
+      "path": "/cacheFace",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.cacheFace",
+      "in": [ ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "根据ID解绑人脸",
       "path": "/deleteFaceInfo",
       "method": "POST",
@@ -182,6 +193,19 @@
       "method": "POST",
       "process": "scripts.hv3.user.face.closeVideoStream",
       "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据数据库中的人脸图片重新生成特征值",
+      "path": "/recreateFeatures",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.recreateFeatures",
+      "in": [
+       
+      ],
       "out": {
         "status": 200,
         "type": "application/json"

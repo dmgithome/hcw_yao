@@ -113,7 +113,7 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
             data.overTimeNumber = count[0].num;
         }
 
-        console.log('data:', data);
+        //console.log('data:', data);
         return Process('scripts.return.Success', data, '统计成功');
 
     } catch (e) {
