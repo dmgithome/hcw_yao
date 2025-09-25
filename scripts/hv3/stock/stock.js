@@ -1516,6 +1516,7 @@ function createTakeAndReturnLog(params) {
           userName: userName, // 操作用户
           deptName: deptName, // 科室名称
           timestamp: closeDoorTime
+          
         })) :// 将RFID转换成字符串每个RFID件用逗号隔开
           takeList.reduce((pre, cur) => {
             return pre === "" ? "" + cur.rfid : pre + "," + cur.rfid;
@@ -1601,14 +1602,15 @@ function createTakeAndReturnLog(params) {
               consumeType: item.consumeType, // 取用
               createTime: item?.createTime, // 操作时间
               deptName: item?.deptName, // 科室名称
-              patientId: item?.patientId, // 患者ID
-              patientName: item?.patientName, // 患者姓名
+              patientId: surgeryInfo?.patientId, // 患者ID
+              patientName: surgeryInfo?.patientName, // 患者姓名
               sdCode: item.sdCode, // 智能柜编码
-              surgeryCode: item?.surgeryCode, // 手术编码
-              surgeryId: item?.surgeryId, // 手术ID
+              surgeryCode: surgeryInfo?.surgeryCode, // 手术编码
+              surgeryId: surgeryId, // 手术ID
               userName: item?.userName, // 操作用户
               timestamp: item.timestamp, // 操作时间
-              rfid: item.rfid
+              rfid: item.rfid,
+
             })
           }
         });
