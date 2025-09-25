@@ -1586,7 +1586,7 @@ function createTakeAndReturnLog(params) {
               consumeType: record.consumeType, // 取用
               createTime: record.createTime, // 操作时间
               deptName: record.deptName, // 科室名称
-              patientId: record.patientId, // 患者ID
+              patientId: record.pentientId , // 患者ID
               patientName: record.patientName, // 患者姓名
               sdCode: record.sdCode, // 智能柜编码
               surgeryCode: record.surgeryCode, // 手术编码
@@ -1602,7 +1602,7 @@ function createTakeAndReturnLog(params) {
               consumeType: item.consumeType, // 取用
               createTime: item?.createTime, // 操作时间
               deptName: item?.deptName, // 科室名称
-              patientId: surgeryInfo?.patientId, // 患者ID
+              patientId: surgeryInfo?.pentientId, // 患者ID
               patientName: surgeryInfo?.patientName, // 患者姓名
               sdCode: item.sdCode, // 智能柜编码
               surgeryCode: surgeryInfo?.surgeryCode, // 手术编码
