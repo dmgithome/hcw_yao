@@ -393,7 +393,7 @@ function arcsoftFeatureSearch(faceServiceUrl, feature=null) {
         // 发送 POST 请求
         try {
             const response = Process("http.post", url, body);
-            console.log(' arcsoftFeatureSearch response:', response);
+            //console.log(' arcsoftFeatureSearch response:', response);
             return response.data;
         } catch (error) {
             console.error('Error sending POST request:', error);
@@ -442,7 +442,7 @@ function faceLogin(params) {
         //console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
         //let recognizeResult = recognize_face(url + "/CompareFaces", data.Data.Infos[0].RecognizeData, data.Data.Image, "login");
         let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", data.featureBase64);
-        console.log("登录搜索人脸特征arcsoftFeatureSearch完成", Date(),recognizeResult);
+        console.log("登录搜索人脸特征arcsoftFeatureSearch完成", Date());
         if (recognizeResult.score > 0.8) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
             //var userId = recognizeResult.userIds[0];
