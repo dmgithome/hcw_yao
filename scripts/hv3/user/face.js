@@ -49,16 +49,19 @@ function getFaceInfoByRegisterPicture(params) {
     const headers = {
         "Content-Type": "application/json",
     };
+    //console.log("getFaceInfoByRegisterPicture params:", params);
+    // const body = {
+    //   "image": params.image      
+    // }
     try {
         //console.log("url", url+ "/get_first_face");
 
         // // /getMainCabinetInfo  post
         //console.log("post get_first_face");
-        let res = Process("http.post", url + "/get_first_face", params, null, null, headers);
-        //console.log("未检测到人脸res", "res.data",res.data,"res.code",res.code, "res.data.Message",res.data.Message);
-        if (res && res.code === 200 && res.data.Message ===
-            "Success") {
-            //console.log("检测到人脸res", res);
+        let res = Process("http.post", url + "/arcsoft/face/detect-feature", params, null, null, headers);
+        //console.log("/arcsoft/face/detect-feature结果", "res.data",res.data,"res.code",res.code, "res.data.Message",res.data.Message);
+        if (res && res.code === 200)// && res.data.Message ===            "Success") 
+          {  //console.log("检测到人脸res", res);
             return Process('scripts.return.Success', res.data, "获取人脸信息成功");
         }
         return Process('scripts.return.Error', res.data?.Message || "获取人脸信息失败", 404, "获取人脸信息失败2");
@@ -267,7 +270,7 @@ function recreateFeatures(){
             let faceInfo = getFaceInfoByRegisterPicture({ image: item.face_img });
             //console.log("重建特征值faceInfo from getFaceInfoByRegisterPicture", faceInfo);
             if (faceInfo.status === 200) {
-                let recognize_data = faceInfo.data.Data.Infos[0].RecognizeData;
+                let recognize_data = faceInfo.data.featureBase64;
                 //console.log("重建特征值recognize_data", recognize_data);
                 let userId = item.userId;
                 let id = item.id;
@@ -298,7 +301,7 @@ function faceRegister(params) {
         //let recognizeResult = recognize_face(url + "/CompareFaces", faceInfo.data.Data.Infos[0].RecognizeData, faceInfo.data.Data.Image, "register");
         //console.log("recognizeResult", recognizeResult);
         //console.log("开始调用人脸识别搜索接口,faceInfo.data.Data.Image:",faceInfo.data.Data.Image);
-        let recognizeResult =arcsoftFaceSearch(url + "/arcsoft/face/search", faceInfo.data.Data.Image);
+        let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", faceInfo.data.featureBase64);
         //console.log("注册时已存在人脸recognizeResult", recognizeResult);
         if (recognizeResult.score > 0.8){// && !recognizeResult.userIds.includes(userId)) {
             return Process("scripts.return.Error", null, 404, `人脸疑似已注册，请检查现有人员人脸信息，请勿重复注册。（人脸类似用户ID：${recognizeResult.userId}}）`)
@@ -390,7 +393,7 @@ function arcsoftFeatureSearch(faceServiceUrl, feature=null) {
         // 发送 POST 请求
         try {
             const response = Process("http.post", url, body);
-            //console.log('response:', response);
+            console.log(' arcsoftFeatureSearch response:', response);
             return response.data;
         } catch (error) {
             console.error('Error sending POST request:', error);
@@ -428,6 +431,7 @@ function faceLogin(params) {
             return url;
         }
         let { status, data } = getFaceInfoByRegisterPicture(params)
+        console.log("人脸识别登录getFaceInfoByRegisterPicture完成", Date());
         //console.log("getFaceInfoByRegisterPicture status ,data",status, data);
         if (status !== 200) {
             //console.log("获取人脸信息失败", data);
@@ -437,8 +441,8 @@ function faceLogin(params) {
         // 判断人脸信息是否存在
         //console.log("开始获取,data.Infos[0].RecognizeData,data.Image", data.Data.Infos[0].RecognizeData,data.Data.Image);
         //let recognizeResult = recognize_face(url + "/CompareFaces", data.Data.Infos[0].RecognizeData, data.Data.Image, "login");
-        let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", data.Data.Infos[0].RecognizeData);
-        console.log("登录搜索人脸特征arcsoftFeatureSearch完成", Date());
+        let recognizeResult =arcsoftFeatureSearch(url + "/arcsoft/face/search-feature", data.featureBase64);
+        console.log("登录搜索人脸特征arcsoftFeatureSearch完成", Date(),recognizeResult);
         if (recognizeResult.score > 0.8) {
             // 如果找到唯一匹配的用户，提取user_id和face_id
             //var userId = recognizeResult.userIds[0];
