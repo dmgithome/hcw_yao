@@ -76,7 +76,7 @@ function getTimeoutUnreturnedConsumablesByCondition(params) {
   if (date && date.length === 2) {
     wheres += ` AND a.created_at BETWEEN '${date[0]} 00:00:00' AND '${date[1]} 23:59:59'`;
   }
-  console.log("wheres:", wheres);
+  //console.log("wheres:", wheres);
   const query = new Query("default");
   const sql = `select a.*,c.name as cabinetName from inventory a left join cabinet c on a.cabinetID=c.id ${wheres} order by a.created_at desc`;
   //tod
@@ -132,7 +132,7 @@ function getTimeoutUnreturnedConsumablesByCondition(params) {
   if (userID) {
     //过滤
     let res = resData.filter((item) => item.userID == userID);
-    console.log("res:", res.length);
+    //console.log("res:", res.length);
     return res;
   }
 
