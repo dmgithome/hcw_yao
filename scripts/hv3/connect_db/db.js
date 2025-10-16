@@ -6,7 +6,7 @@ function getPendingInboundOrder(beginDate) {
     var query = new Query("spd_view"); //可以指定不同的数据库connector
     const _data = query.Get({
       sql: {
-        stmt: "SELECT * FROM view_pendinginboundorder WHERE createTime > ?",
+        stmt: "SELECT CODE as code,NAME as name,rfid, BATCH as batch,EXPIRY_DATE as expiryDate, PRODUCTION_DATE as productionDate, ORDER_CODE as orderNo, NUM as quantity,UNIT as unit,SPEC as spec FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ?",
         args: [beginDate],
       },
     });
@@ -26,7 +26,7 @@ function getPendingReturnOrder(startDate) {
   var query = new Query("spd_view"); //可以指定不同的数据库connector
   const _data = query.Get({
     sql: {
-      stmt: "SELECT * FROM view_returnorder WHERE createTime > ?",
+      stmt: "SELECT ORDER_CODE as orderNo,JSON_ARRAYAGG(rfid) as rfids FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ? GROUP BY ORDER_CODE",
       args: [startDate],
     },
   });
@@ -40,7 +40,7 @@ function getConsumableLog(lastTime) {
 
     const data = query.Get({
       sql: {
-        stmt: "SELECT * FROM spd_view_expend WHERE CREAT_TIME > ?",
+        stmt: "SELECT CODE as code, RFID as code,TYPE as type FROM spd_view_expend_forhcw WHERE CREATE_TIME > ?",
         args: [lastTime],
       },
     });
@@ -51,12 +51,6 @@ function getConsumableLog(lastTime) {
   }
 }
 
-function test1() {
-  let _data = getConsumableLog();
-}
-function test() {
-  let _data = getPendingInboundOrder({ id: 1, rfid: "202405212327250009" });
-}
 // mock数据
 function mockData() {
   return [
@@ -201,4 +195,10 @@ function mockData() {
       unit: "个",
     },
   ];
+}
+
+// 测试：getPendingInboundOrder
+function test_getPendingInboundOrder() {
+  const result = getPendingInboundOrder("2025-10-21 00:00:00"); // 替换为实际的开始日期
+  return result;
 }
