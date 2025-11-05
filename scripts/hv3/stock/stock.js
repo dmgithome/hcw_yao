@@ -2522,40 +2522,18 @@ function hasOrderOutbound(params) {
       });
     }
 
-    // 向spd 提交有单退库数据
-    const createTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-    if (!sdCode) {
-      log.Error("未查询到智能柜绑定信息,向spd提交有单信息终止");
-    } else {
-      // 向 spd 提交数据
-      let userName = Process("models.admin.user.Find", params.userID, {
-        select: ["name"],
-      })?.name;
-      let cabinet = Process("models.hv3.cabinet.cabinet.Find", cabinetID, {})
-
-
-      const spdParams = {
-        sdCode: sdCode,
-        username: userName || "",
-        createTime: createTime,
-        reason: params?.reason || "",
-        orderNo: params?.orderNo || "",
-        data: [
-          {
-            cabinetCode: cabinet?.macAddress || "",
-            rfids: items.reduce((pre, cur) => {
-              return pre == "" ? cur.rfid : pre + "," + cur.rfid
-            }, "")
-          }
-        ]
+    // 向spd 提交有单退库数据（根据业务策略关闭）
+    try {
+      const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
+      const disabled = (cfg.disableHasOrderSpdPush === true) || (cfg.disableHasOrderSpdPush === 1) || (cfg.disableHasOrderSpdPush === "true");
+      if (disabled || cfg.disableHasOrderSpdPush === undefined) {
+        log.Info("%v", "有单退库SPD推送已关闭，跳过外部上报");
+      } else {
+        // 占位：如需恢复时再补回具体构造与调用
+        log.Info("%v", "有单退库SPD推送开关为开启，但根据策略当前不推送（占位）");
       }
-
-      const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderOutboundRecordToSpd", spdParams);
-
-      log.Info("%v", " 向spd提交有单信息 提交结果》》》" + JSON.stringify(spdResult));
-
-
+    } catch (e) {
+      log.Error("有单退库SPD推送关闭检查异常:%v", e.message);
     }
 
 

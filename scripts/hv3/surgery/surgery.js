@@ -45,6 +45,9 @@ function getOperatingRoomList() {
     // 从operating_room表查询所有术间信息
     const surgeryRooms = Process("models.hv3.surgery.operating_room.Get", {
       select: ["id", "name"],
+      wheres: [
+        { column: "is_deleted", value: false }
+      ],
       orders: [{ column: "id", type: "asc" }]
     });
     
@@ -75,12 +78,58 @@ function addOperatingRoom(params) {
     
     // 创建新记录
     const result = Process("models.hv3.surgery.operating_room.Create", {
-      name: params.name
+      name: params.name,
+      is_deleted: false
     });
     return Process("scripts.return.Success", result, "新增术间信息成功");
   } catch (e) {
     console.log("新增术间信息失败:", e.message);
     return Process("scripts.return.Error", null, 400, `新增术间信息失败: ${e.message}`);
+  }
+}
+
+// 更新术间信息
+function updateOperatingRoom(params) {
+  try {
+    if (!params || !params.id) {
+      throw new Error("缺少必要参数 id");
+    }
+    if (!params.name) {
+      throw new Error("缺少必要参数 name");
+    }
+
+    // 检查是否存在同名（排除自身）
+    const dupList = Process("models.hv3.surgery.operating_room.Get", {
+      wheres: [ { column: "name", value: params.name } ]
+    });
+    const dup = dupList && dupList.find && dupList.find(r => r.id !== params.id);
+    if (dup) {
+      throw new Error("术间名称已存在");
+    }
+
+    const rs = Process("models.hv3.surgery.operating_room.Update", params.id, {
+      name: params.name
+    });
+    return Process("scripts.return.Success", rs, "更新术间信息成功");
+  } catch (e) {
+    console.log("更新术间信息失败:", e.message);
+    return Process("scripts.return.Error", null, 400, `更新术间信息失败: ${e.message}`);
+  }
+}
+
+// 软删除术间信息
+function deleteOperatingRoom(params) {
+  try {
+    if (!params || !params.id) {
+      throw new Error("缺少必要参数 id");
+    }
+    const rs = Process("models.hv3.surgery.operating_room.Update", params.id, {
+      is_deleted: true
+    });
+    return Process("scripts.return.Success", rs, "删除术间信息成功（软删除）");
+  } catch (e) {
+    console.log("删除术间信息失败:", e.message);
+    return Process("scripts.return.Error", null, 400, `删除术间信息失败: ${e.message}`);
   }
 }
 

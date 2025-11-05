@@ -1,0 +1,83 @@
+{
+  "type": "page",
+  "title": "术间管理",
+  "body": {
+    "type": "crud",
+    "syncLocation": false,
+    "api": {
+      "method": "get",
+      "url": "/api/hv3/surgery/getOperatingRoomList"
+    },
+    "perPage": 20,
+    "headerToolbar": [
+      "reload",
+      {
+        "type": "button",
+        "label": "新增术间",
+        "level": "primary",
+        "actionType": "dialog",
+        "dialog": {
+          "title": "新增术间",
+          "body": {
+            "type": "form",
+            "api": {
+              "method": "post",
+              "url": "/api/hv3/surgery/addOperatingRoom"
+            },
+            "body": [
+              {
+                "type": "input-text",
+                "name": "name",
+                "label": "术间名称",
+                "required": true,
+                "placeholder": "请输入术间名称"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "columns": [
+      { "name": "id", "label": "ID", "type": "text", "width": 80 },
+      { "name": "name", "label": "术间名称", "type": "text" },
+      {
+        "type": "operation",
+        "label": "操作",
+        "buttons": [
+          {
+            "type": "button",
+            "label": "编辑",
+            "actionType": "dialog",
+            "dialog": {
+              "title": "编辑术间",
+              "body": {
+                "type": "form",
+                "api": {
+                  "method": "post",
+                  "url": "/api/hv3/surgery/updateOperatingRoom"
+                },
+                "body": [
+                  { "type": "input-text", "name": "id", "label": "ID", "readOnly": true },
+                  { "type": "input-text", "name": "name", "label": "术间名称", "required": true }
+                ]
+              }
+            }
+          },
+          {
+            "type": "button",
+            "label": "删除",
+            "level": "danger",
+            "actionType": "ajax",
+            "confirmText": "确认要删除该术间吗？将进行软删除",
+            "api": {
+              "method": "post",
+              "url": "/api/hv3/surgery/deleteOperatingRoom",
+              "data": { "id": "${id}" }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+

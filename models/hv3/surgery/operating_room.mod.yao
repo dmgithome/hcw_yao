@@ -17,6 +17,13 @@
       "name": "name",
       "type": "string",
       "length": 255
+    },
+    {
+      "label": "软删除",
+      "name": "is_deleted",
+      "type": "boolean",
+      "default": false,
+      "comment": "软删除标记：true已删除，false正常"
     }
   ],
   "option": {

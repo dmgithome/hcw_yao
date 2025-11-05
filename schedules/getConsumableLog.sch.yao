@@ -1,6 +1,6 @@
 {
-  "name": "每天凌晨1点获取一次消耗单，按设定的间隔时间从spd获取商品消耗记录",
+  "name": "每1分钟执行一次检查，按设定的间隔时间从spd获取商品消耗记录",
   "process": "scripts.hv3.schedules.consume.Get",
-  "schedule": "0 17 * * * *",
+  "schedule": "*/1 * * * *",
   "args": []
 }

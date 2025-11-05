@@ -325,120 +325,35 @@ function hasOrderAddStock(params) {
     // Process("scripts.hv3.stock.stock.checkDictionaryID");
     // Process("scripts.hv3.stock.stock.updateExpiryStatus");
 
-    //向spd提交无单上架信息
+    //向spd提交无单上架信息（根据业务策略关闭）
     if (type === "noOrder" && successList.length > 0) {
-      log.Info("无单入库，入库信息发送给spd");
-      console.log("无单入库，入库信息发送给spd");
-      const rifds = items.map((item) => item.rfid).join(",");
-      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-      if (!sdCode) {
-        console.log("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
-        log.Error("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
-      } else {
-        const cabinetID = items[0].cabinetID;
-        let cabinetCode = "";
-        if (cabinetID) {
-          const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
-            wheres: [{ column: "id", value: cabinetID }],
-          })[0];
-          if (cabinet) {
-            cabinetCode = cabinet.macAddress || "";
-          }
+      try {
+        const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
+        const disabled = (cfg.disableNoOrderSpdPush === true) || (cfg.disableNoOrderSpdPush === 1) || (cfg.disableNoOrderSpdPush === "true");
+        if (disabled || cfg.disableNoOrderSpdPush === undefined) {
+          log.Info("%v", "无单入库SPD推送已关闭，跳过外部上报");
+        } else {
+          log.Info("%v", "无单入库SPD推送开关为开启，但根据策略当前不推送（占位）");
         }
-        const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-        const spdParams = {
-          sdCode, cabinetCode, createDate, rifds, userName
-        }
-        console.log("无单入库，向spd提交无单上架的参数：", JSON.stringify(spdParams));
-        log.Info("%v", " 无单入库 向spd提交无单上架的参数：" + JSON.stringify(spdParams));
-        const spdResult = Process("scripts.hv3.spd.dataToSpd.inboundRecordToSpd", spdParams);
-        log.Info("%v", " 向spd提交入库上架记录 结果》》》" + JSON.stringify(spdResult));
+      } catch (e) {
+        log.Error("无单入库SPD推送关闭检查异常:%v", e.message);
       }
     }
-    //向spd提交有单上架信息
+    //向spd提交有单上架信息（根据业务策略关闭）
     else if (type === "hasOrder" && successList.length > 0) {
-      log.Info("有单入库，入库信息发送给spd");
-      console.log("有单入库，入库信息发送给spd");
-
-      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-      if (!sdCode) {
-        console.log("未查询到智能柜绑定信息,向spd提交有单上架信息终止");
-        log.Error("未查询到智能柜绑定信息,向spd提交有单上架信息终止");
-      }else {
-        //1.从pending_inbound_order表查询rfid对应的订单号
-        const orderRecords = Process("models.hv3.stock.pending_inbound_order.Get", {
-          wheres: [
-            { column: "rfid", value: allRfids, op: "in" },
-            { column: "type", value: "completed" }
-          ],
-          select: ["orderNo", "rfid"]
-        });
-        console.log("orderRecords", orderRecords);
-
-        // 获取所有items 中的cabinetID
-        const cabinetIds = items.map((item) => item.cabinetID);
-        console.log("cabinetIDs", cabinetIds);
-        // 去重
-        const uniqueCabinetIds = [...new Set(cabinetIds)];
-        console.log("uniqueCabinetIds", uniqueCabinetIds);
-        // 3. 批量从智能柜表查询智能柜编码
-        const cabinetMap = {};
-        const cabinetRecords = Process("models.hv3.cabinet.cabinet.Get", {
-          wheres: [{ column: "id", value: uniqueCabinetIds, op: "in" }],
-          select: ["id", "macAddress"]
-        });
-        cabinetRecords.forEach(cabinet => {
-          cabinetMap[cabinet.id] = cabinet.macAddress || "unknown";
-        });
-        console.log("cabinetMap", cabinetMap);
-
-
-
-        // 2. 按orderNo和cabinetID分组rfids
-        const orderMap = {};
-
-        orderRecords.forEach(record => {
-          const { rfid, cabinetID, orderNo } = record;
-
-          if (!orderNo) {
-            console.warn("未找到rfid对应的订单号:", rfid);
-            return; // 跳过无订单号的记录
-          }
-          console.log("orderNo", orderNo);
-
-
-          if (!orderMap[orderNo]) {
-            orderMap[orderNo] = { orderNo, data: {} };
-          }
-
-
-          const cabinetCode = cabinetMap[cabinetIds] || "unknown";
-
-          if (!orderMap[orderNo].data[cabinetCode]) {
-            orderMap[orderNo].data[cabinetCode] = [];
-          }
-          orderMap[orderNo].data[cabinetCode].push(rfid);
-        });
-        console.log("orderMap", orderMap);
-
-        // 3. 构建最终orders数组
-        const orders = Object.values(orderMap).map(order => ({
-          orderNo: order.orderNo,
-          data: Object.entries(order.data).map(([cabinetCode, rfidList]) => ({
-            cabinetCode,
-            rfids: rfidList.join(",")
-          }))
-        }));
-        const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-        console.log("orders", orders);
-
-        const spdParams = {
-          sdCode, userName, createDate, orders
+      try {
+        const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
+        const disabled = (cfg.disableHasOrderSpdPush === true) || (cfg.disableHasOrderSpdPush === 1) || (cfg.disableHasOrderSpdPush === "true");
+        if (disabled || cfg.disableHasOrderSpdPush === undefined) {
+          // 默认视为关闭，直接跳过推送
+          log.Info("%v", "有单入库SPD推送已关闭，跳过外部上报");
+        } else {
+          // 兼容：若未来开启再恢复（保留最小逻辑占位，不构造orders以免误推）
+          log.Info("%v", "有单入库SPD推送开关为开启，但已根据策略禁止构建和推送（占位）");
         }
-        console.log("有单入库，向spd提交有单上架的参数：", JSON.stringify(spdParams));
-        log.Info("%v", " 有单入库 向spd提交有单上架的参数：" + JSON.stringify(spdParams));
-        const spdResult = Process("scripts.hv3.spd.dataToSpd.hasOrderInboundRecordToSpd", spdParams);
-        log.Info("%v", " 向spd提交有单入库上架记录 结果》》》" + JSON.stringify(spdResult));
+      } catch (e) {
+        // 任何异常也不影响主流程
+        log.Error("有单入库SPD推送关闭检查异常:%v", e.message);
       }
     }
 

@@ -6,6 +6,15 @@
     "guard": "bearer-jwt",
     "paths": [
         {
+            "label": "一键添加库存耗材到本地字典",
+            "method": "POST",
+            "path": "/syncInventoryToLocalDictionary",
+            "description": "从库存中收集唯一code，匹配所有耗材字典并批量添加至本地耗材字典（默认全量）",
+            "process": "scripts.hv3.dictionary.location.syncFromInventory",
+            "in": [":payload"],
+            "out": { "status": 200, "type": "application/json" }
+        },
+        {
             "label": "获取所有耗材字典信息",
             "method": "POST",
             "path": "/getAllConsumables",

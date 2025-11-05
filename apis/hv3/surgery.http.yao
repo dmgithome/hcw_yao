@@ -42,6 +42,34 @@
                 "status": 200,
                 "type": "application/json"
             }
+        },
+        {
+            "label": "更新术间信息",
+            "method": "POST",
+            "path": "/updateOperatingRoom",
+            "description": "更新术间信息",
+            "process": "scripts.hv3.surgery.surgery.updateOperatingRoom",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "删除术间信息(软删除)",
+            "method": "POST",
+            "path": "/deleteOperatingRoom",
+            "description": "软删除术间信息",
+            "process": "scripts.hv3.surgery.surgery.deleteOperatingRoom",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
         }
     ]
 }

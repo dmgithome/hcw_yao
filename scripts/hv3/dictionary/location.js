@@ -3,6 +3,73 @@
  * @author zlr
  */
 
+// 从库存汇总唯一 code，匹配所有耗材字典并走自动添加链路批量落入本地字典
+function syncFromInventory(params) {
+  try {
+    // 1) 收集库存唯一 code（默认全量，不做过滤）
+    const query = new Query("default");
+    const inv = query.Get({
+      model: "hv3.stock.inventory",
+      select: ["code"],
+      wheres: [
+        // 仅在库/出库以外的有效记录才有意义；如需扩大范围，可去掉 type 条件
+        { column: "code", op: "ne", value: null }
+      ],
+      limit: 500000
+    }) || [];
+
+    const codes = Array.from(new Set(inv.map(i => i.code).filter(Boolean)));
+    if (codes.length === 0) {
+      return Process("scripts.return.Success", { added: 0, skipped: 0, notMatched: 0, samples: [] }, "无可添加的库存耗材");
+    }
+
+    // 2) 批量查询 All 字典，按 subCode 命中
+    const allDict = Process("models.hv3.dictionary.all.Get", {
+      wheres: [{ column: "subCode", value: codes, op: "in" }],
+      select: ["id", "subCode"],
+      limit: 500000
+    }) || [];
+
+    if (allDict.length === 0) {
+      return Process("scripts.return.Success", { added: 0, skipped: 0, notMatched: codes.length, samples: codes.slice(0, 20) }, "库存中的code未在所有耗材字典中命中");
+    }
+
+    // 3) 构造 idLists 走既有自动添加链路
+    const idLists = allDict.map(d => ({ id: d.id, code: d.subCode }));
+
+    // 批处理避免 payload 过大（与 addLocalStockDict 兼容一次性处理）
+    const BATCH = 1000;
+    let added = 0, skipped = 0, notFound = 0;
+    for (let i = 0; i < idLists.length; i += BATCH) {
+      const batch = idLists.slice(i, i + BATCH);
+      const ret = Process("scripts.hv3.dictionary.location.addLocalStockDict", { idLists: batch });
+      // addLocalStockDict 返回字符串或Success对象，做容错解析
+      const text = typeof ret === 'string' ? ret : (ret?.message || "");
+      // 解析数字（兼容中英文提示格式）：成功/跳过/未找到
+      const m = (text || "").match(/成功添加\s+(\d+)\s+个.*?跳过\s+(\d+)\s+个.*?(\d+)\s+个/);
+      if (m) {
+        added += Number(m[1] || 0);
+        skipped += Number(m[2] || 0);
+        notFound += Number(m[3] || 0);
+      }
+    }
+
+    // 4) 未命中 All 的 code 统计
+    const matchedSet = new Set(allDict.map(d => d.subCode));
+    const notMatchedList = codes.filter(c => !matchedSet.has(c));
+
+    return Process("scripts.return.Success", {
+      added,
+      skipped,
+      notMatched: notMatchedList.length,
+      samples: notMatchedList.slice(0, 20)
+    }, "请求成功");
+  } catch (e) {
+    log.Error("%v", "同步库存到本地字典失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
 // 向本地耗材字典中添加耗材
 function addLocalStockDict(params) {
   try {
