@@ -36,6 +36,29 @@ function getPendingInboundOrderByRfid(rfid) {
   }
 }
 
+// —— 工具函数：只做字符串形态规范化（不做时区换算）——
+function normalizeTimeString(str) {
+  if (!str) return str;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) return String(str).substring(0, 19);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
+    try {
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        const Y = d.getFullYear();
+        const Mo = (d.getMonth() + 1).toString().padStart(2, '0');
+        const D = d.getDate().toString().padStart(2, '0');
+        const H = d.getHours().toString().padStart(2, '0');
+        const Mi = d.getMinutes().toString().padStart(2, '0');
+        const S = d.getSeconds().toString().padStart(2, '0');
+        return `${Y}-${Mo}-${D} ${H}:${Mi}:${S}`;
+      }
+    } catch {}
+    const s = String(str).replace('T', ' ');
+    return s.replace(/Z$/, '').substring(0, 19);
+  }
+  return String(str);
+}
+
 // 从视图中获取待上架耗材信息
 function getPendingInboundOrderFromView(startDate) {
   try {
@@ -310,13 +333,20 @@ function updatePendingInboundOrder(startDate) {
     //按第三方接口还是诺浦接口获取
     const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取上架单");
 
+    // 预取 sysconfig id（用于事务推进）
+    const sysconfigObj = Process("models.hv3.setting.sysconfig.Get", {
+      wheres: [{ column: "name", value: "lastupdatependingorderdate" }],
+      limit: 1,
+    })[0];
+
     if (spdtype == 0) {
       //调用诺诺接口
-      let _data = getPendingInboundOrderFromView(startDate);
-      if (_data.status === 200) {
-        if (_data.data.length > 0) {
-          return createPendingInboundOrder(_data.data);
-        }
+      let resp = getPendingInboundOrderFromView(startDate);
+      if (resp.status === 200 && resp.data.length > 0) {
+        const rows = resp.data.map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }));
+        const payload = { rows, sysconfigId: sysconfigObj?.id, sysconfigName: 'lastupdatependingorderdate' };
+        Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
+        return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
       }
     } else {
       //调用第三方spd接口
@@ -333,10 +363,11 @@ function updatePendingInboundOrder(startDate) {
       };
 
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
-      if (response.code == 200) {
-        if (response.data.length > 0) {
-          return createPendingInboundOrder(response.data);
-        }
+      if (response.code == 200 && response.data.length > 0) {
+        const rows = response.data.map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }));
+        const payload = { rows, sysconfigId: sysconfigObj?.id, sysconfigName: 'lastupdatependingorderdate' };
+        Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
+        return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
       }
     }
 
@@ -578,5 +609,3 @@ function clearPendingInboundOrder() {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-
-

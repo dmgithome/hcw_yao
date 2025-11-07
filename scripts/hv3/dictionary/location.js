@@ -9,7 +9,7 @@ function syncFromInventory(params) {
     // 1) 收集库存唯一 code（默认全量，不做过滤）
     const query = new Query("default");
     const inv = query.Get({
-      model: "hv3.stock.inventory",
+      from: "inventory",
       select: ["code"],
       wheres: [
         // 仅在库/出库以外的有效记录才有意义；如需扩大范围，可去掉 type 条件

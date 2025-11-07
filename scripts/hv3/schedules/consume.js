@@ -38,8 +38,11 @@ function Get() {
       }
     }
 
-    //格式化时间
-    lastTime = formatLastUpdateTime(lastTime);
+    // 规范化时间字符串（不做时区换算）并应用回看窗口
+    // 仅做形态处理：T->空格、截断到秒
+    const LOOKBACK_MINUTES = 5; // 可按需调整
+    lastTime = normalizeTimeString(lastTime);
+    const queryBegin = subtractMinutesString(lastTime, LOOKBACK_MINUTES);
     log.Info(`系统设定按间隔${consumeInterval}分钟获取消耗单时间到，开始获取消耗单，上次更新时间${lastTime}`);
 
     // 优化：预先获取接口配置和绑定信息
@@ -49,7 +52,7 @@ function Get() {
     if (spdtype == 0) {
       //调用诺浦接口
       console.log("使用诺浦接口获取消耗单日志");
-      const res = Process("scripts.hv3.connect_db.db.getConsumableLog", lastTime);
+      const res = Process("scripts.hv3.connect_db.db.getConsumableLog", queryBegin);
       if (res && res.length > 0) {
         consumableLog = res;
         console.log(`从诺浦接口获取到 ${res.length} 条消耗日志`);
@@ -67,7 +70,7 @@ function Get() {
       }
 
       // 优化：参数构建
-      const params = lastTime ? { beginDate: lastTime, sdCode: sdCode } : { sdCode: sdCode };
+      const params = lastTime ? { beginDate: queryBegin, sdCode: sdCode } : { sdCode: sdCode };
       console.log("SPD接口请求参数:", params);
 
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
@@ -89,23 +92,32 @@ function Get() {
 
     if (consumableLog && consumableLog.length > 0) {
       const latestTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+      const latestTimeNorm = normalizeTimeString(latestTime);
 
       // 优化：数据预处理和验证
       const validConsumableLog = consumableLog.filter(item =>
-        item && item.rfid && (item.code || item.createTime || item.consumeType)
+        item && item.rfid && (item.eventTime || item.createTime)
       );
 
       if (validConsumableLog.length !== consumableLog.length) {
-        console.log(`过滤无效数据: 原始${consumableLog.length}条，有效${validConsumableLog.length}条`);
+        // 不再做兜底：任何缺少事件时间的记录直接报错，避免推进游标造成漏数
+        throw new Error(`存在缺少事件时间(eventTime/createTime)的记录: 原始${consumableLog.length}条，有效${validConsumableLog.length}条`);
       }
 
       // 优化：使用更高效的数据转换
-      const addConsumableLog = validConsumableLog.map((item) => ({
-        code: item.code || '',
-        rfid: item.rfid,
-        creat_time: item.createTime || latestTime,
-        type: item.consumeType || '',
-      }));
+      const addConsumableLog = validConsumableLog.map((item) => {
+        const rawTs = item.eventTime || item.createTime;
+        const ts = normalizeTimeString(rawTs);
+        if (!ts) {
+          throw new Error(`缺少事件时间(eventTime/createTime)或格式异常, rfid=${item.rfid || ''}`);
+        }
+        return {
+          code: item.code || '',
+          rfid: item.rfid,
+          creat_time: ts,
+          type: item.consumeType ?? item.type ?? 0,
+        }
+      });
 
       //处理库存表中消耗商品，已消耗耗材要删除
       const handleCount = delInventoryByConsumableLog(consumableLog);
@@ -138,61 +150,37 @@ function Get() {
 
         console.log(`消耗日志去重结果: 原始${addConsumableLog.length}条，去重后${newRecords.length}条`);
 
-        // 批量插入新记录（分块处理，每次最多1800条）
+        // 事务内：批量/降级插入 + 推进 sysconfig 到最后成功持久化的事件时间
         if (newRecords.length > 0) {
-          const BATCH_SIZE = 1800;
           const insertColumns = ['code', 'rfid', 'creat_time', 'type'];
+          const insertValues = newRecords.map(item => [
+            item.code || '',
+            item.rfid || '',
+            item.creat_time || '',
+            item.type || ''
+          ]);
 
-          for (let i = 0; i < newRecords.length; i += BATCH_SIZE) {
-            const chunk = newRecords.slice(i, i + BATCH_SIZE);
-            const insertValues = chunk.map(item => [
-              item.code || '',
-              item.rfid || '',
-              item.creat_time || '',
-              item.type || ''
-            ]);
+          const maxEventTime = newRecords
+            .map(r => r.creat_time)
+            .filter(Boolean)
+            .sort(tsCmp)
+            .at(-1);
 
-            try {
-              Process('models.hv3.log.consumable_log.insert', insertColumns, insertValues);
-              console.log(`批量插入消耗日志第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
-            } catch (batchError) {
-              console.error(`批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批失败:`, batchError.message);
-              // 如果批量插入失败，降级为单条插入
-              chunk.forEach((item) => {
-                try {
-                  Process("models.hv3.log.consumable_log.create", item);
-                } catch (singleError) {
-                  console.error(`单条插入失败 rfid:${item.rfid}`, singleError.message);
-                }
-              });
-            }
-          }
-
+          const payload = {
+            insertColumns,
+            insertValues,
+            fallbackRows: newRecords,
+            sysconfigId: consumeTimeObj?.id,
+            sysconfigName: 'lastupdateconsumedate',
+            sysconfigValue: maxEventTime
+          };
+          // 在事务中执行实际插入与推进
+          Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.consume.TxApply', payload);
           console.log(`批量插入消耗日志完成：总共插入 ${newRecords.length} 条记录`);
         }
       }
 
-      //优化：记录消耗更新的时间
-      const lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-      const sysconfigConsumeId = consumeTimeObj?.id;
-
-      // 优化：使用更高效的更新方式
-      try {
-        if (sysconfigConsumeId) {
-          Process("models.hv3.setting.sysconfig.Update", sysconfigConsumeId, {
-            value: lastUpdateTime,
-          });
-        } else {
-          Process("models.hv3.setting.sysconfig.Create", {
-            name: "lastupdateconsumedate",
-            value: lastUpdateTime,
-          });
-        }
-        console.log(`更新消耗时间配置成功: ${lastUpdateTime}`);
-      } catch (updateError) {
-        console.error("更新消耗时间配置失败:", updateError.message);
-        // 不影响主流程，继续执行
-      }
+      // sysconfig 的推进已经在事务中完成，这里不再二次写入
 
       console.log(
         `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`
@@ -207,6 +195,115 @@ function Get() {
     log.Error(`获取消耗单日志报错:${e.message}`);
     console.log("e:", e.message);
   }
+}
+
+// 在事务中执行：批量/降级插入 + 推进 sysconfig 到“最后成功持久化的事件时间”
+function TxApply(payload) {
+  const { insertColumns, insertValues, fallbackRows, sysconfigId, sysconfigName, sysconfigValue } = payload || {};
+
+  if (!Array.isArray(insertColumns) || !Array.isArray(insertValues)) {
+    throw new Error('TxApply 参数错误: insertColumns/insertValues 不能为空');
+  }
+  if (!sysconfigValue) {
+    // 没有可推进的事件时间则不推进（但仍然允许入库）
+    console.log('TxApply: 无 sysconfigValue，将仅执行入库');
+  }
+
+  const BATCH_SIZE = 1800;
+  try {
+    // 先尝试批量插入（分批）
+    for (let i = 0; i < insertValues.length; i += BATCH_SIZE) {
+      const chunk = insertValues.slice(i, i + BATCH_SIZE);
+      Process('models.hv3.log.consumable_log.insert', insertColumns, chunk);
+    }
+  } catch (e) {
+    // 批量失败则降级为单条插入；任一失败抛出以回滚事务
+    console.warn('TxApply: 批量插入失败，降级为单条插入', e.message);
+    if (!Array.isArray(fallbackRows)) throw e;
+    fallbackRows.forEach((row) => {
+      Process('models.hv3.log.consumable_log.create', row);
+    });
+  }
+
+  // 推进 sysconfig：仅在有有效的事件时间时推进
+  if (sysconfigValue) {
+    if (sysconfigId) {
+      Process('models.hv3.setting.sysconfig.Update', sysconfigId, { value: sysconfigValue });
+    } else {
+      Process('models.hv3.setting.sysconfig.Create', { name: sysconfigName || 'lastupdateconsumedate', value: sysconfigValue });
+    }
+  }
+  return true;
+}
+
+// —— 工具函数：仅做字符串规范化与字典序比较，不做时区换算 ——
+function normalizeTimeString(str) {
+  if (!str) return str;
+  // 2025-01-02 03:04:05[.SSS]
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) {
+    return String(str).substring(0, 19);
+  }
+  // ISO: 2025-01-02T03:04:05(.SSS)?(Z|[+\-]\d{2}:\d{2})?
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
+    try {
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        const Y = d.getFullYear();
+        const Mo = (d.getMonth() + 1).toString().padStart(2, '0');
+        const D = d.getDate().toString().padStart(2, '0');
+        const H = d.getHours().toString().padStart(2, '0');
+        const Mi = d.getMinutes().toString().padStart(2, '0');
+        const S = d.getSeconds().toString().padStart(2, '0');
+        return `${Y}-${Mo}-${D} ${H}:${Mi}:${S}`;
+      }
+    } catch {}
+    const s = String(str).replace('T', ' ');
+    return s.replace(/Z$/, '').substring(0, 19);
+  }
+  return String(str);
+}
+
+function tsCmp(a, b) {
+  const as = String(a || '');
+  const bs = String(b || '');
+  if (as === bs) return 0;
+  return as < bs ? -1 : 1;
+}
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+// 纯字符串日期时间减分钟（不依赖 Date/时区）
+function subtractMinutesString(ts, minutes) {
+  if (!ts || minutes <= 0) return ts;
+  const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$/.exec(ts);
+  if (!m) return ts;
+  let Y = parseInt(m[1], 10), Mo = parseInt(m[2], 10), D = parseInt(m[3], 10);
+  let H = parseInt(m[4], 10), Mi = parseInt(m[5], 10), S = parseInt(m[6], 10);
+
+  let total = H * 60 + Mi - minutes;
+  while (total < 0) {
+    // 借一天
+    total += 24 * 60;
+    // 前一天
+    const prev = prevDate(Y, Mo, D);
+    Y = prev.Y; Mo = prev.Mo; D = prev.D;
+  }
+  H = Math.floor(total / 60);
+  Mi = total % 60;
+  return `${Y}-${pad2(Mo)}-${pad2(D)} ${pad2(H)}:${pad2(Mi)}:${pad2(S)}`;
+}
+
+function prevDate(Y, Mo, D) {
+  D -= 1;
+  if (D >= 1) return { Y, Mo, D };
+  Mo -= 1;
+  if (Mo >= 1) return { Y, Mo, D: daysInMonth(Y, Mo) };
+  Y -= 1; Mo = 12; return { Y, Mo, D: 31 };
+}
+
+function daysInMonth(Y, Mo) {
+  const isLeap = (Y % 4 === 0 && Y % 100 !== 0) || (Y % 400 === 0);
+  return [0,31,(isLeap?29:28),31,30,31,30,31,31,30,31,30,31][Mo];
 }
 
 function testconsume() {

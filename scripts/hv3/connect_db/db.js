@@ -6,7 +6,8 @@ function getPendingInboundOrder(beginDate) {
     var query = new Query("spd_view"); //可以指定不同的数据库connector
     const _data = query.Get({
       sql: {
-        stmt: "SELECT CODE as code,NAME as name,rfid, BATCH as batch,EXPIRY_DATE as expiryDate, PRODUCTION_DATE as productionDate, ORDER_CODE as orderNo, NUM as quantity,UNIT as unit,SPEC as spec FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ?",
+        // 返回事件时间，统一下游处理
+        stmt: "SELECT code,name,rfid, batch, expiryDate,  productionDate, orderNo, quantity,unit, spec, createTime as eventTime FROM view_pendinginboundorder WHERE createTime > ?",
         args: [beginDate],
       },
     });
@@ -23,15 +24,25 @@ function getPendingInboundOrder(beginDate) {
 }
 // 获取退库单(按实际情况修改查询条件)
 function getPendingReturnOrder(startDate) {
-  var query = new Query("spd_view"); //可以指定不同的数据库connector
-  const _data = query.Get({
-    sql: {
-      stmt: "SELECT ORDER_CODE as orderNo,JSON_ARRAYAGG(rfid) as rfids FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ? GROUP BY ORDER_CODE",
-      args: [startDate],
-    },
-  });
- 
-  return _data;
+  try {
+    var query = new Query("spd_view"); //可以指定不同的数据库connector
+    const _data = query.Get({
+      sql: {
+        // 聚合RFID，并取该订单的最大事件时间
+        stmt: "SELECT orderNo, JSON_ARRAYAGG(rfid) as rfids, MAX(createTime) as eventTime FROM view_returnorder WHERE createTime > ? GROUP BY orderNo",
+        args: [startDate],
+      },
+    });
+   
+    return _data;
+  } catch (e) {
+    console.log("e:", e.message);
+    log.Error("%v", "连接spd 数据库相关操作(退库单):" + e);
+    throw {
+      message: "连接spd 数据库视图(退库单)失败:" + e,
+      code: 500,
+    };
+  }
 }
 // 获取耗材使用日志
 function getConsumableLog(lastTime) {
@@ -40,7 +51,8 @@ function getConsumableLog(lastTime) {
 
     const data = query.Get({
       sql: {
-        stmt: "SELECT CODE as code, RFID as rfid,TYPE as type FROM spd_view_expend WHERE CREAT_TIME > ?",
+        // 补充事件时间，保持小写字段名，避免后续大小写不一致
+        stmt: "SELECT code as code, RFID as rfid, TYPE as type, CREATE_TIME as eventTime FROM spd_view_expend WHERE CREATE_TIME > ?",
         args: [lastTime],
       },
     });
