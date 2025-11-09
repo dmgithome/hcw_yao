@@ -426,7 +426,7 @@ function classifyByCabinet(items) {
 // 无单入库需要判断当前系统设置的入库方式是无单入库还是有单入库
 // 无单入库 - 参数是新入库的耗材信息 queryStock
 function noOrderAddStock(params) {
-  let { userID, type, items } = params;
+  let { userID, type, items, target_location_id } = params;
   // 判断当前系统设置的入库方式是无单入库还是有单入库，是否与入参的type一致
   let systemConfig = Process("models.hv3.setting.business.Get", {
     select: ["onShelfInboundMethod"],
@@ -440,6 +440,16 @@ function noOrderAddStock(params) {
       }`,
       400,
       "参数格式错误：type不一致"
+    );
+  }
+
+  // 位置必填
+  if (!target_location_id || String(target_location_id).trim().length === 0) {
+    return Process(
+      "scripts.return.Error",
+      null,
+      400,
+      "参数格式错误：target_location_id 不能为空"
     );
   }
 
@@ -508,6 +518,8 @@ function noOrderAddStock(params) {
               // 系统字段
               cabinetID: item.cabinetID,
               type: "inStock",
+              status: "inStock",
+              current_location_id: String(target_location_id),
               expiryStatus: "normal",
             });
             successCount++;
@@ -531,10 +543,23 @@ function noOrderAddStock(params) {
           cabinetID: item.cabinetID,
           created_at
         };
-        Process(
-          "scripts.hv3.log.operation.addInBoundAndReturnLog",
-          recordParams
-        );
+        Process("scripts.hv3.log.operation.addInBoundAndReturnLog", recordParams);
+        // 写 movement：Inbound
+        result.data.items.forEach((s) => {
+          try {
+            Process('models.hv3.stock.stock_movement.Create', {
+              rfid: s.rfid,
+              operation_type: 'Inbound',
+              status_from: null,
+              status_to: 'inStock',
+              location_from_id: null,
+              location_to_id: String(target_location_id),
+              operator_id: Number(userID) || null,
+              device_id: null,
+              log_source_id: null
+            })
+          } catch (e) { log.Error('无单入库movement失败:%v', e.message) }
+        })
         // 更新耗材表所有信息
         Process("scripts.hv3.stock.stock.checkDictionaryID");
         Process("scripts.hv3.stock.stock.updateExpiryStatus"); // 更新耗材状态

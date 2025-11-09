@@ -1486,10 +1486,12 @@ function createTakeAndReturnLog(params) {
     if (takeList.length > 0) {
       const rfids = takeList.map(it => it.rfid).filter(Boolean)
       if (rfids.length > 0) {
-        // 断言 from 与当前快照一致
-        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
-        const notMatch = (invs||[]).some(inv => String(inv.current_location_id||'') !== String(from_location_id||''))
-        if (notMatch) throw new Error('取用失败：from_location 与当前库存位置不一致')
+        // 断言 from 与当前快照一致（友好错误）
+        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }) || []
+        const mismatches = invs.filter(inv => String(inv.current_location_id||'') !== String(from_location_id||'')).map(inv => inv.rfid)
+        if (mismatches.length > 0) {
+          return Process('scripts.return.Error', { rfids: mismatches }, 409, '取用失败：from_location 与当前库存位置不一致')
+        }
         // 更新到 to
         Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
         rfids.forEach(rfid => {
@@ -1510,9 +1512,11 @@ function createTakeAndReturnLog(params) {
     if (returnList.length > 0) {
       const rfids = returnList.map(it => it.rfid).filter(Boolean)
       if (rfids.length > 0) {
-        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
-        const notMatch = (invs||[]).some(inv => String(inv.current_location_id||'') !== String(from_location_id||''))
-        if (notMatch) throw new Error('归还失败：from_location 与当前库存位置不一致')
+        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }) || []
+        const mismatches = invs.filter(inv => String(inv.current_location_id||'') !== String(from_location_id||'')).map(inv => inv.rfid)
+        if (mismatches.length > 0) {
+          return Process('scripts.return.Error', { rfids: mismatches }, 409, '归还失败：from_location 与当前库存位置不一致')
+        }
         Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
         rfids.forEach(rfid => {
           Process('models.hv3.stock.stock_movement.Create', {
