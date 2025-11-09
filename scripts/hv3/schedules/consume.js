@@ -342,60 +342,75 @@ function testconsume() {
   }
 }
 
-//处理库存表中消耗商品，按消耗单进行（优化版本：减少数据库查询和内存使用）
+// 基于消耗日志应用到库存：
+// TYPE==0 消耗：inventory.status inStock -> consumed（loc 不变）；写 movement: Consume
+// TYPE==1 消耗退回：inventory.status consumed -> usedReturn（loc 不变）；写 movement: ReturnUsed
 function delInventoryByConsumableLog(consumableLog) {
   try {
-    // 优化：预先过滤出需要处理的消耗日志（TYPE == 0）
-    const validConsumeLogs = consumableLog.filter(log => log.TYPE == 0);
-    if (validConsumeLogs.length === 0) {
-      console.log("没有需要处理的消耗商品（TYPE == 0）");
-      return 0;
-    }
+    // 过滤并收集唯一 rfid
+    const validLogs = (consumableLog || []).filter(l => l && (l.TYPE !== undefined || l.type !== undefined) && (l.RFID || l.rfid));
+    if (validLogs.length === 0) return 0;
 
-    // 优化：收集所有需要查询的 RFID，避免重复
-    const consumeRfids = [...new Set(validConsumeLogs.map(log => log.RFID).filter(rfid => rfid))];
-    if (consumeRfids.length === 0) {
-      console.log("没有有效的 RFID 需要处理");
-      return 0;
-    }
+    const toApply = validLogs.map(l => ({
+      type: (l.TYPE ?? l.type),
+      rfid: (l.RFID ?? l.rfid),
+      ts: normalizeTimeString(l.eventTime || l.createTime || l.creat_time)
+    })).filter(x => x.rfid && x.ts);
 
-    console.log(`开始处理 ${consumeRfids.length} 个唯一 RFID 的消耗商品`);
+    const uniqueRfids = [...new Set(toApply.map(x => x.rfid))];
+    if (uniqueRfids.length === 0) return 0;
 
-    // 优化：直接查询匹配的库存记录，减少数据传输
-    const matchingInventory = Process("models.hv3.stock.inventory.Get", {
-      wheres: [
-        { column: "type", value: "outOfStock" },
-        { column: "rfid", value: consumeRfids, op: "in" }
-      ]
+    // 读取当前库存快照
+    const inventories = Process('models.hv3.stock.inventory.Get', {
+      wheres: [{ column: 'rfid', value: uniqueRfids, op: 'in' }],
+      limit: 100000
     });
+    const invMap = new Map();
+    inventories.forEach(it => invMap.set(it.rfid, it));
 
-    if (matchingInventory.length > 0) {
-      // 优化：建立 RFID 映射表，提高查找效率
-      const consumeRfidSet = new Set(consumeRfids);
-
-      // 过滤出需要删除的库存记录ID
-      const idsToDelete = matchingInventory
-        .filter(item => consumeRfidSet.has(item.rfid))
-        .map(item => item.id);
-
-      if (idsToDelete.length > 0) {
-        console.log(`找到消耗商品个数: ${idsToDelete.length}`);
-
-        // 批量删除库存记录
-        const result = Process("models.hv3.stock.inventory.destroywhere", {
-          wheres: [{ column: "id", value: idsToDelete, op: "in" }],
+    let affected = 0;
+    for (const rec of toApply) {
+      const inv = invMap.get(rec.rfid);
+      if (!inv) continue; // 无库存则忽略
+      const loc = inv.current_location_id || inv.operatingRoomID || inv.cabinetID || null;
+      const opTs = rec.ts;
+      if (rec.type === 0) {
+        // 消耗：inStock -> consumed（loc 不变）
+        if (inv.status && inv.status !== 'inStock') continue; // 幂等
+        Process('models.hv3.stock.inventory.Update', inv.id, { status: 'consumed' });
+        Process('models.hv3.stock.stock_movement.Create', {
+          rfid: rec.rfid,
+          operation_type: 'Consume',
+          status_from: 'inStock',
+          status_to: 'consumed',
+          location_from_id: loc ? String(loc) : null,
+          location_to_id: loc ? String(loc) : null,
+          device_id: null,
+          operator_id: null,
+          log_source_id: null,
+          created_at: opTs
         });
-
-        console.log(`成功删除 ${result} 条库存记录`);
-        return result;
-      } else {
-        console.log("没有找到需要删除的库存记录");
+        affected++;
+      } else if (rec.type === 1) {
+        // 消耗退回：consumed -> usedReturn（loc 不变）
+        if (inv.status && inv.status !== 'consumed') continue; // 幂等/前置校验
+        Process('models.hv3.stock.inventory.Update', inv.id, { status: 'usedReturn' });
+        Process('models.hv3.stock.stock_movement.Create', {
+          rfid: rec.rfid,
+          operation_type: 'ReturnUsed',
+          status_from: 'consumed',
+          status_to: 'usedReturn',
+          location_from_id: loc ? String(loc) : null,
+          location_to_id: loc ? String(loc) : null,
+          device_id: null,
+          operator_id: null,
+          log_source_id: null,
+          created_at: opTs
+        });
+        affected++;
       }
-    } else {
-      console.log("没有找到匹配的 outOfStock 库存记录");
     }
-
-    return 0;
+    return affected;
   } catch (e) {
     console.error("处理库存消耗商品失败:", e.message);
     log.Error("%v", "处理库存表中消耗商品，按消耗单进行:" + e.message);
