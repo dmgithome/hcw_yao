@@ -692,6 +692,8 @@ function groupByCabinetAndCode(list, type) {
       groupMap.set(key, {
         dictionaryID: item.dictionaryID || 0,
         rfid: item.rfid || "",
+        current_location_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
+        status: item.status || item.type || '',
         batch: item.batch || "",
         expiryDate: item.expiryDate || "",
         productionDate: item.productionDate || "",
@@ -1490,7 +1492,8 @@ function createTakeAndReturnLog(params) {
         const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }) || []
         const mismatches = invs.filter(inv => String(inv.current_location_id||'') !== String(from_location_id||'')).map(inv => inv.rfid)
         if (mismatches.length > 0) {
-          return Process('scripts.return.Error', { rfids: mismatches }, 409, '取用失败：from_location 与当前库存位置不一致')
+          const msg = `取用失败：from_location 与当前库存位置不一致，涉及RFID: ${mismatches.slice(0,10).join(',')}${mismatches.length>10?'...':''}`
+          return Process('scripts.return.Error', null, 409, msg)
         }
         // 更新到 to
         Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
@@ -1515,7 +1518,8 @@ function createTakeAndReturnLog(params) {
         const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }) || []
         const mismatches = invs.filter(inv => String(inv.current_location_id||'') !== String(from_location_id||'')).map(inv => inv.rfid)
         if (mismatches.length > 0) {
-          return Process('scripts.return.Error', { rfids: mismatches }, 409, '归还失败：from_location 与当前库存位置不一致')
+          const msg = `归还失败：from_location 与当前库存位置不一致，涉及RFID: ${mismatches.slice(0,10).join(',')}${mismatches.length>10?'...':''}`
+          return Process('scripts.return.Error', null, 409, msg)
         }
         Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
         rfids.forEach(rfid => {
