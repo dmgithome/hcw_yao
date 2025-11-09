@@ -2,7 +2,7 @@
   "name": "地点管理",
   "version": "1.0.0",
   "description": "统一地点模型管理（供前端选择器使用）",
-  "group": "location",
+  "group": "locations",
   "guard": "bearer-jwt",
   "paths": [
     {
@@ -39,4 +39,3 @@
     }
   ]
 }
-
