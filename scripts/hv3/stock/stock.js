@@ -2501,6 +2501,10 @@ function hasOrderOutbound(params) {
     if (params.type && params.type !== "hasOrder") {
       throw new Error("参数错误：type有误，只能处理有单退库");
     }
+    // 目标位置（供应商/逻辑位置）必填
+    if (!params.target_location_id || String(params.target_location_id).trim().length === 0) {
+      throw new Error("缺少必要参数：target_location_id");
+    }
     // 验证订单有效性
     const order = Process("models.hv3.stock.return_order.Get", {
       wheres: [{ column: "orderNo", value: params.orderNo }],
@@ -2567,9 +2571,45 @@ function hasOrderOutbound(params) {
       data
     );
 
-    // 优化点：批量删除代替循环单条删除
+    // 归档 + 账本 + 删除库存
     const rfids = items.map(item => item.rfid).filter(Boolean);
     if (rfids.length > 0) {
+      // 读取快照
+      const stocks = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
+      const map = new Map((stocks||[]).map(s => [s.rfid, s]))
+      items.forEach(item => {
+        const snap = map.get(item.rfid) || {}
+        try {
+          Process('models.hv3.stock.inventory_archive.Create', {
+            rfid: item.rfid,
+            name: snap.name || item.name || '',
+            code: snap.code || item.code || '',
+            batch: snap.batch || item.batch || '',
+            manufacturer: snap.manufacturer || item.manufacturer || '',
+            brand: snap.brand || item.brand || '',
+            unit: snap.unit || item.unit || '',
+            archived_at: created_at,
+            location_from_id: String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || ''),
+            location_to_id: String(params.target_location_id),
+            operator_id: Number(params.userID) || null,
+            device_id: null,
+            snapshot: JSON.stringify(snap)
+          })
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid: item.rfid,
+            operation_type: 'ReturnSupplier',
+            status_from: snap.status || snap.type || 'inStock',
+            status_to: 'returnedToSupplier',
+            location_from_id: String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || ''),
+            location_to_id: String(params.target_location_id),
+            operator_id: Number(params.userID) || null,
+            device_id: null,
+            log_source_id: order.id
+          })
+        } catch (e) {
+          log.Error('有单退库归档/账本写入失败: %v', e.message)
+        }
+      })
       Process("models.hv3.stock.inventory.DestroyWhere", {
         wheres: [{ column: "rfid", value: rfids, op: "in" }]
       });
