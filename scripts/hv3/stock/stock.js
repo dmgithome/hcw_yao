@@ -2634,10 +2634,3 @@ function wzhTest() {
   });
   console.log("ok");
 }
-  // 新增：按地点与状态过滤（兼容老字段）
-  if (params.location_id) {
-    wheres.push({ column: 'current_location_id', value: String(params.location_id), op: 'eq' })
-  }
-  if (Array.isArray(params.status) && params.status.length > 0) {
-    wheres.push({ column: 'status', value: params.status, op: 'in' })
-  }
