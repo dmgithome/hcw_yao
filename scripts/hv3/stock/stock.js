@@ -1384,6 +1384,8 @@ function createTakeAndReturnLog(params) {
       closeDoorTime,
       cabinetID,
       operationroomId,
+      from_location_id,
+      to_location_id,
       mode = "normal",
       surgeryInfo,
       takeList = [],
@@ -1393,6 +1395,9 @@ function createTakeAndReturnLog(params) {
 
     if (!userID || !cabinetID || !openDoorTime || !closeDoorTime) {
       throw new Error("缺少必要参数: 用户ID/货柜ID/开关门时间");
+    }
+    if ((takeList.length > 0 || returnList.length > 0) && (!from_location_id || !to_location_id)) {
+      throw new Error("缺少必要参数: from_location_id/to_location_id");
     }
     if (!Array.isArray(takeList) || !Array.isArray(returnList)) {
       throw new Error("takeList 和 returnList 必须是数组");
@@ -1476,6 +1481,54 @@ function createTakeAndReturnLog(params) {
         ...surgeryInfo
       } : null
     };
+
+    // 变更库存与写 movement
+    if (takeList.length > 0) {
+      const rfids = takeList.map(it => it.rfid).filter(Boolean)
+      if (rfids.length > 0) {
+        // 断言 from 与当前快照一致
+        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
+        const notMatch = (invs||[]).some(inv => String(inv.current_location_id||'') !== String(from_location_id||''))
+        if (notMatch) throw new Error('取用失败：from_location 与当前库存位置不一致')
+        // 更新到 to
+        Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
+        rfids.forEach(rfid => {
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid,
+            operation_type: 'Take',
+            status_from: null,
+            status_to: null,
+            location_from_id: String(from_location_id),
+            location_to_id: String(to_location_id),
+            operator_id: Number(userID) || null,
+            device_id: null,
+            log_source_id: null
+          })
+        })
+      }
+    }
+    if (returnList.length > 0) {
+      const rfids = returnList.map(it => it.rfid).filter(Boolean)
+      if (rfids.length > 0) {
+        const invs = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
+        const notMatch = (invs||[]).some(inv => String(inv.current_location_id||'') !== String(from_location_id||''))
+        if (notMatch) throw new Error('归还失败：from_location 与当前库存位置不一致')
+        Process('models.hv3.stock.inventory.updatewhere', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }, { current_location_id: String(to_location_id) })
+        rfids.forEach(rfid => {
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid,
+            operation_type: 'ReturnUnused',
+            status_from: null,
+            status_to: null,
+            location_from_id: String(from_location_id),
+            location_to_id: String(to_location_id),
+            operator_id: Number(userID) || null,
+            device_id: null,
+            log_source_id: null
+          })
+        })
+      }
+    }
 
     //向spd提交取用归还记录
     const createTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
@@ -2581,3 +2634,10 @@ function wzhTest() {
   });
   console.log("ok");
 }
+  // 新增：按地点与状态过滤（兼容老字段）
+  if (params.location_id) {
+    wheres.push({ column: 'current_location_id', value: String(params.location_id), op: 'eq' })
+  }
+  if (Array.isArray(params.status) && params.status.length > 0) {
+    wheres.push({ column: 'status', value: params.status, op: 'in' })
+  }
