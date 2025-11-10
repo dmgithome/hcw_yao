@@ -44,18 +44,6 @@
             }
         },
         {
-            "label": "获取科室信息",
-            "method": "GET",
-            "path": "/getDepartmentInfo",
-            "description": "获取科室信息",
-            "process": "scripts.hv3.cabinet.cabinet_group.getDepartment",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
             "label": "批量添加货柜信息",
             "method": "POST",
             "path": "/batchAddCabinetInfo",
@@ -139,17 +127,6 @@
                 "type":"application/json"
             }
        },
-       {
-        "label":"从spd获取科室信息",
-        "method":"POST",
-        "path":"/getDepartmentInfoFromSpd",
-        "description":"从spd获取科室信息",
-        "process":"scripts.hv3.cabinet.cabinet_group.getDepartmentInfoFromSpd",
-        "in":[],
-        "out":{
-            "status":200,
-            "type":"application/json"
-        }
-       }
+        
     ]
 }

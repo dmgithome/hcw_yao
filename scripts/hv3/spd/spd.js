@@ -142,16 +142,23 @@ function unbindRepository(sdCode) {
       return Process("scripts.return.Error", null, 400, "未找到spd地址,请检查是否添加spd服务器地址")
     }
     let unbindRs = null
+    // 从本地绑定信息取 rpId，部分三方SPD需要传入 id
+    const bindData = Process("models.hv3.cabinet.smart_cabinet_bind.get", {})[0];
+    const rpId = bindData ? bindData.rpId : '';
     if (type === 1) {
-      // 第三方接口 
-      unbindRs = SpdhttpPost2({ sdCode }, url)
+      // 第三方接口：优先携带 id；兼容仅需 sdCode 的实现
+      const payload = { sdCode };
+      if (rpId !== undefined && rpId !== null && String(rpId).trim() !== '') {
+        payload.id = Number(rpId);
+      }
+      unbindRs = SpdhttpPost2(payload, url)
       log.Info("第三方解除仓库绑定结果:", unbindRs);
     } else {
       unbindRs = SpdhttpGet(url + "?sdCode=" + sdCode); // 请替换为实际的请求地址
       log.Info("本地解除仓库绑定结果:", unbindRs);
     }
 
-    if ((unbindRs.code && unbindRs.code === 200) || unbindRs.success) {
+    if ((unbindRs.code && unbindRs.code === 200) || unbindRs.success || (unbindRs.status && unbindRs.status === 200)) {
       log.Info("解除仓库绑定成功");
       // 修改本地数据库
       // const query = new Query("default");

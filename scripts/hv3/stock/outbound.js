@@ -8,7 +8,7 @@
 function createReturnOrder(params) {
   try {
     console.log("params", params);
-    const { list, type, userID, reason = "" } = params;
+    const { list, type, userID, reason = "", target_location_id = null } = params;
     if (!list || !type || !userID) {
       throw new Error("缺少必要参数");
     }
@@ -67,8 +67,41 @@ function createReturnOrder(params) {
       return result; // 直接返回错误响应，不进行后续处理或updat
     }
 
-    // 更新库存状态
+    // 归档 + 账本 + 删除库存
     inventoryItems.forEach((item) => {
+      try {
+        // 写入归档快照
+        Process('models.hv3.stock.inventory_archive.Create', {
+          rfid: item.rfid,
+          name: item.name || '',
+          code: item.code || '',
+          batch: item.batch || '',
+          manufacturer: item.manufacturer || '',
+          brand: item.brand || '',
+          unit: item.unit || '',
+          archived_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+          location_from_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
+          location_to_id: target_location_id ? String(target_location_id) : '',
+          operator_id: Number(userID) || null,
+          device_id: null,
+          snapshot: JSON.stringify(item)
+        })
+        // 写 movement
+        Process('models.hv3.stock.stock_movement.Create', {
+          rfid: item.rfid,
+          operation_type: 'ReturnSupplier',
+          status_from: item.status || item.type || 'inStock',
+          status_to: 'returnedToSupplier',
+          location_from_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
+          location_to_id: target_location_id ? String(target_location_id) : '',
+          operator_id: Number(userID) || null,
+          device_id: null,
+          log_source_id: result?.data?.orderNo || null
+        })
+      } catch (e) {
+        log.Error('退库归档/账本写入失败: %v', e.message)
+      }
+      // 删除库存记录
       Process("models.hv3.stock.inventory.Destroy", item.id);
     });
 

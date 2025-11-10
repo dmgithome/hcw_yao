@@ -1,0 +1,41 @@
+{
+  "name": "地点管理",
+  "version": "1.0.0",
+  "description": "统一地点模型管理（供前端选择器使用）",
+  "group": "locations",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "地点列表",
+      "method": "GET",
+      "path": "/list",
+      "process": "scripts.hv3.stock.location.list",
+      "in": [],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "新建地点",
+      "method": "POST",
+      "path": "/create",
+      "process": "scripts.hv3.stock.location.create",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "更新地点",
+      "method": "PUT",
+      "path": "/update",
+      "process": "scripts.hv3.stock.location.update",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "启停地点",
+      "method": "POST",
+      "path": "/status",
+      "process": "scripts.hv3.stock.location.setStatus",
+      "in": ["$query.id", "$query.is_active"],
+      "out": { "status": 200, "type": "application/json" }
+    }
+  ]
+}

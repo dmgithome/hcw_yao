@@ -98,6 +98,27 @@
       "default": 0
     },
     {
+      "label": "当前位置ID",
+      "name": "current_location_id",
+      "type": "string",
+      "length": 255,
+      "comment": "统一地点模型ID(Location.id)",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "库存状态",
+      "name": "status",
+      "type": "enum",
+      "option": [
+        "inStock",
+        "consumed",
+        "usedReturn"
+      ],
+      "comment": "当前业务状态：在库/已消耗/已用退回",
+      "nullable": false
+    },
+    {
       "label": "货柜ID",
       "name": "cabinetID",
       "type": "integer",

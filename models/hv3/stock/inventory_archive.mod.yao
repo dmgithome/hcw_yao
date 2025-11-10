@@ -1,0 +1,22 @@
+{
+  "name": "库存归档",
+  "table": { "name": "inventory_archive", "comment": "退库归档快照" },
+  "columns": [
+    { "label": "ID", "name": "id", "type": "id" },
+    { "label": "RFID", "name": "rfid", "type": "string", "length": 255, "index": true },
+    { "label": "名称", "name": "name", "type": "string", "length": 255, "nullable": true },
+    { "label": "编码", "name": "code", "type": "string", "length": 255, "nullable": true },
+    { "label": "批次", "name": "batch", "type": "string", "length": 255, "nullable": true },
+    { "label": "生产商", "name": "manufacturer", "type": "string", "length": 255, "nullable": true },
+    { "label": "品牌", "name": "brand", "type": "string", "length": 255, "nullable": true },
+    { "label": "单位", "name": "unit", "type": "string", "length": 255, "nullable": true },
+    { "label": "归档时间", "name": "archived_at", "type": "datetime" },
+    { "label": "来源位置", "name": "location_from_id", "type": "string", "length": 255, "nullable": true },
+    { "label": "目标位置", "name": "location_to_id", "type": "string", "length": 255, "nullable": true },
+    { "label": "操作人", "name": "operator_id", "type": "integer", "nullable": true },
+    { "label": "设备ID", "name": "device_id", "type": "string", "length": 255, "nullable": true },
+    { "label": "快照JSON", "name": "snapshot", "type": "text", "nullable": true }
+  ],
+  "option": { "timestamps": true }
+}
+

@@ -38,7 +38,7 @@
   "values": [
     {
       "id": "1",
-      "name": "管理员",
+      "name": "super",
       "desc": "超级管理员",
       "permission": {},
       "status": true

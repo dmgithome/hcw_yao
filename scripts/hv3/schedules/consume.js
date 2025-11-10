@@ -25,11 +25,14 @@ function Get() {
     })[0];
     let lastTime = consumeTimeObj?.value;
 
-    // 优化：时间处理逻辑
+    // 优化：时间处理逻辑（移除7天兜底，改为视图统一开始时间；未初始化则跳过）
     if (!lastTime) {
-      const date = new Date();
-      date.setDate(date.getDate() - 7); // 减7天
-      lastTime = date;
+      const begin = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0]?.value;
+      if (!begin) {
+        console.log("未设置视图统一开始时间，跳过消耗拉取");
+        return false;
+      }
+      lastTime = begin;
     } else {
       //判断当前时刻是否大于上次更新时间+间隔时间
       if (!isUpdateDate(lastTime, consumeInterval)) {
@@ -95,17 +98,27 @@ function Get() {
       const latestTimeNorm = normalizeTimeString(latestTime);
 
       // 优化：数据预处理和验证
-      const validConsumableLog = consumableLog.filter(item =>
-        item && item.rfid && (item.eventTime || item.createTime)
-      );
+      const validConsumableLog = (consumableLog || [])
+        .filter(item => item && item.rfid && String(item.rfid).trim() && (item.eventTime || item.createTime));
+      // 去重：rfid+时间（规范化后）
+      const seen = new Set();
+      const dedupedConsumableLog = validConsumableLog.filter(item => {
+        const ts = normalizeTimeString(item.eventTime || item.createTime);
+        const key = `${item.rfid}|${ts}`;
+        if (!ts) return false;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
 
-      if (validConsumableLog.length !== consumableLog.length) {
+      if (dedupedConsumableLog.length !== consumableLog.length) {
         // 不再做兜底：任何缺少事件时间的记录直接报错，避免推进游标造成漏数
-        throw new Error(`存在缺少事件时间(eventTime/createTime)的记录: 原始${consumableLog.length}条，有效${validConsumableLog.length}条`);
+        // 这里仅记录日志并继续处理有效数据，避免整批失败
+        console.warn(`存在无效或重复记录: 原始${consumableLog.length}条，有效${dedupedConsumableLog.length}条`);
       }
 
       // 优化：使用更高效的数据转换
-      const addConsumableLog = validConsumableLog.map((item) => {
+      const addConsumableLog = dedupedConsumableLog.map((item) => {
         const rawTs = item.eventTime || item.createTime;
         const ts = normalizeTimeString(rawTs);
         if (!ts) {
@@ -120,7 +133,7 @@ function Get() {
       });
 
       //处理库存表中消耗商品，已消耗耗材要删除
-      const handleCount = delInventoryByConsumableLog(consumableLog);
+      const handleCount = delInventoryByConsumableLog(dedupedConsumableLog);
 
       //优化：批量去重和插入到消耗表
       if (addConsumableLog.length > 0) {
@@ -197,6 +210,82 @@ function Get() {
   }
 }
 
+// 手动触发一次消耗拉取（从指定起点，包含5分钟回看），返回本次入库条目用于展示
+function TriggerOnce(startDate){
+  try {
+    let lastTime = startDate;
+    if (!lastTime){
+      const begin = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0]?.value;
+      if (!begin) { return Process("scripts.return.Error", null, 400, "未设置视图统一开始时间"); }
+      lastTime = begin;
+    }
+    const LOOKBACK_MINUTES = 5;
+    lastTime = normalizeTimeString(lastTime);
+    const queryBegin = subtractMinutesString(lastTime, LOOKBACK_MINUTES);
+
+    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取消耗单");
+    let consumableLog = [];
+    if (spdtype == 0) {
+      const res = Process("scripts.hv3.connect_db.db.getConsumableLog", queryBegin);
+      if (res && res.length > 0) consumableLog = res;
+    } else {
+      if (!status) return Process("scripts.return.Error", null, 400, "获取消耗单未配置或未启用");
+      const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
+      if (!sdCode) return Process("scripts.return.Error", null, 400, "未查询到智能柜绑定信息");
+      const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", { beginDate: queryBegin, sdCode }, url);
+      if (response && response.code == 200 && response.data) consumableLog = response.data;
+    }
+    if (!consumableLog || consumableLog.length===0) {
+      return Process("scripts.return.Success", { count:0, list:[] }, "无新增消耗记录");
+    }
+
+    const validConsumableLog = (consumableLog || [])
+      .filter(item => item && item.rfid && String(item.rfid).trim() && (item.eventTime || item.createTime));
+    const seen = new Set();
+    const dedupedConsumableLog = validConsumableLog.filter(item => {
+      const ts = normalizeTimeString(item.eventTime || item.createTime);
+      const key = `${item.rfid}|${ts}`;
+      if (!ts) return false;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    // 应用到库存与日志（复用现有逻辑的一部分）
+    const addConsumableLog = dedupedConsumableLog.map((item) => ({
+      code: item.code,
+      rfid: item.rfid,
+      creat_time: normalizeTimeString(item.eventTime || item.createTime),
+      type: item.consumeType ?? item.TYPE
+    }));
+
+    const handleCount = delInventoryByConsumableLog(dedupedConsumableLog);
+
+    // 批量去重插入 + 推进游标（事务）
+    const uniqueRfids = [...new Set(addConsumableLog.map(x=>x.rfid))];
+    let existingRecords = [];
+    if (uniqueRfids.length > 0) {
+      existingRecords = Process("models.hv3.log.consumable_log.Get", { wheres: [{ column: "rfid", value: uniqueRfids, op: "in" }] });
+    }
+    const existing = new Set();
+    existingRecords.forEach(r=>existing.add(`${r.rfid}_${r.creat_time}`));
+    const newRecords = addConsumableLog.filter(i=>!existing.has(`${i.rfid}_${i.creat_time}`));
+    const insertColumns = ['code','rfid','creat_time','type'];
+    const insertValues = newRecords.map(i=>[i.code||'', i.rfid||'', i.creat_time||'', i.type||'']);
+    const maxEventTime = newRecords.map(r=>r.creat_time).filter(Boolean).sort(tsCmp).at(-1);
+    Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.consume.TxApply', {
+      insertColumns, insertValues, fallbackRows: newRecords,
+      sysconfigId: Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "lastupdateconsumedate" }], limit: 1 })[0]?.id,
+      sysconfigName: 'lastupdateconsumedate', sysconfigValue: maxEventTime
+    });
+
+    return Process("scripts.return.Success", { count: newRecords.length, list: newRecords.slice(0, 200), handled: handleCount }, "消耗记录已拉取");
+  } catch(e){
+    log.Error("%v", "TriggerOnce 获取消耗单失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
 // 在事务中执行：批量/降级插入 + 推进 sysconfig 到“最后成功持久化的事件时间”
 function TxApply(payload) {
   const { insertColumns, insertValues, fallbackRows, sysconfigId, sysconfigName, sysconfigValue } = payload || {};
@@ -239,26 +328,10 @@ function TxApply(payload) {
 // —— 工具函数：仅做字符串规范化与字典序比较，不做时区换算 ——
 function normalizeTimeString(str) {
   if (!str) return str;
-  // 2025-01-02 03:04:05[.SSS]
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) {
-    return String(str).substring(0, 19);
-  }
-  // ISO: 2025-01-02T03:04:05(.SSS)?(Z|[+\-]\d{2}:\d{2})?
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) return String(str).substring(0, 19);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
-    try {
-      const d = new Date(str);
-      if (!isNaN(d.getTime())) {
-        const Y = d.getFullYear();
-        const Mo = (d.getMonth() + 1).toString().padStart(2, '0');
-        const D = d.getDate().toString().padStart(2, '0');
-        const H = d.getHours().toString().padStart(2, '0');
-        const Mi = d.getMinutes().toString().padStart(2, '0');
-        const S = d.getSeconds().toString().padStart(2, '0');
-        return `${Y}-${Mo}-${D} ${H}:${Mi}:${S}`;
-      }
-    } catch {}
-    const s = String(str).replace('T', ' ');
-    return s.replace(/Z$/, '').substring(0, 19);
+    const s = String(str).replace('T',' ');
+    return s.replace(/Z|([+\-]\d{2}:\d{2})$/,'').substring(0,19);
   }
   return String(str);
 }
@@ -342,60 +415,75 @@ function testconsume() {
   }
 }
 
-//处理库存表中消耗商品，按消耗单进行（优化版本：减少数据库查询和内存使用）
+// 基于消耗日志应用到库存：
+// TYPE==0 消耗：inventory.status inStock -> consumed（loc 不变）；写 movement: Consume
+// TYPE==1 消耗退回：inventory.status consumed -> usedReturn（loc 不变）；写 movement: ReturnUsed
 function delInventoryByConsumableLog(consumableLog) {
   try {
-    // 优化：预先过滤出需要处理的消耗日志（TYPE == 0）
-    const validConsumeLogs = consumableLog.filter(log => log.TYPE == 0);
-    if (validConsumeLogs.length === 0) {
-      console.log("没有需要处理的消耗商品（TYPE == 0）");
-      return 0;
-    }
+    // 过滤并收集唯一 rfid
+    const validLogs = (consumableLog || []).filter(l => l && (l.TYPE !== undefined || l.type !== undefined) && (l.RFID || l.rfid));
+    if (validLogs.length === 0) return 0;
 
-    // 优化：收集所有需要查询的 RFID，避免重复
-    const consumeRfids = [...new Set(validConsumeLogs.map(log => log.RFID).filter(rfid => rfid))];
-    if (consumeRfids.length === 0) {
-      console.log("没有有效的 RFID 需要处理");
-      return 0;
-    }
+    const toApply = validLogs.map(l => ({
+      type: (l.TYPE ?? l.type),
+      rfid: (l.RFID ?? l.rfid),
+      ts: normalizeTimeString(l.eventTime || l.createTime || l.creat_time)
+    })).filter(x => x.rfid && x.ts);
 
-    console.log(`开始处理 ${consumeRfids.length} 个唯一 RFID 的消耗商品`);
+    const uniqueRfids = [...new Set(toApply.map(x => x.rfid))];
+    if (uniqueRfids.length === 0) return 0;
 
-    // 优化：直接查询匹配的库存记录，减少数据传输
-    const matchingInventory = Process("models.hv3.stock.inventory.Get", {
-      wheres: [
-        { column: "type", value: "outOfStock" },
-        { column: "rfid", value: consumeRfids, op: "in" }
-      ]
+    // 读取当前库存快照
+    const inventories = Process('models.hv3.stock.inventory.Get', {
+      wheres: [{ column: 'rfid', value: uniqueRfids, op: 'in' }],
+      limit: 100000
     });
+    const invMap = new Map();
+    inventories.forEach(it => invMap.set(it.rfid, it));
 
-    if (matchingInventory.length > 0) {
-      // 优化：建立 RFID 映射表，提高查找效率
-      const consumeRfidSet = new Set(consumeRfids);
-
-      // 过滤出需要删除的库存记录ID
-      const idsToDelete = matchingInventory
-        .filter(item => consumeRfidSet.has(item.rfid))
-        .map(item => item.id);
-
-      if (idsToDelete.length > 0) {
-        console.log(`找到消耗商品个数: ${idsToDelete.length}`);
-
-        // 批量删除库存记录
-        const result = Process("models.hv3.stock.inventory.destroywhere", {
-          wheres: [{ column: "id", value: idsToDelete, op: "in" }],
+    let affected = 0;
+    for (const rec of toApply) {
+      const inv = invMap.get(rec.rfid);
+      if (!inv) continue; // 无库存则忽略
+      const loc = inv.current_location_id || inv.operatingRoomID || inv.cabinetID || null;
+      const opTs = rec.ts;
+      if (rec.type === 0) {
+        // 消耗：inStock -> consumed（loc 不变）
+        if (inv.status && inv.status !== 'inStock') continue; // 幂等
+        Process('models.hv3.stock.inventory.Update', inv.id, { status: 'consumed' });
+        Process('models.hv3.stock.stock_movement.Create', {
+          rfid: rec.rfid,
+          operation_type: 'Consume',
+          status_from: 'inStock',
+          status_to: 'consumed',
+          location_from_id: loc ? String(loc) : null,
+          location_to_id: loc ? String(loc) : null,
+          device_id: null,
+          operator_id: null,
+          log_source_id: null,
+          created_at: opTs
         });
-
-        console.log(`成功删除 ${result} 条库存记录`);
-        return result;
-      } else {
-        console.log("没有找到需要删除的库存记录");
+        affected++;
+      } else if (rec.type === 1) {
+        // 消耗退回：consumed -> usedReturn（loc 不变）
+        if (inv.status && inv.status !== 'consumed') continue; // 幂等/前置校验
+        Process('models.hv3.stock.inventory.Update', inv.id, { status: 'usedReturn' });
+        Process('models.hv3.stock.stock_movement.Create', {
+          rfid: rec.rfid,
+          operation_type: 'ReturnUsed',
+          status_from: 'consumed',
+          status_to: 'usedReturn',
+          location_from_id: loc ? String(loc) : null,
+          location_to_id: loc ? String(loc) : null,
+          device_id: null,
+          operator_id: null,
+          log_source_id: null,
+          created_at: opTs
+        });
+        affected++;
       }
-    } else {
-      console.log("没有找到匹配的 outOfStock 库存记录");
     }
-
-    return 0;
+    return affected;
   } catch (e) {
     console.error("处理库存消耗商品失败:", e.message);
     log.Error("%v", "处理库存表中消耗商品，按消耗单进行:" + e.message);
@@ -440,18 +528,9 @@ function formatLastUpdateTime(lastTime) {
 }
 //格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
 function formatUTCTimeToLocal(utcTimeString) {
-  const date = new Date(utcTimeString);
-
-  // 获取本地时间的各个部分
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0"); // 0-11 → 补0
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const seconds = String(date.getSeconds()).padStart(2, "0");
-
-  // 组合成 YYYY-MM-DD HH:mm:ss 格式
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+  if (!utcTimeString) return utcTimeString;
+  const s = String(utcTimeString).replace('T',' ');
+  return s.replace(/Z|([+\-]\d{2}:\d{2})$/,'').substring(0,19);
 }
 
 // 写一个清空消耗日志的函数，用于测试

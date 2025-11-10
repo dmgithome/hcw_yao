@@ -18,6 +18,7 @@ function update() {
       limit: 1,
     })[0];
     let lastTime = getLastUpdateTime("lastupdatependingorderdate");
+    if (!lastTime) { console.log('未初始化视图开始时间或游标，跳过上架/退库更新'); return false; }
     //判断当前时刻是否大于上次更新时间+间隔时间
     if (!isUpdateDate(lastTime, interval)) {
       console.log("没有到更新时间");
@@ -252,18 +253,10 @@ function formatLastUpdateTime(lastTime) {
 }
 //格式化时间，把UTC格式2025-07-01T03:24:02.862Z转换成本地时区2025-07-01 03:24:02格式，自动解析成 本地时区 的时间
 function formatUTCTimeToLocal(utcTimeString) {
-  const date = new Date(utcTimeString);
-
-  // 获取本地时间的各个部分
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0"); // 0-11 → 补0
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const seconds = String(date.getSeconds()).padStart(2, "0");
-
-  // 组合成 YYYY-MM-DD HH:mm:ss 格式
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+  // 改为仅“形态标准化”：不做任何时区换算
+  if (!utcTimeString) return utcTimeString;
+  const s = String(utcTimeString).replace('T',' ');
+  return s.replace(/Z|([+\-]\d{2}:\d{2})$/,'').substring(0,19);
 }
 function test() {
   const now = "2025-07-01T03:24:02.862Z"; // 当前时间（本地时区）
@@ -281,11 +274,10 @@ function getLastUpdateTime(configName) {
 
   let lastTime = sysconfigObj?.value;
   if (!lastTime) {
-    const today = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    const date = new Date(today);
-    date.setDate(date.getDate() - 7);
-    return date;
+    // 统一视图开启时间兜底
+    lastTime = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0]?.value;
   }
+  if (!lastTime) { return '' }
   return lastTime;
 }
 
@@ -297,14 +289,14 @@ function TxApplyPendingInbound(payload) {
   const seen = new Set();
   const toCreate = [];
   rows.forEach(it => {
-    const key = `${it.orderNo}|${it.rfid}`;
-    if (!it.orderNo || !it.rfid) { throw new Error('缺少orderNo或rfid'); }
+    // 过滤空/无效数据，避免整批失败
+    if (!it || !it.orderNo || !it.rfid) { log.Warn && log.Warn('TxApplyPendingInbound skip invalid row (orderNo/rfid missing)'); return; }
     const ts = normalizeTimeString(it.eventTime || it.createTime);
-    if (!ts) { throw new Error('缺少事件时间'); }
-    if (!seen.has(key)) {
-      seen.add(key);
-      toCreate.push({ row: it, ts });
-    }
+    if (!ts) { log.Warn && log.Warn('TxApplyPendingInbound skip invalid row (eventTime missing)'); return; }
+    const key = `${it.orderNo}|${it.rfid}`;
+    if (seen.has(key)) { return; }
+    seen.add(key);
+    toCreate.push({ row: it, ts });
   });
   if (toCreate.length === 0) return true;
   // 写入
@@ -379,27 +371,10 @@ function TxApplyReturn(payload) {
 // —— 工具：字符串规范化/比较/回看 与 扁平化工具 ——
 function normalizeTimeString(str) {
   if (!str) return str;
-  // 形如 2025-01-02 03:04:05[.SSS]
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) {
-    return String(str).substring(0, 19);
-  }
-  // ISO 形态：2025-01-02T03:04:05(.SSS)?(Z|[+\-]\d{2}:\d{2})?
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) return String(str).substring(0, 19);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
-    try {
-      const d = new Date(str);
-      if (!isNaN(d.getTime())) {
-        const Y = d.getFullYear();
-        const Mo = (d.getMonth() + 1).toString().padStart(2, '0');
-        const D = d.getDate().toString().padStart(2, '0');
-        const H = d.getHours().toString().padStart(2, '0');
-        const Mi = d.getMinutes().toString().padStart(2, '0');
-        const S = d.getSeconds().toString().padStart(2, '0');
-        return `${Y}-${Mo}-${D} ${H}:${Mi}:${S}`;
-      }
-    } catch {}
-    // 兜底：仅做形态替换与截断
-    const s = String(str).replace('T', ' ');
-    return s.replace(/Z$/, '').substring(0, 19);
+    const s = String(str).replace('T',' ');
+    return s.replace(/Z|([+\-]\d{2}:\d{2})$/,'').substring(0,19);
   }
   return String(str);
 }
