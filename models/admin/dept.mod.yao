@@ -48,10 +48,10 @@
   "values": [
     {
       "id": 1,
-      "name": "科室A",
+      "name": "管理科室",
       "parent": 0,
       "status": true,
-      "address": "科室A地址"
+      "address": ""
     }
   ],
   "option": {

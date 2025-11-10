@@ -7,8 +7,8 @@ function createUser(params) {
     const existenabled = params.existenabled || false;
 
     // 参数预处理
-    const payload = {
-      ...params,
+  const payload = {
+    ...params,
       // 字段映射
       roleID: params.role,
       faceID: params.faceId,
@@ -20,7 +20,20 @@ function createUser(params) {
       ...(params.specifyCabinetID && {
         specifyCabinetID: params.specifyCabinetID,
       }),
-    };
+  };
+  // 科室选择支持就地新增：若未传 deptID 且传入 deptName，则查找或新建后赋值 deptID
+  if (!payload.deptID && params.deptName) {
+    const name = String(params.deptName).trim();
+    if (name) {
+      let existed = Process("models.admin.dept.Get", { wheres: [{ column: "name", value: name }] })[0];
+      if (!existed) {
+        existed = Process("models.admin.dept.Create", { name, status: true });
+      }
+      if (existed && (existed.id || typeof existed === 'number')) {
+        payload.deptID = existed.id || existed;
+      }
+    }
+  }
     console.log(payload);
     // 删除非模型字段
     delete payload.role;

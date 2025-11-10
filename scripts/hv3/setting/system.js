@@ -108,3 +108,185 @@ function testUpdateSystemSettings() {
     return Process("scripts.return.Error", null, 500, `测试调用异常:${e.message}`);
   }
 }
+
+// 读取视图获取开启时间（sysconfig.view_fetch_begin_time）
+function getViewFetchBeginTime() {
+  try {
+    const rec = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0];
+    const value = rec?.value || '';
+    return Process("scripts.return.Success", { value }, "请求成功");
+  } catch (e) {
+    log.Error("%v", "获取视图获取开启时间失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 设置视图获取开启时间（支持 yyyy-MM-dd 或 yyyy-MM-dd HH:mm:ss）
+function setViewFetchBeginTime(params) {
+  try {
+    const enabled = params?.enabled;
+    const value = params?.value;
+    if (enabled === false) {
+      const existed = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0];
+      if (existed?.id) {
+        Process("models.hv3.setting.sysconfig.save", { id: existed.id, name: 'view_fetch_begin_time', value: '' });
+      } else {
+        Process("models.hv3.setting.sysconfig.create", { name: 'view_fetch_begin_time', value: '', remark: '视图数据抓取的统一开始时间' });
+      }
+      return Process("scripts.return.Success", { value: '' }, "设置成功");
+    }
+    if (!value || typeof value !== 'string') {
+      return Process("scripts.return.Error", null, 400, "缺少或非法的 value");
+    }
+    const ok = /^(\d{4}-\d{2}-\d{2})( [0-9]{2}:[0-9]{2}:[0-9]{2})?$/.test(value) || /T\d{2}:\d{2}:\d{2}/.test(value);
+    if (!ok) {
+      return Process("scripts.return.Error", null, 400, "时间格式不正确，需 yyyy-MM-dd 或 yyyy-MM-dd HH:mm:ss");
+    }
+    const existed = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0];
+    if (existed?.id) {
+      Process("models.hv3.setting.sysconfig.save", { id: existed.id, name: 'view_fetch_begin_time', value });
+    } else {
+      Process("models.hv3.setting.sysconfig.create", { name: 'view_fetch_begin_time', value, remark: '视图数据抓取的统一开始时间' });
+    }
+    return Process("scripts.return.Success", { value }, "设置成功");
+  } catch (e) {
+    log.Error("%v", "设置视图获取开启时间失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 获取视图游标时间（统一起点 + 三类游标）
+function getViewCursors() {
+  try {
+    const getCfg = (name) => (Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: name }], limit: 1 })[0]?.value) || '';
+    const beginTime = getCfg('view_fetch_begin_time');
+    const pending = getCfg('lastupdatependingorderdate');
+    const ret = getCfg('last_update_pending_return_order_date');
+    const consume = getCfg('lastupdateconsumedate');
+    return Process("scripts.return.Success", { beginTime, pending, return: ret, consume }, "请求成功");
+  } catch(e) {
+    log.Error("%v", "获取视图游标时间失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 立即触发一次视图拉取
+// params: { types?: ['pending','return','consume'], from?: string }
+function triggerViewFetch(params){
+  try {
+    const types = Array.isArray(params?.types) && params.types.length>0 ? params.types : ['pending','return','consume'];
+    const fromOverride = params?.from || '';
+
+    const cfgRec = (name) => Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: name }], limit: 1 })[0];
+    const getCfg = (name) => cfgRec(name)?.value || '';
+    const beginTime = getCfg('view_fetch_begin_time');
+    if (!beginTime && !fromOverride){
+      return Process("scripts.return.Error", null, 400, "未设置视图获取统一开始时间，请先在系统设置中配置");
+    }
+
+    const sysId = (name) => cfgRec(name)?.id;
+    const LOOKBACK_MINUTES = 5;
+
+    const norm = normalizeTimeString;
+    const back = subtractMinutesString;
+    const effStart = (cursor)=> norm((fromOverride || cursor || beginTime));
+
+    const result = { queryBegin: {}, items: {} };
+
+    // 待上架
+    if (types.includes('pending')){
+      const cursor = getCfg('lastupdatependingorderdate');
+      const start = effStart(cursor);
+      if (!start){ result.items.pending = { error: '缺少起始时间' }; } else {
+        const queryBegin = back(start, LOOKBACK_MINUTES);
+        result.queryBegin.pending = queryBegin;
+        // 拉取 + 规范化 + 去重
+        let rows = Process("scripts.hv3.connect_db.db.getPendingInboundOrder", queryBegin) || [];
+        const seen = new Set();
+        rows = rows
+          .map(it => ({ ...it, eventTime: norm(it.eventTime || it.createTime) }))
+          .filter(it => it.rfid && String(it.rfid).trim() && it.orderNo && it.eventTime)
+          .filter(it => { const key = `${it.orderNo}|${it.rfid}`; if (seen.has(key)) return false; seen.add(key); return true; });
+        // 推进事务
+        const payload = { rows, sysconfigId: sysId('lastupdatependingorderdate'), sysconfigName: 'lastupdatependingorderdate' };
+        Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
+        // 返回前端展示用（限制条目以免过大）
+        result.items.pending = { count: rows.length, list: rows.slice(0, 200) };
+      }
+    }
+
+    // 待退库
+    if (types.includes('return')){
+      const cursor = getCfg('last_update_pending_return_order_date');
+      const start = effStart(cursor);
+      if (!start){ result.items.return = { error: '缺少起始时间' }; } else {
+        const queryBegin = back(start, LOOKBACK_MINUTES);
+        result.queryBegin.return = queryBegin;
+        let res = Process("scripts.hv3.connect_db.db.getPendingReturnOrder", queryBegin) || [];
+        const flat = flattenReturnRows(res);
+        const payload = { items: flat, sysconfigId: sysId('last_update_pending_return_order_date'), sysconfigName: 'last_update_pending_return_order_date' };
+        Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyReturn', payload);
+        result.items.return = { count: flat.length, list: flat.slice(0, 200) };
+      }
+    }
+
+    // 待消耗
+    if (types.includes('consume')){
+      const cursor = getCfg('lastupdateconsumedate');
+      const start = effStart(cursor);
+      if (!start){ result.items.consume = { error: '缺少起始时间' }; } else {
+        const queryBegin = back(start, LOOKBACK_MINUTES);
+        result.queryBegin.consume = queryBegin;
+        const ret = Process('scripts.hv3.schedules.consume.TriggerOnce', queryBegin);
+        result.items.consume = ret?.data || { count: 0, list: [] };
+      }
+    }
+
+    return Process("scripts.return.Success", result, "触发完成");
+  } catch(e){
+    log.Error("%v", "立即触发视图拉取失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// —— 本地轻量工具 ——
+function normalizeTimeString(str) {
+  if (!str) return str;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) return String(str).substring(0, 19);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
+    const s = String(str).replace('T',' ');
+    return s.replace(/Z|([+\-]\d{2}:\d{2})$/,'').substring(0,19);
+  }
+  return String(str);
+}
+function pad2(n){ return (n<10?'0':'')+n }
+function prevDate(Y,Mo,D){ D-=1; if(D>=1) return {Y,Mo,D}; Mo-=1; if(Mo>=1) return {Y,Mo,D:daysInMonth(Y,Mo)}; Y-=1; Mo=12; return {Y,Mo,D:31} }
+function daysInMonth(Y,Mo){ const isLeap=(Y%4===0&&Y%100!==0)||(Y%400===0); return [0,31,(isLeap?29:28),31,30,31,30,31,31,30,31,30,31][Mo] }
+function subtractMinutesString(ts, minutes){
+  if(!ts||minutes<=0) return ts;
+  const m=/^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$/.exec(ts);
+  if(!m) return ts;
+  let Y=parseInt(m[1],10), Mo=parseInt(m[2],10), D=parseInt(m[3],10);
+  let H=parseInt(m[4],10), Mi=parseInt(m[5],10), S=parseInt(m[6],10);
+  let total=H*60+Mi-minutes;
+  while(total<0){ total+=24*60; const p=prevDate(Y,Mo,D); Y=p.Y; Mo=p.Mo; D=p.D; }
+  H=Math.floor(total/60); Mi=total%60;
+  return `${Y}-${pad2(Mo)}-${pad2(D)} ${pad2(H)}:${pad2(Mi)}:${pad2(S)}`
+}
+function flattenReturnRows(rows){
+  const items=[];
+  for(const r of (rows||[])){
+    let arr=[];
+    try {
+      if (Array.isArray(r?.rfids)) {
+        arr = r.rfids;
+      } else if (r?.rfids != null) {
+        arr = JSON.parse(String(r.rfids));
+      }
+      if (!Array.isArray(arr)) arr = [];
+    } catch (_) { arr = []; }
+    const ts = normalizeTimeString(r?.eventTime || r?.createTime);
+    for(const rf of arr){ if (rf) items.push({ orderNo: r.orderNo, rfid: rf, eventTime: ts }); }
+  }
+  return items;
+}

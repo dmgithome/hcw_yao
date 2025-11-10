@@ -31,7 +31,7 @@
     },
     {
       "label": "启停地点",
-      "method": "PATCH",
+      "method": "POST",
       "path": "/status",
       "process": "scripts.hv3.stock.location.setStatus",
       "in": ["$query.id", "$query.is_active"],

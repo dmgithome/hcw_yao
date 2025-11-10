@@ -17,7 +17,7 @@ function updateCabinetGroup(params) {
     // 根据参数存在性构建更新字段
     if (params.name) updateFields.name = params.name;
     if (params.rpName) updateFields.rpName = params.rpName;
-    if (params.rpId !== undefined) updateFields.rpId = params.rpId;
+    if (params.rpId !== undefined) updateFields.rpId = (params.rpId === null ? "" : params.rpId);
     if (params.addressIP) updateFields.addressIP = params.addressIP;
     if (params.sdCode) updateFields.sdCode = params.sdCode;
     if (params.deptCode) updateFields.deptCode = params.deptCode;
@@ -33,7 +33,8 @@ function updateCabinetGroup(params) {
     if (
       cabinetGroupInfo &&
       (cabinetGroupInfo.rpId !== params.rpId ||
-        cabinetGroupInfo.rpName !== params.rpName || (params.sdCode !== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId !== 0))
+        cabinetGroupInfo.rpName !== params.rpName ||
+        (params.sdCode !== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId !== 0))
     ) {
       // 需要判断cabinetGroupInfo.rpId =0，如果是解绑，不是则不需要调用解绑接口
       if (cabinetGroupInfo.rpId !== 0 && cabinetGroupInfo.rpId !== "") {
@@ -46,71 +47,54 @@ function updateCabinetGroup(params) {
           throw new Error(`解绑仓库失败: ${rs.message}`);
         }
       }
+      // 仅当新 rpId 有效时才执行绑定；否则视为纯解绑
+      if (params.rpId !== undefined && params.rpId !== null && String(params.rpId) !== "") {
+        // 获取主柜地址
+        let mainCabinetInfo = Process("models.hv3.cabinet.cabinet.Get", {
+          wheres: [
+            { column: "type", value: "main" }, // 根据条件筛选
+          ],
+        })[0];
+        if (!mainCabinetInfo) {
+          throw new Error(`未找到主柜信息,请先添加或设置主柜`);
+        }
 
-      // 获取主柜地址
-      let mainCabinetInfo = Process("models.hv3.cabinet.cabinet.Get", {
-        wheres: [
-          { column: "type", value: "main" }, // 根据条件筛选
-        ],
-      })[0];
-      if (!mainCabinetInfo) {
-        throw new Error(`未找到主柜信息,请先添加或设置主柜`);
-      }
+        let bindRs = Process(
+          "scripts.hv3.spd.spd.bindRepository",
+          params.rpId,
+          params.sdCode,
+          mainCabinetInfo.ipAddress,
+          params.sdType || 1,
+          params.rpName
+        ); // 默认类型为1(RFID柜)
 
-      let bindRs = Process(
-        "scripts.hv3.spd.spd.bindRepository",
-        params.rpId,
-        params.sdCode,
-        mainCabinetInfo.ipAddress,
-        params.sdType || 1,
-        params.rpName
-      ); // 默认类型为1(RFID柜)
-
-      if (bindRs && bindRs.status !== 200) {
-        throw new Error(`绑定仓库失败: ${bindRs.message}`);
+        if (bindRs && bindRs.status !== 200) {
+          throw new Error(`绑定仓库失败: ${bindRs.message}`);
+        }
       }
     }
 
-    // 更新部门信息（通过withs关联自动更新）
-    const deptUpdate = {};
-    if (params.deptName) deptUpdate.name = params.deptName;
-    if (params.deptAddress) deptUpdate.address = params.deptAddress;
-    if (params.deptCode) deptUpdate.code = params.deptCode;
-    console.log("deptUpdate", params.deptCode);
+    // 新口径：不在货柜组流程中维护或创建科室信息
 
-    
-
-    if (Object.keys(deptUpdate).length > 0) {
-     let _rs= Process("models.admin.dept.update", cabinetGroupInfo.depID, deptUpdate);
-     console.error("_rs", _rs,deptUpdate,cabinetGroupInfo.depID);
-
-
+    // 执行智能柜绑定信息更新（仅当有字段变更时）
+    if (Object.keys(updateFields).length > 0) {
+      Process(
+        "models.hv3.cabinet.smart_cabinet_bind.update",
+        cabinetGroupInfo.id,
+        updateFields
+      );
     }
-
-    // 执行智能柜绑定信息更新
-    let rs = Process(
-      "models.hv3.cabinet.smart_cabinet_bind.update",
-      cabinetGroupInfo.id, // 使用真实ID代替硬编码
-      updateFields
-    );
 
 
 
     // 获取完整更新后的信息
-    const [updatedInfo] = Process("models.hv3.cabinet.smart_cabinet_bind.Get", {
-      withs: {
-        dept: {
-          select: ["name", "address"],
-        },
-      },
-    });
+    const [updatedInfo] = Process("models.hv3.cabinet.smart_cabinet_bind.Get", {});
 
     return Process(
       "scripts.return.Success",
       {
         ...updatedInfo,
-        deptName: updatedInfo.dept?.name,
-        deptAddress: updatedInfo.dept?.address,
+        
       },
       "更新成功"
     );
@@ -169,10 +153,8 @@ function getCabinetGroupList() {
 // 获取科室信息
 function getDepartment() {
   try {
-    let rs = Process("models.admin.dept.Get", {
-      select: ["id", "name", "address", "status"],
-    });
-    return Process("scripts.return.Success", rs[0], "请求成功");
+    // 清理：货柜组不再提供科室获取
+    return Process("scripts.return.Success", null, "请求成功");
   } catch (e) {
     console.log("获取失败:", e.message);
     return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);

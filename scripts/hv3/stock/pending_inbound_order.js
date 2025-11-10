@@ -39,22 +39,13 @@ function getPendingInboundOrderByRfid(rfid) {
 // —— 工具函数：只做字符串形态规范化（不做时区换算）——
 function normalizeTimeString(str) {
   if (!str) return str;
+  // 已是形态化本地字符串则直接截断到秒
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(str)) return String(str).substring(0, 19);
+  // ISO 形态：仅做“形态标准化”，不做任何时区换算
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
-    try {
-      const d = new Date(str);
-      if (!isNaN(d.getTime())) {
-        const Y = d.getFullYear();
-        const Mo = (d.getMonth() + 1).toString().padStart(2, '0');
-        const D = d.getDate().toString().padStart(2, '0');
-        const H = d.getHours().toString().padStart(2, '0');
-        const Mi = d.getMinutes().toString().padStart(2, '0');
-        const S = d.getSeconds().toString().padStart(2, '0');
-        return `${Y}-${Mo}-${D} ${H}:${Mi}:${S}`;
-      }
-    } catch {}
     const s = String(str).replace('T', ' ');
-    return s.replace(/Z$/, '').substring(0, 19);
+    // 去掉尾部 Z 或 时区偏移标记（例如 +08:00），仅保留到秒
+    return s.replace(/Z|([+\-]\d{2}:\d{2})$/, '').substring(0, 19);
   }
   return String(str);
 }
@@ -343,7 +334,19 @@ function updatePendingInboundOrder(startDate) {
       //调用诺诺接口
       let resp = getPendingInboundOrderFromView(startDate);
       if (resp.status === 200 && resp.data.length > 0) {
-        const rows = resp.data.map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }));
+        // 规范化时间 + 过滤空rfid + 去重(orderNo|rfid)
+        const seen = new Set();
+        const rows = resp.data
+          .map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }))
+          .filter(it => it.rfid && String(it.rfid).trim())
+          .filter(it => {
+            const key = `${it.orderNo}|${it.rfid}`;
+            if (!it.orderNo || !it.rfid) return false;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        if (rows.length === 0) return Process("scripts.return.Success", { inserted: 0 }, "待上架单无有效条目");
         const payload = { rows, sysconfigId: sysconfigObj?.id, sysconfigName: 'lastupdatependingorderdate' };
         Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
         return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
@@ -357,14 +360,27 @@ function updatePendingInboundOrder(startDate) {
       if (!sdCode) {
         throw new Error("未查询到智能柜绑定信息");
       }
-      let params = {
-        beginDate: startDate ? startDate : Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
-        sdCode: sdCode
-      };
+      // 若未传 startDate，则优先使用视图开启时间；再回退当前时间
+      if (!startDate) {
+        const viewStart = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0]?.value;
+        startDate = viewStart || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+      }
+      let params = { beginDate: startDate, sdCode };
 
       const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", params, url);
       if (response.code == 200 && response.data.length > 0) {
-        const rows = response.data.map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }));
+        const seen = new Set();
+        const rows = response.data
+          .map(it => ({ ...it, eventTime: normalizeTimeString(it.eventTime || it.createTime) }))
+          .filter(it => it.rfid && String(it.rfid).trim())
+          .filter(it => {
+            const key = `${it.orderNo}|${it.rfid}`;
+            if (!it.orderNo || !it.rfid) return false;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        if (rows.length === 0) return Process("scripts.return.Success", { inserted: 0 }, "待上架单无有效条目");
         const payload = { rows, sysconfigId: sysconfigObj?.id, sysconfigName: 'lastupdatependingorderdate' };
         Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
         return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
@@ -388,7 +404,12 @@ function getPendingInboundOrder(type = "Get") {
         limit: 1,
       })[0];
 
-      let lastTime = sysconfigObj?.value || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+      // 优先使用 last*；若无则尝试视图开启时间；仍无则使用当前
+      let lastTime = sysconfigObj?.value;
+      if (!lastTime) {
+        lastTime = Process("models.hv3.setting.sysconfig.Get", { wheres: [{ column: "name", value: "view_fetch_begin_time" }], limit: 1 })[0]?.value
+          || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+      }
       const updateResult = updatePendingInboundOrder(lastTime);
       if (updateResult.status !== 200) {
         throw {
