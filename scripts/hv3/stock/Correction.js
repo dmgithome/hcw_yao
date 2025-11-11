@@ -145,7 +145,7 @@ function putback(rfid) {
 
   res = query.Get({
     sql: {
-      stmt: "update inventory set type=? WHERE rfid =?",
+      stmt: "update inventory set status=? WHERE rfid =?",
       args: ["inStock", rfid],
     },
   });
@@ -202,13 +202,13 @@ function modifyInventory(rfid, cabinetID) {
   //库存表中查找
   let InventoryObj = query.First({
     sql: {
-      stmt: "SELECT id,type FROM inventory WHERE rfid = ?",
+      stmt: "SELECT id,status FROM inventory WHERE rfid = ?",
       args: [rfid],
     },
   });
 
   if (InventoryObj) {
-    if (InventoryObj.type == "inStock") {
+    if (InventoryObj.status == "inStock") {
       log.Error("%v", `无法操作，该耗材已经是在库状态`);
       throw new Error("无法操作，该耗材已经是在库状态");
     }
@@ -261,7 +261,7 @@ function modifyInventory(rfid, cabinetID) {
     //当前在库表中是出库状态，修改为在库状态
     query.Get({
       sql: {
-        stmt: "update inventory set type=? WHERE id = ?",
+        stmt: "update inventory set status=? WHERE id = ?",
         args: ["inStock", InventoryObj.id],
       },
     });
@@ -291,7 +291,7 @@ function modifyInventory(rfid, cabinetID) {
       ...inboundGoods,
       dictionaryID: dictionaryID || 0,
       cabinetID: cabinetID,
-      type: "inStock",
+      status: "inStock",
     };
     console.log("插入库存表中", inventory);
     Process("models.hv3.stock.inventory.create", inventory);
@@ -401,7 +401,7 @@ function handleTakeAbnormal(params) {
     Process("models.hv3.log.take_and_return_detail.create", _detail);
 
     // 库存表
-    Process("models.hv3.stock.inventory.update", inventory.id, { type: "outOfStock" });
+  Process("models.hv3.stock.inventory.update", inventory.id, { status: "taken" });
 
     log.Info("%v", `异常取用成功`);
     return Process(

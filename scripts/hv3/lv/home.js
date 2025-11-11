@@ -60,7 +60,7 @@ function GoodsTypeTop4() {
                b.salePrice
              FROM inventory a
              LEFT JOIN LocationDictionary b ON a.dictionaryID = b.id
-             WHERE a.type = 'inStock'
+             WHERE a.status = 'inStock'
              GROUP BY a.code, a.name, a.unit, b.picture, b.salePrice
              ORDER BY COUNT(*) DESC`,
       args: [],
@@ -92,7 +92,7 @@ function getNearExpiryAlert() {
                COUNT(DISTINCT code) as consumableTypeCount,
                COUNT(*) as totalNum
              FROM inventory
-             WHERE type='inStock' AND expiryStatus='nearExpiry'`,
+             WHERE status='inStock' AND expiryStatus='nearExpiry'`,
       args: [],
     },
   });

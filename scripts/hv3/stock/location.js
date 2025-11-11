@@ -28,7 +28,6 @@ function create(payload) {
   try {
     if (!payload?.name) throw new Error('name 不能为空')
     const row = Object.assign({
-      id: Process('utils.str.UUID'),
       is_active: payload.is_active === undefined ? true : !!payload.is_active
     }, payload)
     Process('models.hv3.stock.locations.Create', row)

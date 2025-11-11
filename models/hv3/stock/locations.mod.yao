@@ -2,7 +2,7 @@
   "name": "地点",
   "table": { "name": "locations", "comment": "统一地点模型" },
   "columns": [
-    { "label": "ID", "name": "id", "type": "string", "length": 128, "primary": true },
+    { "label": "ID", "name": "id", "type": "id" },
     { "label": "名称", "name": "name", "type": "string", "length": 255, "index": true },
     { "label": "类型", "name": "type", "type": "string", "length": 64, "nullable": true },
     { "label": "启用", "name": "is_active", "type": "boolean", "default": true },
@@ -10,4 +10,3 @@
   ],
   "option": { "timestamps": true }
 }
-

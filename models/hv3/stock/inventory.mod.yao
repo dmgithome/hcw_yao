@@ -100,8 +100,7 @@
     {
       "label": "当前位置ID",
       "name": "current_location_id",
-      "type": "string",
-      "length": 255,
+      "type": "integer",
       "comment": "统一地点模型ID(Location.id)",
       "nullable": false,
       "index": true
@@ -112,10 +111,11 @@
       "type": "enum",
       "option": [
         "inStock",
+        "taken",
         "consumed",
         "usedReturn"
       ],
-      "comment": "当前业务状态：在库/已消耗/已用退回",
+      "comment": "当前业务状态：在库/取用外出/已消耗/消耗退回",
       "nullable": false
     },
     {
@@ -133,18 +133,7 @@
       "comment": "外键，关联术间表",
       "index": true
     },
-    {
-      "label": "类型",
-      "name": "type",
-      "type": "enum",
-      "option": [
-        "inStock",
-        "outOfStock",
-        "consumed",
-        "return"
-      ],
-      "comment": "inStock-在库;outOfStock-出库;consumed -已消耗;return-退库"
-    },
+
     {
       "label": "效期状态",
       "name": "expiryStatus",

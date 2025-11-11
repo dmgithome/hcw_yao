@@ -17,6 +17,7 @@
       "type": "string",
       "length": 255,
       "nullable": false,
+      "index": true,
       "comment": "订单编号"
     },
     {
@@ -105,6 +106,16 @@
       "comment": "保存用户ID，以逗号做间隔",
       "nullable": true
   }
+  ],
+  "indexes": [
+    {
+      "name": "uk_orderNo_rfid",
+      "type": "unique",
+      "columns": [
+        "orderNo",
+        "rfid"
+      ]
+    }
   ],
   "relations": {
     "cabinet": {

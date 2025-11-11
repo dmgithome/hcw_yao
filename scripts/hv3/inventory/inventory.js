@@ -7,7 +7,7 @@ function getStockQuantity() {
     const query = new Query("default");
     const result = query.Get({
       sql: {
-        stmt: "SELECT code, SUM(number) AS quantity  FROM inventory where type='inStock' GROUP  BY code",
+        stmt: "SELECT code, SUM(number) AS quantity  FROM inventory where status='inStock' GROUP  BY code",
       },
     });
     const stockMap = result.reduce((map, item) => {

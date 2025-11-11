@@ -132,8 +132,7 @@ function Get() {
         }
       });
 
-      //处理库存表中消耗商品，已消耗耗材要删除
-      const handleCount = delInventoryByConsumableLog(dedupedConsumableLog);
+      // 不在此处直接对库存应用（改为仅以新入库的 consumable_log 为驱动）
 
       //优化：批量去重和插入到消耗表
       if (addConsumableLog.length > 0) {
@@ -166,11 +165,12 @@ function Get() {
         // 事务内：批量/降级插入 + 推进 sysconfig 到最后成功持久化的事件时间
         if (newRecords.length > 0) {
           const insertColumns = ['code', 'rfid', 'creat_time', 'type'];
+          // 注意：使用 null 合并运算符，避免 0 被误判为空串
           const insertValues = newRecords.map(item => [
-            item.code || '',
-            item.rfid || '',
-            item.creat_time || '',
-            item.type || ''
+            item.code ?? '',
+            item.rfid ?? '',
+            item.creat_time ?? '',
+            (item.type ?? 0)
           ]);
 
           const maxEventTime = newRecords
@@ -190,19 +190,53 @@ function Get() {
           // 在事务中执行实际插入与推进
           Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.consume.TxApply', payload);
           console.log(`批量插入消耗日志完成：总共插入 ${newRecords.length} 条记录`);
+
+          // 基于本次新增的 consumable_log 逐条应用库存与账本（log_source_id 指向 consumable_log.id）
+          try {
+            // 回查ID映射
+            const keys = newRecords.map(r => `${r.rfid}|${r.creat_time}|${r.type}`);
+            const rfidsAll = [...new Set(newRecords.map(r => r.rfid))];
+            let allRows = [];
+            if (rfidsAll.length > 0) {
+              allRows = Process('models.hv3.log.consumable_log.Get', { wheres: [{ column: 'rfid', value: rfidsAll, op: 'in' }] }) || [];
+            }
+            const idMap = new Map();
+            (allRows || []).forEach(row => {
+              const k = `${row.rfid}|${normalizeTimeString(row.creat_time)}|${row.type}`;
+              idMap.set(k, row.id);
+            });
+            let applied = 0;
+            for (const rec of newRecords) {
+              const k = `${rec.rfid}|${rec.creat_time}|${rec.type}`;
+              const cid = idMap.get(k);
+              if (!cid) continue;
+              applied += _applySingleConsumableRow({ id: cid, rfid: rec.rfid, type: rec.type, ts: rec.creat_time });
+            }
+            console.log(`本次新增消耗日志已应用：${applied} 条`);
+          } catch (e) {
+            log.Error('%v', '应用新增消耗日志失败:' + e.message);
+          }
         }
+      }
+
+      // 兜底：对这次拉取到的去重后事件，若对应的 consumable_log 已存在但未产生 movement，则立即补偿应用
+      try {
+        const appliedCandidates = _applyByCandidates(dedupedConsumableLog);
+        console.log(`补偿应用已存在日志完成：${appliedCandidates} 条`);
+      } catch (e) {
+        log.Error('%v', '补偿应用已存在日志失败:' + e.message);
       }
 
       // sysconfig 的推进已经在事务中完成，这里不再二次写入
 
       console.log(
-        `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`
+        `最后更新消耗单日志完成，最后更新时间${latestTime}`
       );
       log.Info(
         "%v",
-        `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`
+        `最后更新消耗单日志完成，最后更新时间${latestTime}`
       );
-      return `最后更新消耗单日志及处理库存表消耗完成，处理${handleCount},最后更新时间${latestTime}`;
+      return `最后更新消耗单日志完成，最后更新时间${latestTime}`;
     }
   } catch (e) {
     log.Error(`获取消耗单日志报错:${e.message}`);
@@ -251,15 +285,13 @@ function TriggerOnce(startDate){
       return true;
     });
 
-    // 应用到库存与日志（复用现有逻辑的一部分）
+    // 仅构建待插入日志（应用库存在插入成功后基于ID驱动）
     const addConsumableLog = dedupedConsumableLog.map((item) => ({
       code: item.code,
       rfid: item.rfid,
       creat_time: normalizeTimeString(item.eventTime || item.createTime),
-      type: item.consumeType ?? item.TYPE
+      type: item.consumeType ?? item.TYPE ?? 0
     }));
-
-    const handleCount = delInventoryByConsumableLog(dedupedConsumableLog);
 
     // 批量去重插入 + 推进游标（事务）
     const uniqueRfids = [...new Set(addConsumableLog.map(x=>x.rfid))];
@@ -271,7 +303,8 @@ function TriggerOnce(startDate){
     existingRecords.forEach(r=>existing.add(`${r.rfid}_${r.creat_time}`));
     const newRecords = addConsumableLog.filter(i=>!existing.has(`${i.rfid}_${i.creat_time}`));
     const insertColumns = ['code','rfid','creat_time','type'];
-    const insertValues = newRecords.map(i=>[i.code||'', i.rfid||'', i.creat_time||'', i.type||'']);
+    // 保证 0 正确入库为整型 0
+    const insertValues = newRecords.map(i=>[i.code ?? '', i.rfid ?? '', i.creat_time ?? '', (i.type ?? 0)]);
     const maxEventTime = newRecords.map(r=>r.creat_time).filter(Boolean).sort(tsCmp).at(-1);
     Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.schedules.consume.TxApply', {
       insertColumns, insertValues, fallbackRows: newRecords,
@@ -279,7 +312,32 @@ function TriggerOnce(startDate){
       sysconfigName: 'lastupdateconsumedate', sysconfigValue: maxEventTime
     });
 
-    return Process("scripts.return.Success", { count: newRecords.length, list: newRecords.slice(0, 200), handled: handleCount }, "消耗记录已拉取");
+    // 回查ID并应用
+    try {
+      const rfidsAll = [...new Set(newRecords.map(r => r.rfid))];
+      let allRows = [];
+      if (rfidsAll.length > 0) {
+        allRows = Process('models.hv3.log.consumable_log.Get', { wheres: [{ column: 'rfid', value: rfidsAll, op: 'in' }] }) || [];
+      }
+      const idMap = new Map();
+      (allRows || []).forEach(row => {
+        const k = `${row.rfid}|${normalizeTimeString(row.creat_time)}|${row.type}`;
+        idMap.set(k, row.id);
+      });
+      let applied = 0;
+      for (const rec of newRecords) {
+        const k = `${rec.rfid}|${rec.creat_time}|${rec.type}`;
+        const cid = idMap.get(k);
+        if (!cid) continue;
+        applied += _applySingleConsumableRow({ id: cid, rfid: rec.rfid, type: rec.type, ts: rec.creat_time });
+      }
+      // 兜底：对本次候选再做补偿（已有日志但尚未产生日志来源账本的情况）
+      applied += _applyByCandidates(dedupedConsumableLog);
+      return Process("scripts.return.Success", { count: newRecords.length, list: newRecords.slice(0, 200), applied }, "消耗记录已拉取并应用");
+    } catch (e) {
+      log.Error('%v', 'TriggerOnce 应用新增消耗日志失败:' + e.message);
+      return Process("scripts.return.Success", { count: newRecords.length, list: newRecords.slice(0, 200), applied: 0 }, "消耗记录已拉取");
+    }
   } catch(e){
     log.Error("%v", "TriggerOnce 获取消耗单失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -379,6 +437,126 @@ function daysInMonth(Y, Mo) {
   return [0,31,(isLeap?29:28),31,30,31,30,31,31,30,31,30,31][Mo];
 }
 
+// —— 基于单条 consumable_log 记录应用库存与账本，返回是否产生有效变更(0/1) ——
+function _applySingleConsumableRow(row) {
+  try {
+    const { id, rfid, type, ts } = row || {};
+    if (!id || !rfid || (type === undefined || type === null) || !ts) return 0;
+    const inv = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfid }], limit: 1 })[0];
+    if (!inv) return 0;
+    const loc = inv.current_location_id || inv.operatingRoomID || inv.cabinetID || null;
+    const opTs = normalizeTimeString(ts);
+  if (type === 0) {
+    // 消耗：inStock|taken|usedReturn -> consumed
+    if (inv.status && !(inv.status === 'inStock' || inv.status === 'taken' || inv.status === 'usedReturn')) return 0;
+    const prevStatus = inv.status || 'inStock';
+    Process('models.hv3.stock.inventory.Update', inv.id, { status: 'consumed' });
+      // 幂等：若已存在同源账本则跳过
+      const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: `consumable_log&${id}` }], limit: 1 })[0];
+      if (existed) return 0;
+      Process('models.hv3.stock.stock_movement.Create', {
+        rfid,
+        operation_type: 'Consume',
+        status_from: prevStatus,
+        status_to: 'consumed',
+        location_from_id: loc ? String(loc) : null,
+        location_to_id: loc ? String(loc) : null,
+        device_id: null,
+        operator_id: null,
+        log_source_id: `consumable_log&${id}`,
+        created_at: opTs
+      });
+      return 1;
+  } else if (type === 1) {
+    // 消耗退回：consumed -> usedReturn
+    if (inv.status && inv.status !== 'consumed') return 0;
+    Process('models.hv3.stock.inventory.Update', inv.id, { status: 'usedReturn' });
+      const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: `consumable_log&${id}` }], limit: 1 })[0];
+      if (existed) return 0;
+      Process('models.hv3.stock.stock_movement.Create', {
+        rfid,
+        operation_type: 'ReturnUsed',
+        status_from: 'consumed',
+        status_to: 'usedReturn',
+        location_from_id: loc ? String(loc) : null,
+        location_to_id: loc ? String(loc) : null,
+        device_id: null,
+        operator_id: null,
+        log_source_id: `consumable_log&${id}`,
+        created_at: opTs
+      });
+      return 1;
+    }
+    return 0;
+  } catch (e) {
+    log.Error('%v', '应用单条消耗日志失败:' + e.message)
+    return 0;
+  }
+}
+
+// —— 基于一批“事件候选（rfid + eventTime/type）”补偿应用：查到其在 consumable_log 的 id，若尚无 movement 则应用 ——
+function _applyByCandidates(list) {
+  try {
+    const candidates = (list || []).map(it => ({
+      rfid: it.rfid || it.RFID,
+      ts: normalizeTimeString(it.eventTime || it.createTime || it.creat_time),
+      type: (it.type ?? it.TYPE ?? 0)
+    })).filter(x => x.rfid && x.ts);
+    if (candidates.length === 0) return 0;
+    const rfids = [...new Set(candidates.map(x => x.rfid))];
+    let rows = [];
+    if (rfids.length > 0) {
+      rows = Process('models.hv3.log.consumable_log.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] }) || [];
+    }
+    const idMap = new Map();
+    rows.forEach(row => {
+      const k = `${row.rfid}|${normalizeTimeString(row.creat_time)}|${row.type}`;
+      idMap.set(k, row.id);
+    });
+    let applied = 0;
+    for (const c of candidates) {
+      const k = `${c.rfid}|${c.ts}|${c.type}`;
+      const id = idMap.get(k);
+      if (!id) continue;
+      const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: `consumable_log&${id}` }], limit: 1 })[0];
+      if (existed) continue;
+      applied += _applySingleConsumableRow({ id, rfid: c.rfid, type: c.type, ts: c.ts });
+    }
+    return applied;
+  } catch (e) {
+    log.Error('%v', '补偿应用候选失败:' + e.message)
+    return 0;
+  }
+}
+
+// —— 扫描时间窗口内（默认10分钟）的 consumable_log，凡尚未产生 movement 的，按单条规则应用 ——
+function ApplyPending(minutes) {
+  try {
+    const win = Number(minutes) > 0 ? Number(minutes) : 10;
+    const now = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const end = normalizeTimeString(now);
+    // 简易减分钟（与上面一致）
+    const begin = subtractMinutesString(end, win);
+    const rows = Process('models.hv3.log.consumable_log.Get', {
+      wheres: [
+        { column: 'creat_time', value: begin, op: '>=' },
+        { column: 'creat_time', value: end, op: '<=' }
+      ]
+    }) || [];
+    let applied = 0, skipped = 0;
+    for (const r of rows) {
+      const src = `consumable_log&${r.id}`;
+      const exists = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: src }], limit: 1 })[0];
+      if (exists) { skipped++; continue; }
+      applied += _applySingleConsumableRow({ id: r.id, rfid: r.rfid, type: r.type, ts: r.creat_time });
+    }
+    return Process('scripts.return.Success', { window: win, total: rows.length, applied, skipped }, 'ApplyPending done');
+  } catch (e) {
+    log.Error('%v', 'ApplyPending失败:' + e.message);
+    return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
+  }
+}
+
 function testconsume() {
   const data1 = {
     "consumeType": 0,
@@ -448,13 +626,14 @@ function delInventoryByConsumableLog(consumableLog) {
       const loc = inv.current_location_id || inv.operatingRoomID || inv.cabinetID || null;
       const opTs = rec.ts;
       if (rec.type === 0) {
-        // 消耗：inStock -> consumed（loc 不变）
-        if (inv.status && inv.status !== 'inStock') continue; // 幂等
+        // 消耗：inStock|taken|usedReturn -> consumed（loc 不变）
+        if (inv.status && !(inv.status === 'inStock' || inv.status === 'taken' || inv.status === 'usedReturn')) continue; // 幂等/前置校验
+        const prevStatus = inv.status || 'inStock';
         Process('models.hv3.stock.inventory.Update', inv.id, { status: 'consumed' });
         Process('models.hv3.stock.stock_movement.Create', {
           rfid: rec.rfid,
           operation_type: 'Consume',
-          status_from: 'inStock',
+          status_from: prevStatus,
           status_to: 'consumed',
           location_from_id: loc ? String(loc) : null,
           location_to_id: loc ? String(loc) : null,

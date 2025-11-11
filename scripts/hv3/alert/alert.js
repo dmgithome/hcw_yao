@@ -59,7 +59,7 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
             console.log("查询库存有效期状态");
             const count = query.Get({
                 sql: {
-                    stmt: "SELECT count(id) as num FROM inventory WHERE type='inStock' and expiryStatus='nearExpiry'",
+                    stmt: "SELECT count(id) as num FROM inventory WHERE status='inStock' and expiryStatus='nearExpiry'",
                     args: [],
                 },
             });
@@ -106,7 +106,7 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
             console.log("查询超时未归还");
             const count = query.Get({
                 sql: {
-                    stmt: "SELECT count(id) as num FROM inventory WHERE type='outOfStock'",
+                    stmt: "SELECT count(id) as num FROM inventory WHERE status='taken'",
                     args: [],
                 },
             });
@@ -121,4 +121,3 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
         return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
     }
 }
-

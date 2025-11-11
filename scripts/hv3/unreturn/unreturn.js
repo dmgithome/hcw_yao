@@ -59,7 +59,7 @@ function getTimeoutUnreturnedConsumablesByCondition(params) {
   const { userID, cabinetID, name, code, rfid, date } = params;
   console.log("获取取用未归还的记录");
 
-  let wheres = `where a.type = 'outOfStock'`;
+  let wheres = `where a.status = 'taken'`;
   if (rfid) {
     wheres += ` AND a.rfid LIKE '%${rfid}%'`;
   }

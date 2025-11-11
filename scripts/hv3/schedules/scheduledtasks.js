@@ -13,6 +13,8 @@ function sysTasks() {
 
     //5、获取消耗单日志
     Process("scripts.hv3.schedules.consume.Get", {});
+    //6、补偿应用最近10分钟内的消耗日志（确保“新增即应用”）
+    Process("scripts.hv3.schedules.consume.ApplyPending", 10);
   } catch (e) {
     log.Error("分钟定时任务执行中报错:" + e.message);
   }

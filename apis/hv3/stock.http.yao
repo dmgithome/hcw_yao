@@ -174,20 +174,6 @@
       }
     },
     {
-      "label": "获取取用/归还耗材信息",
-      "method": "POST",
-      "path": "/consumeOrReturnConsumables",
-      "description": "获取取用/归还耗材信息",
-      "process": "scripts.hv3.stock.stock.getConsumeOrReturnConsumables",
-      "in": [
-        ":payload"
-      ],
-      "out": {
-        "status": 200,
-        "type": "application/json"
-      }
-    },
-    {
       "label": "创建取用/归还记录",
       "method": "POST",
       "path": "/createTakeAndReturnLog",

@@ -89,12 +89,26 @@ function addInBoundAndReturnLog(params) {
       console.log(`批量插入入库明细完成：总共插入 ${totalInserted} 条记录`);
     }
 
+    // 回查本次写入的明细ID，构建 rfid -> detailId 映射（供 movement.log_source_id 使用）
+    let detailIdsByRfid = {};
+    try {
+      const details = Process("models.hv3.log.inbound_and_return_detail.Get", {
+        select: ["id", "rfid"],
+        wheres: [{ column: "inboundOutboundOrderID", value: Number(mainOrder) }]
+      }) || [];
+      details.forEach(d => { if (d.rfid) detailIdsByRfid[d.rfid] = d.id; });
+    } catch (e) {
+      console.log("查询入库/退库明细ID失败:", e.message);
+    }
+
     return Process(
       "scripts.return.Success",
       {
         orderNo,
+        orderId: Number(mainOrder),
         time,
         itemsCount: items.length,
+        detailIdsByRfid
       },
       "操作成功"
     );
@@ -149,15 +163,15 @@ function addTakeAndReturnLog(params) {
     if (takeList.length > 0)
       updateInventoryStatus(
         takeList.map((item) => item.rfid),
-        "outOfStock",
+        "taken",
         operatingRoomID || null
-      ); // 取用时，将库存状态改为outOfStock(已使用)
+      ); // 取用：将库存状态改为 taken（外出）
     if (returnList.length > 0)
       updateInventoryStatus(
         returnList.map((item) => item.rfid),
         "inStock",
         operatingRoomID || null
-      ); // 归还时，将库存状态改为inStock(可使用)
+      ); // 归还：将库存状态改为 inStock（在库）
 
     // 创建主操作记录
     const mainRecord = Process("models.hv3.log.take_and_return.Create", {
@@ -252,12 +266,25 @@ function addTakeAndReturnLog(params) {
     console.log("创建取用/归还操作记录成功");
     // 返回成功响应，包含主操作记录ID和详细操作记录ID列表，以及操作成功提示消息，以及操作成功的数量
     // 可以根据需要返回更多信息，如操作时间、操作人等，根据实际需求进行扩展.
+    // 回查明细ID，构建 rfid -> detailId 映射
+    let detailIdsByRfid = {};
+    try {
+      const details = Process("models.hv3.log.take_and_return_detail.Get", {
+        select: ["id", "rfid"],
+        wheres: [{ column: "operationRecordId", value: Number(mainRecord) }]
+      }) || [];
+      details.forEach(d => { if (d.rfid) detailIdsByRfid[d.rfid] = d.id; });
+    } catch (e) {
+      console.log("查询取用/归还明细ID失败:", e.message);
+    }
+
     return Process(
       "scripts.return.Success",
       {
         recordId: mainRecord,
         takeCount: takeList.length,
         returnCount: returnList.length,
+        detailIdsByRfid
       },
       "操作记录创建成功"
     );
@@ -267,13 +294,13 @@ function addTakeAndReturnLog(params) {
   }
 }
 // 更新库存状态
-function updateInventoryStatus(ids, type, operatingRoomID = null) {
+function updateInventoryStatus(ids, status, operatingRoomID = null) {
   Process(
     "models.hv3.stock.inventory.updatewhere",
     {
       wheres: [{ column: "rfid", value: ids, op: "in" }],
     },
-    { type: type, operatingRoomID }
+    { status: status, operatingRoomID }
   );
 }
 

@@ -11,12 +11,11 @@
     { "label": "品牌", "name": "brand", "type": "string", "length": 255, "nullable": true },
     { "label": "单位", "name": "unit", "type": "string", "length": 255, "nullable": true },
     { "label": "归档时间", "name": "archived_at", "type": "datetime" },
-    { "label": "来源位置", "name": "location_from_id", "type": "string", "length": 255, "nullable": true },
-    { "label": "目标位置", "name": "location_to_id", "type": "string", "length": 255, "nullable": true },
+    { "label": "来源位置", "name": "location_from_id", "type": "integer", "nullable": true },
+    { "label": "目标位置", "name": "location_to_id", "type": "integer", "nullable": true },
     { "label": "操作人", "name": "operator_id", "type": "integer", "nullable": true },
     { "label": "设备ID", "name": "device_id", "type": "string", "length": 255, "nullable": true },
     { "label": "快照JSON", "name": "snapshot", "type": "text", "nullable": true }
   ],
   "option": { "timestamps": true }
 }
-

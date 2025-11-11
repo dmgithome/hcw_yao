@@ -12,6 +12,10 @@ function createReturnOrder(params) {
     if (!list || !type || !userID) {
       throw new Error("缺少必要参数");
     }
+    // 退库目标位置必须提供（与 hasOrderOutbound 一致）
+    if (!target_location_id || String(target_location_id).trim().length === 0) {
+      throw new Error("缺少必要参数：target_location_id");
+    }
     let username = "";
     const user = Process("models.admin.user.Get", {
       wheres: [{ column: "id", value: userID }]
@@ -29,10 +33,13 @@ function createReturnOrder(params) {
     let inventoryItems=[];
     arrRfids.forEach((rfid) => {
       const inventory = Process("models.hv3.stock.inventory.Get", {
-        wheres: [{ column: "rfid", value: rfid }, { column: "type", value: "inStock" }],
+        wheres: [
+          { column: "rfid", value: rfid },
+          { column: "status", value: ["inStock", "usedReturn"], op: "in" }
+        ],
       })[0];
       if (!inventory) {
-        throw new Error(`耗材 ${rfid} 不存在或未入库,只有在库耗材才退库`);
+        throw new Error(`耗材 ${rfid} 不存在或状态不允许退库，仅支持 inStock/usedReturn`);
       }
       inventoryItems.push(inventory);
     });
@@ -66,38 +73,44 @@ function createReturnOrder(params) {
     if (result.status !== 200) {
       return result; // 直接返回错误响应，不进行后续处理或updat
     }
+    const _map = (result && result.data && result.data.detailIdsByRfid) ? result.data.detailIdsByRfid : {};
 
     // 归档 + 账本 + 删除库存
     inventoryItems.forEach((item) => {
       try {
         // 写入归档快照
-        Process('models.hv3.stock.inventory_archive.Create', {
-          rfid: item.rfid,
-          name: item.name || '',
-          code: item.code || '',
-          batch: item.batch || '',
-          manufacturer: item.manufacturer || '',
-          brand: item.brand || '',
-          unit: item.unit || '',
-          archived_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
-          location_from_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
-          location_to_id: target_location_id ? String(target_location_id) : '',
+          Process('models.hv3.stock.inventory_archive.Create', {
+            rfid: item.rfid,
+            name: item.name || '',
+            code: item.code || '',
+            batch: item.batch || '',
+            manufacturer: item.manufacturer || '',
+            brand: item.brand || '',
+            unit: item.unit || '',
+            archived_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+          location_from_id: Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null,
+          location_to_id: target_location_id ? Number(target_location_id) : null,
           operator_id: Number(userID) || null,
           device_id: null,
           snapshot: JSON.stringify(item)
-        })
-        // 写 movement
-        Process('models.hv3.stock.stock_movement.Create', {
-          rfid: item.rfid,
-          operation_type: 'ReturnSupplier',
-          status_from: item.status || item.type || 'inStock',
-          status_to: 'returnedToSupplier',
-          location_from_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
-          location_to_id: target_location_id ? String(target_location_id) : '',
-          operator_id: Number(userID) || null,
-          device_id: null,
-          log_source_id: result?.data?.orderNo || null
-        })
+          })
+          // 写 movement
+          const _src = _map?.[item.rfid] ? `inbound_and_return_detail&${_map[item.rfid]}` : null;
+          if (_src) {
+            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
+            if (existed) return;
+          }
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid: item.rfid,
+            operation_type: 'ReturnSupplier',
+            status_from: item.status || 'inStock',
+            status_to: 'returnedToSupplier',
+            location_from_id: Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null,
+            location_to_id: target_location_id ? Number(target_location_id) : null,
+            operator_id: Number(userID) || null,
+            device_id: null,
+            log_source_id: _src
+          })
       } catch (e) {
         log.Error('退库归档/账本写入失败: %v', e.message)
       }

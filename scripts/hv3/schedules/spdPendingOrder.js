@@ -301,21 +301,43 @@ function TxApplyPendingInbound(payload) {
   if (toCreate.length === 0) return true;
   // 写入
   toCreate.forEach(({ row }) => {
-    const data = {
-      orderNo: row.orderNo,
-      name: row.name,
-      rfid: row.rfid,
-      spec: row.spec || '',
-      batch: row.batch || '',
-      code: row.code || '',
-      quantity: row.quantity || 1,
-      unit: row.unit || '',
-      productionDate: row.productionDate || null,
-      expiryDate: row.expiryDate || null,
-      type: 'pending',
-      consumePermission: row.consumePermission || null,
-    };
-    Process('models.hv3.stock.pending_inbound_order.Create', data);
+    try {
+      // 幂等校验：按 (orderNo, rfid) 查询是否已存在，存在则跳过创建
+      const existed = Process('models.hv3.stock.pending_inbound_order.Get', {
+        wheres: [
+          { column: 'orderNo', value: row.orderNo },
+          { column: 'rfid', value: row.rfid }
+        ],
+        select: ['id', 'type'],
+        limit: 1
+      })[0];
+
+      if (existed) {
+        // 视为幂等命中，必要时可将其状态恢复为 pending（避免重复写入）
+        if (existed.type !== 'pending') {
+          Process('models.hv3.stock.pending_inbound_order.Update', existed.id, { type: 'pending' });
+        }
+        return; // 跳过创建
+      }
+
+      const data = {
+        orderNo: row.orderNo,
+        name: row.name,
+        rfid: row.rfid,
+        spec: row.spec || '',
+        batch: row.batch || '',
+        code: row.code || '',
+        quantity: row.quantity || 1,
+        unit: row.unit || '',
+        productionDate: row.productionDate || null,
+        expiryDate: row.expiryDate || null,
+        type: 'pending',
+        consumePermission: row.consumePermission || null,
+      };
+      Process('models.hv3.stock.pending_inbound_order.Create', data);
+    } catch (e) {
+      log.Error && log.Error('%v', 'TxApplyPendingInbound create/check failed: ' + (e && e.message ? e.message : e));
+    }
   });
   // 推进游标
   const maxTs = toCreate.map(x => x.ts).sort(tsCmp).at(-1);
