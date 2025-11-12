@@ -13,7 +13,7 @@ function list(query) {
       wheres.push({ column: 'is_active', value: true })
     }
     const items = Process('models.hv3.stock.locations.Get', {
-      select: ['id','name','type','is_active','description','created_at'],
+      select: ['id','name','type','is_active','is_default_inbound_return','description','created_at'],
       wheres,
       orders: [{ column: 'created_at', option: 'desc' }],
       limit: 10000
@@ -54,5 +54,51 @@ function setStatus(id, is_active) {
     if (!id) throw new Error('id 不能为空')
     Process('models.hv3.stock.locations.Update', id, { is_active: !!is_active })
     return Process('scripts.return.Success', null, '状态更新成功')
+  } catch (e) { return Process('scripts.return.Error', null, 500, e.message) }
+}
+
+/**
+ * 设置全局唯一的默认入库/归还地点
+ * payload: { location_id: string|number, enabled: boolean }
+ * 规则：
+ * - enabled=true: 全部清零 -> 指定地点置为 true（必须为启用状态）
+ * - enabled=false: 指定地点置为 false
+ */
+function setDefault(payload) {
+  try {
+    const id = payload?.location_id
+    const enabled = !!payload?.enabled
+    if (!id && id !== 0) throw new Error('location_id 不能为空')
+    // 校验地点存在
+    const row = Process('models.hv3.stock.locations.Find', id, { select: ['id','is_active'] })
+    if (!row) throw new Error('地点不存在')
+    if (enabled && row.is_active === false) throw new Error('请先启用该地点')
+
+    if (enabled) {
+      // 全局唯一：仅对启用地点清零，避免误动停用历史数据
+      Process('models.hv3.stock.locations.UpdateWhere', { wheres: [{ column: 'is_active', value: true }] }, { is_default_inbound_return: false })
+      Process('models.hv3.stock.locations.Update', id, { is_default_inbound_return: true })
+    } else {
+      Process('models.hv3.stock.locations.Update', id, { is_default_inbound_return: false })
+    }
+    return Process('scripts.return.Success', null, '默认地点已更新')
+  } catch (e) { return Process('scripts.return.Error', null, 500, e.message) }
+}
+
+/**
+ * 获取当前默认入库/归还地点（若无则返回 null）
+ */
+function getDefault() {
+  try {
+    const items = Process('models.hv3.stock.locations.Get', {
+      select: ['id','name'],
+      wheres: [
+        { column: 'is_default_inbound_return', value: true },
+        { column: 'is_active', value: true }
+      ],
+      limit: 1
+    })
+    const item = (items && items.length > 0) ? items[0] : null
+    return Process('scripts.return.Success', item, '查询成功')
   } catch (e) { return Process('scripts.return.Error', null, 500, e.message) }
 }

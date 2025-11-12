@@ -1,155 +1,84 @@
 {
-    "name": "user",
-    "version": "1.0.0",
-    "description": "用户相关的接口：如注册、登录、获取用户信息等",
-    "group": "user",
-    "guard": "bearer-jwt",
-    "paths": [
-        {
-            "label": "注册",
-            "method": "POST",
-            "path": "/createUserAccount",
-            "description": "用户注册接口",
-            "process": "scripts.hv3.user.user.createUser",
-            "in": [
-                ":payload"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "获取用户列表",
-            "method": "GET",
-            "path": "/getUserList",
-            "description": "获取用户列表",
-            "process": "scripts.hv3.user.user.getUserList",
-            "in": [
-                "$query.page",
-                "$query.pagesize",
-                "$query.name",
-                "$query.dictionaryManagementPermission"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "清空用户信息",
-            "method": "DELETE",
-            "path": "/clearUserInfo",
-            "description": "清空用户信息",
-            "process": "scripts.hv3.user.user.clearUserList",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "根据ID删除用户账号",
-            "method": "DELETE",
-            "path": "/deleteUserAccount",
-            "description": "根据ID删除用户账号",
-            "process": "scripts.hv3.user.user.deleteUserById",
-            "in": [
-                "$query.id"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "修改密码",
-            "method": "POST",
-            "path": "/changePassword",
-            "description": "修改密码",
-            "process": "scripts.hv3.user.user.updatePassword",
-            "in": [
-                ":payload"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "重置密码",
-            "method": "POST",
-            "path": "/resetPassword",
-            "description": "重置密码",
-            "process": "scripts.hv3.user.user.resetPassword",
-            "in": [
-                ":payload"
-            ],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "获取用户信息(下拉框)",
-            "method": "GET",
-            "path": "/getUserSelectData",
-            "description": "获取用户信息",
-            "process": "scripts.hv3.user.user.getUserSelectData",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "获取用户角色信息(下拉框)",
-            "method": "GET",
-            "path": "/getUserRoleSelectData",
-            "description": "获取用户角色信息",
-            "process": "scripts.hv3.user.user.getUserRoleSelectData",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-        {
-            "label": "获取所有科室信息(下拉框)",
-            "method": "GET",
-            "path": "/getAllDepartmentSelectData",
-            "description": "获取所有科室信息",
-            "process": "scripts.hv3.user.user.getUserDeptSelectData",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-         {
-            "label": "保存登录时间",
-            "method": "GET",
-            "path": "/setLastLoginDate",
-            "description": "保存登录时间",
-            "process": "scripts.hv3.user.user.setLastLoginDate",
-           
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        },
-         {
-            "label": "是否是当天第一个登录的用户",
-            "method": "GET",
-            "path": "/isFirstLogin",
-            "description": "是否是当天第一个登录的用户",
-            "process": "scripts.hv3.user.user.isFirstLogin",
-            "in": [],
-            "out": {
-                "status": 200,
-                "type": "application/json"
-            }
-        }
-    ]
+  "name": "用户相关接口",
+  "version": "1.0.0",
+  "description": "提供用户选择等查询接口（hv3）",
+  "group": "user",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "获取用户下拉选择数据",
+      "method": "GET",
+      "path": "/getUserSelectData",
+      "description": "返回 {label,value} 数组用于下拉框",
+      "process": "scripts.hv3.user.user.getUserSelectData",
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "获取用户角色下拉数据",
+      "method": "GET",
+      "path": "/getUserRoleSelectData",
+      "process": "scripts.hv3.user.user.getUserRoleSelectData",
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "获取用户科室下拉数据",
+      "method": "GET",
+      "path": "/getAllDepartmentSelectData",
+      "process": "scripts.hv3.user.user.getUserDeptSelectData",
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "获取用户列表（分页）",
+      "method": "GET",
+      "path": "/getUserList",
+      "process": "scripts.hv3.user.user.getUserList",
+      "in": [
+        "$query.page",
+        "$query.pagesize",
+        "$query.name",
+        "$query.dictionaryManagementPermission"
+      ],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "创建或更新用户账号",
+      "method": "POST",
+      "path": "/createUserAccount",
+      "process": "scripts.hv3.user.user.createUser",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "清空用户（保留管理员）",
+      "method": "DELETE",
+      "path": "/clearUserInfo",
+      "process": "scripts.hv3.user.user.clearUserList",
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "删除用户账号",
+      "method": "DELETE",
+      "path": "/deleteUserAccount",
+      "process": "scripts.hv3.user.user.deleteUserById",
+      "in": ["$query.id"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "修改密码",
+      "method": "POST",
+      "path": "/changePassword",
+      "process": "scripts.hv3.user.user.updatePassword",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "重置密码",
+      "method": "POST",
+      "path": "/resetPassword",
+      "process": "scripts.hv3.user.user.resetPassword",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    }
+  ]
 }
+

@@ -6,6 +6,7 @@
     { "label": "名称", "name": "name", "type": "string", "length": 255, "index": true },
     { "label": "类型", "name": "type", "type": "string", "length": 64, "nullable": true },
     { "label": "启用", "name": "is_active", "type": "boolean", "default": true },
+    { "label": "默认入库/归还", "name": "is_default_inbound_return", "type": "boolean", "default": false },
     { "label": "备注", "name": "description", "type": "string", "length": 500, "nullable": true }
   ],
   "option": { "timestamps": true }

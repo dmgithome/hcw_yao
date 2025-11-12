@@ -36,6 +36,22 @@
       "process": "scripts.hv3.stock.location.setStatus",
       "in": ["$query.id", "$query.is_active"],
       "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "设置默认入库/归还地点(全局唯一)",
+      "method": "POST",
+      "path": "/set_default",
+      "process": "scripts.hv3.stock.location.setDefault",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "获取默认入库/归还地点",
+      "method": "GET",
+      "path": "/default",
+      "process": "scripts.hv3.stock.location.getDefault",
+      "in": [],
+      "out": { "status": 200, "type": "application/json" }
     }
   ]
 }
