@@ -182,109 +182,22 @@ function hasOrderAddStock(params) {
     // 调整成功列表的实际长度
     successList.length = successCount;
 
-    // 第二阶段：批量数据库操作
+    // 第二阶段：批量数据库操作（事务内执行）
     try {
-      // 批量插入新的库存记录（分块处理，每次最多1800条）
-      if (itemsToInsert.length > 0) {
-        const insertColumns = ['rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand', 'manufacturer', 'dictionaryID', 'cabinetID', 'status', 'current_location_id', 'expiryStatus', 'batch', 'expiryDate', 'productionDate'];
-        const BATCH_SIZE = 1800; // 每批次插入的最大数量
-        let totalInserted = 0;
-
-        // 分块处理大批量数据
-        for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
-          const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
-          const insertValues = chunk.map(item => [
-            item.rfid || '',
-            item.name || '',
-            item.code || '',
-            item?.unit || '',
-            item?.quantity || item?.number || 1,
-            item?.price || 0,
-            item?.spec || '',
-            item?.brand || '',
-            item.manufacturer || '',
-            item?.dictionaryID || 0,
-            item?.cabinetID || 0,
-            'inStock',
-            Number(target_location_id),
-            'normal',
-            item?.batch || '',
-            item?.expiryDate || null,
-            item?.productionDate || null,
-          ]);
-
-          Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
-          totalInserted += chunk.length;
-          console.log(`批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
-        }
-
-        console.log(`批量插入完成：总共插入 ${totalInserted} 条库存记录`);
-      }
-
-      // 批量更新现有库存记录
-      if (itemsToUpdate.length > 0) {
-        const updateRfids = itemsToUpdate.map(item => item.rfid);
-        Process('models.hv3.stock.inventory.updatewhere',
-          {
-            wheres: [{ column: 'rfid', value: updateRfids, op: 'in' }]
-          },
-          {
-            status: 'inStock',
-            current_location_id: Number(target_location_id)
-          }
-        );
-        console.log(`批量更新 ${itemsToUpdate.length} 条库存记录成功`);
-
-
-      }
-      // 批量更新pending_inbound_order状态（仅hasOrder类型）
-      if (type === "hasOrder" && pendingOrderRfids.length > 0) {
-        Process('models.hv3.stock.pending_inbound_order.updatewhere',
-          {
-            wheres: [{ column: 'rfid', value: pendingOrderRfids, op: 'in' }]
-          },
-          {
-            type: 'completed',
-            cabinetID: items[0].cabinetID
-          }
-        );
-        console.log(`批量更新 ${pendingOrderRfids.length} 条待入库订单状态成功`);
-      }
-
-      // 分类成功项
       const classified = Object.values(successItems);
-      // 为每个货柜创建单独的操作记录
-      classified.forEach((group) => {
-        console.log("创建记录")
-        const _ret = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", {
-          userID,
-          orderType: type === "hasOrder" ? 1 : 2, // 转换订单类型枚举,
-          items: group.list,
-          cabinetID: group.cabinetID, // 添加货柜ID参数
-          operationType: "inbound"
-        });
-        const _map = (_ret && _ret.data && _ret.data.detailIdsByRfid) ? _ret.data.detailIdsByRfid : {};
-        // 写 movement：Inbound(null -> target)
-        group.list.forEach(it => {
-          const _src = _map?.[it.rfid] ? `inbound_and_return_detail&${_map[it.rfid]}` : null;
-          if (_src) {
-            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-            if (existed) return;
-          }
-          Process('models.hv3.stock.stock_movement.Create', {
-            rfid: it.rfid,
-            operation_type: 'Inbound',
-            status_from: null,
-            status_to: 'inStock',
-            location_from_id: null,
-            location_to_id: Number(target_location_id),
-            operator_id: Number(userID) || null,
-            device_id: null,
-            log_source_id: _src
-          })
-        })
-      });
+      const updateRfids = itemsToUpdate.map(item => item.rfid);
+      const firstCabinetID = (items && items[0] && items[0].cabinetID) ? items[0].cabinetID : null;
 
+      Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
+        itemsToInsert,
+        updateRfids,
+        pendingOrderRfids,
+        target_location_id: Number(target_location_id),
+        userID,
+        type,
+        classified,
+        firstCabinetID
+      });
     } catch (batchError) {
       console.error("批量操作失败:", batchError.message);
       log.Error("批量操作失败: %v", batchError.message);
@@ -379,6 +292,113 @@ function hasOrderAddStock(params) {
     log.Error("有单入库失败: %v | 堆栈: %v", e.message, e.stack);
     return Process("scripts.return.Error", null, 404, `异常:${e.message}`);
   }
+}
+
+// 事务封装：有单入库核心写入（插入/更新库存 → 更新待上架状态 → 记录主/明细与movement）
+function TxHasOrderInbound(payload) {
+  const {
+    itemsToInsert = [],
+    updateRfids = [],
+    pendingOrderRfids = [],
+    target_location_id,
+    userID,
+    type,
+    classified = [],
+    firstCabinetID = null
+  } = payload || {};
+
+  // 批量插入新的库存记录
+  if (Array.isArray(itemsToInsert) && itemsToInsert.length > 0) {
+    const insertColumns = ['rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand', 'manufacturer', 'dictionaryID', 'cabinetID', 'status', 'current_location_id', 'expiryStatus', 'batch', 'expiryDate', 'productionDate'];
+    const BATCH_SIZE = 1800;
+    let totalInserted = 0;
+    for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
+      const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
+      const insertValues = chunk.map(item => [
+        item.rfid || '',
+        item.name || '',
+        item.code || '',
+        item?.unit || '',
+        item?.quantity || item?.number || 1,
+        item?.price || 0,
+        item?.spec || '',
+        item?.brand || '',
+        item.manufacturer || '',
+        item?.dictionaryID || 0,
+        item?.cabinetID || 0,
+        'inStock',
+        Number(target_location_id),
+        'normal',
+        item?.batch || '',
+        item?.expiryDate || null,
+        item?.productionDate || null,
+      ]);
+      Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
+      totalInserted += chunk.length;
+      console.log(`(Tx) 批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
+    }
+    console.log(`(Tx) 批量插入完成：总共插入 ${totalInserted} 条库存记录`);
+  }
+
+  // 批量更新现有库存记录
+  if (Array.isArray(updateRfids) && updateRfids.length > 0) {
+    Process('models.hv3.stock.inventory.updatewhere',
+      {
+        wheres: [{ column: 'rfid', value: updateRfids, op: 'in' }]
+      },
+      {
+        status: 'inStock',
+        current_location_id: Number(target_location_id)
+      }
+    );
+    console.log(`(Tx) 批量更新 ${updateRfids.length} 条库存记录成功`);
+  }
+
+  // 批量更新 pending_inbound_order 状态（仅 hasOrder）
+  if (type === 'hasOrder' && Array.isArray(pendingOrderRfids) && pendingOrderRfids.length > 0) {
+    Process('models.hv3.stock.pending_inbound_order.updatewhere',
+      {
+        wheres: [{ column: 'rfid', value: pendingOrderRfids, op: 'in' }]
+      },
+      {
+        type: 'completed',
+        cabinetID: firstCabinetID
+      }
+    );
+    console.log(`(Tx) 批量更新 ${pendingOrderRfids.length} 条待入库订单状态成功`);
+  }
+
+  // 记录主/明细 + movement（按货柜分组）
+  classified.forEach((group) => {
+    const _ret = Process('scripts.hv3.log.operation.addInBoundAndReturnLog', {
+      userID,
+      orderType: type === 'hasOrder' ? 1 : 2,
+      items: group.list,
+      cabinetID: group.cabinetID,
+      operationType: 'inbound'
+    });
+    const _map = (_ret && _ret.data && _ret.data.detailIdsByRfid) ? _ret.data.detailIdsByRfid : {};
+    group.list.forEach(it => {
+      const _src = _map?.[it.rfid] ? `inbound_and_return_detail&${_map[it.rfid]}` : null;
+      if (_src) {
+        const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
+        if (existed) return;
+      }
+      Process('models.hv3.stock.stock_movement.Create', {
+        rfid: it.rfid,
+        operation_type: 'Inbound',
+        status_from: null,
+        status_to: 'inStock',
+        location_from_id: null,
+        location_to_id: Number(target_location_id),
+        operator_id: Number(userID) || null,
+        device_id: null,
+        log_source_id: _src
+      });
+    });
+  });
+
+  return true;
 }
 
 // 注意：原有的 createInventoryRecord 和 updatePendingOrderStatus 辅助函数已被批量操作替代

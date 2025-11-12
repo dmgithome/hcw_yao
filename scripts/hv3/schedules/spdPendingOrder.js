@@ -313,11 +313,9 @@ function TxApplyPendingInbound(payload) {
       })[0];
 
       if (existed) {
-        // 视为幂等命中，必要时可将其状态恢复为 pending（避免重复写入）
-        if (existed.type !== 'pending') {
-          Process('models.hv3.stock.pending_inbound_order.Update', existed.id, { type: 'pending' });
-        }
-        return; // 跳过创建
+        // 已存在：严格幂等，保持现状，任何字段（包含与不包含 type）均不改动
+        // 仅跳过创建，避免把 completed 等业务状态回写成 pending
+        return;
       }
 
       const data = {

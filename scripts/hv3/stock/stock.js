@@ -347,6 +347,10 @@ function getStock(params) {
     ) {
       throw new Error("分页参数异常");
     }
+    // 必传：库存状态集合
+    if (!Array.isArray(params.statusList) || params.statusList.length === 0) {
+      return Process("scripts.return.Error", null, 400, "statusList is required");
+    }
 
     // 统一构建查询条件
     const { wheres, withs } = buildQueryConditions(params);
@@ -355,21 +359,52 @@ function getStock(params) {
     const page = Math.max(1, parseInt(params.page));
     const pagesize = Math.min(1000, parseInt(params.pagesize));
     // 库存表查询
-    const inventoryData = Process("models.hv3.stock.inventory.Get", {
+    let inventoryData = Process("models.hv3.stock.inventory.Get", {
       wheres,
       withs,
       limit: 200000,
     });
+    // 计算耗材状态（正常/效期预警/SPD系统已停用）
     inventoryData.forEach((item) => {
-      item.type = generateType(item);
+      item.type = generateType(item); // 中文文本：正常/效期预警/SPD系统已停用
     });
+
+    // 若提交了耗材状态筛选（type），在脚本层做一次精确过滤，确保与业务口径一致
+    if (params.type) {
+      const t = String(params.type);
+      inventoryData = inventoryData.filter(it => {
+        if (t === 'stop') return it.type === 'SPD系统已停用';
+        if (t === 'nearExpiry') return it.type === '效期预警' || it.type === '已过期';
+        if (t === 'normal') return it.type === '正常';
+        return true;
+      });
+    }
+
+    // 地点名称贴合
+    try {
+      const locIds = Array.from(new Set((inventoryData || []).map(it => it.current_location_id).filter(Boolean)));
+      if (locIds.length) {
+        const locations = Process("models.hv3.stock.locations.Get", {
+          select: ["id", "name"],
+          wheres: [{ column: "id", value: locIds, op: "in" }],
+          limit: locIds.length
+        });
+        const locMap = new Map((locations || []).map(l => [String(l.id), l.name]));
+        inventoryData.forEach(it => { it.locationName = locMap.get(String(it.current_location_id)) || ""; });
+      } else {
+        inventoryData.forEach(it => { it.locationName = ""; });
+      }
+    } catch (_) {
+      // 保底不影响主流程
+      inventoryData.forEach(it => { it.locationName = it.locationName || ""; });
+    }
     //console.log("库存表查询结果:", inventoryData);
     let list = [];
     if (params.searchType.toLowerCase() == "code") {
-      // 子码查询
+      // 子码查询（按地点+状态+code 聚合）
       list = groupByCabinetAndCode(inventoryData, "code");
     } else if (params.searchType.toLowerCase() == "batch") {
-      // 批次查询
+      // 批次查询（按地点+状态+code+batch 聚合）
       list = groupByCabinetAndCode(inventoryData, "batch");
     } else if (params.searchType.toLowerCase() == "rfid") {
       // RFID查询，rifd不需要分组
@@ -476,12 +511,15 @@ function testGetAllConsumables() {
 
 // 新增查询条件构建函数 
 function buildQueryConditions(params) {
-  const wheres = [
-    {
-      column: "type",
-      value: "inStock",
-    },
-  ];
+  const wheres = [];
+  // 库存状态（必传）
+  if (Array.isArray(params.statusList) && params.statusList.length) {
+    wheres.push({ column: "status", value: params.statusList, op: "in" });
+  }
+  // 地点过滤（可选）
+  if (Array.isArray(params.locationIdList) && params.locationIdList.length) {
+    wheres.push({ column: "current_location_id", value: params.locationIdList, op: "in" });
+  }
   const queryFields = {
     rfid: { op: "match" },
     code: { op: "match" },
@@ -507,18 +545,26 @@ function buildQueryConditions(params) {
       op: "le",
     });
   }
+  // 耗材状态（normal/nearExpiry/stop）运行时筛选：
+  // 优先尽量下推到 DB 条件（dictionaryStatus 与 expiryStatus）
   if (params.type) {
-    wheres.push({
-      column: "expiryStatus",
-      value: params.type,
-      op: "eq",
-    });
+    const t = String(params.type);
+    if (t === "stop") {
+      // SPD 停用
+      wheres.push({ column: "dictionary.dictionaryStatus", value: "stop", op: "eq" });
+    } else if (t === "nearExpiry") {
+      // 近效期或已过期
+      wheres.push({ column: "expiryStatus", value: ["nearExpiry", "expired"], op: "in" });
+    } else if (t === "normal") {
+      // 正常：非停用 且 正常效期
+      wheres.push({ column: "expiryStatus", value: "normal", op: "eq" });
+      // 不能直接使用 join 条件时，后续也会在脚本层再次过滤
+    }
   }
 
   const withs = {
-    cabinet: { query: { select: ["name"] } },
+    // 仅保留计算耗材状态所需信息
     dictionary: { select: ["name", "dictionaryStatus"] },
-    operatingRoom: { select: ["name"] },
   };
 
   return { wheres, withs };
@@ -682,9 +728,11 @@ function groupByCabinetAndCode(list, type) {
   list.forEach((item) => {
     let key = "";
     if (type == "code") {
-      key = `${item.cabinetID}_${item.code}_${item.type}`;
+      // 地点 + 库存状态 + 子码
+      key = `${item.current_location_id}_${item.status}_${item.code}`;
     } else if (type == "batch") {
-      key = `${item.cabinetID}_${item.code}_${item.type}_${item.batch}`;
+      // 地点 + 库存状态 + 子码 + 批次
+      key = `${item.current_location_id}_${item.status}_${item.code}_${item.batch}`;
     } else {
       throw new Error("type参数错误");
     }
@@ -692,8 +740,8 @@ function groupByCabinetAndCode(list, type) {
       groupMap.set(key, {
         dictionaryID: item.dictionaryID || 0,
         rfid: item.rfid || "",
-        current_location_id: String(item.current_location_id || item.operatingRoomID || item.cabinetID || ''),
-        status: item.status || item.type || '',
+        current_location_id: String(item.current_location_id || ''),
+        status: item.status || '',
         batch: item.batch || "",
         expiryDate: item.expiryDate || "",
         productionDate: item.productionDate || "",
@@ -705,12 +753,10 @@ function groupByCabinetAndCode(list, type) {
         brand: item.brand || "",
         unit: item.unit || "",
         number: 0,
-        cabinetID: item.cabinetID,
+        cabinetID: undefined,
         expiryStatus: item.expiryStatus || "normal",
         nearExpiryDays: item.nearExpiryDays || 0,
-        cabinet: {
-          name: item.cabinet?.name || "",
-        },
+        locationName: item.locationName || "",
         type: item.type || "",
       });
     }
