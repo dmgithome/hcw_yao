@@ -1069,6 +1069,91 @@ function stockCheck(params) {
   }
 }
 
+/**
+ * 获取出入台账：按 RFID + 时间范围，来源 stock_movement
+ * 入参：
+ *  - rfid: string (必填)
+ *  - startTime: string (YYYY-MM-DD HH:mm:ss) (必填)
+ *  - endTime: string (YYYY-MM-DD HH:mm:ss) (必填)
+ *  - operationTypes?: string[] (可选)
+ *  - page?: number (默认 1)
+ *  - pagesize?: number (默认 50, 最大 100)
+ * 返回：{ page, pagesize, total, items }
+ */
+function getStockMovementList(params) {
+  try {
+    const rfid = params?.rfid;
+    let { startTime, endTime } = params || {};
+    const status = params?.status; // 新增：按目标状态过滤（status_to）
+    const types = Array.isArray(params?.operationTypes) ? params.operationTypes : null;
+    let page = parseInt(params?.page || 1, 10);
+    let pagesize = parseInt(params?.pagesize || 50, 10);
+
+    if (!rfid) {
+      return Process("scripts.return.Error", null, 400, "rfid 为必填");
+    }
+
+    // 时间为空则默认最近7天
+    if (!startTime || !endTime) {
+      const format = (d) => {
+        const pad = (n) => (n < 10 ? '0' + n : '' + n);
+        const y = d.getFullYear();
+        const m = pad(d.getMonth() + 1);
+        const dd = pad(d.getDate());
+        const hh = pad(d.getHours());
+        const mm = pad(d.getMinutes());
+        const ss = pad(d.getSeconds());
+        return `${y}-${m}-${dd} ${hh}:${mm}:${ss}`;
+      };
+      const now = new Date();
+      const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      startTime = format(start);
+      endTime = format(now);
+    }
+
+    page = isNaN(page) || page < 1 ? 1 : page;
+    pagesize = isNaN(pagesize) || pagesize < 1 ? 50 : Math.min(100, pagesize);
+
+    // 时间范围改为 ge/le，避免个别驱动 between 解析差异
+    const wheres = [
+      { column: 'rfid', value: rfid },
+      { column: 'created_at', op: 'ge', value: startTime },
+      { column: 'created_at', op: 'le', value: endTime }
+    ];
+    if (types && types.length > 0) {
+      wheres.push({ column: 'operation_type', op: 'in', value: types });
+    }
+    if (status) {
+      wheres.push({ column: 'status_to', value: status });
+    }
+
+    const query = {
+      wheres,
+      orders: [
+        { column: 'created_at', option: 'desc' },
+        { column: 'id', option: 'desc' }
+      ]
+    };
+
+    // 按页查询：Yao 模型 Paginate 入参为 (query, page, pagesize)
+    const pageData = Process('models.hv3.stock.stock_movement.Paginate', query, page, pagesize);
+
+    return {
+      "code": 0,
+      "message": "ok",
+      "data": {
+        page,
+        pagesize,
+        total: pageData?.total || 0,
+        items: Array.isArray(pageData?.data) ? pageData.data : []
+      }
+    };
+  } catch (e) {
+    log.Error('%v', '获取出入台账失败:' + e.message);
+    return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
+  }
+}
+
 // 获取取用/归还耗材信息（RFID盘点）
 
 

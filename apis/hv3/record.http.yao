@@ -20,6 +20,20 @@
       }
     },
     {
+      "label": "按RFID与时间范围获取出入台账（stock_movement）",
+      "method": "POST",
+      "path": "/getStockMovementList",
+      "description": "按RFID与时间范围获取 stock_movement 原始记录（分页，时间倒序）",
+      "process": "scripts.hv3.stock.stock.getStockMovementList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "根据ID查询归还记录详情",
       "method": "GET",
       "path": "/getInBoundRecordDetail",
