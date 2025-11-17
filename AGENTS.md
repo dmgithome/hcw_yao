@@ -4,4 +4,4 @@
   用户名:dm
   密码:18649008350
 
-前端项目路径:"\\wsl.localhost\Ubuntu\home\dm\windowsProject\zlr\hvCabinetV2_clinet"
+前端项目路径:"\\wsl.localhost\Ubuntu\home\dm\code\HCW\hcw_web_app"

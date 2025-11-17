@@ -511,10 +511,70 @@ function getTakeOrderDetail(ID, type) {
         unit: item.unit || "",
         batch: item.batch || "",
         number: item.number || 0,
-        created_at:item.created_at||""
+        created_at: item.created_at || ""
       };
     });
-    return Process("scripts.return.Success", data, "请求成功");
+
+    // 追加：补充每条取用明细的“目的术间名称”
+    let enriched = data;
+    try {
+      const detailIds = data.map((d) => d.id).filter((id) => id !== null && id !== undefined);
+      if (detailIds.length > 0) {
+        // 1. 查询与明细关联的库存流转记录（取用）
+        const logSourceIds = detailIds.map((id) => `take_and_return_detail&${id}`);
+        const movements =
+          Process("models.hv3.stock.stock_movement.Get", {
+            wheres: [
+              { column: "operation_type", value: "Take" },
+              { column: "log_source_id", value: logSourceIds, op: "in" }
+            ]
+          }) || [];
+        const movementMap = {};
+        movements.forEach((m) => {
+          if (m.log_source_id && movementMap[m.log_source_id] == null) {
+            movementMap[m.log_source_id] = m;
+          }
+        });
+
+        // 2. 收集目标位置ID，批量查询地点名称
+        const locationIds = Array.from(
+          new Set(
+            movements
+              .map((m) => m.location_to_id)
+              .filter((v) => v !== null && v !== undefined)
+          )
+        );
+        const locationMap = {};
+        if (locationIds.length > 0) {
+          const locations =
+            Process("models.hv3.stock.locations.Get", {
+              select: ["id", "name"],
+              wheres: [{ column: "id", value: locationIds, op: "in" }]
+            }) || [];
+          locations.forEach((loc) => {
+            if (loc.id != null) {
+              locationMap[loc.id] = loc.name;
+            }
+          });
+        }
+
+        // 3. 为每条明细注入目的术间名称
+        enriched = data.map((item) => {
+          const key = `take_and_return_detail&${item.id}`;
+          const mv = movementMap[key];
+          const locId = mv && mv.location_to_id != null ? mv.location_to_id : null;
+          const targetOperatingRoomName = locId != null && locationMap[locId] ? locationMap[locId] : "";
+          return {
+            ...item,
+            targetOperatingRoomName
+          };
+        });
+      }
+    } catch (e) {
+      log.Error("%v", "获取取用明细目的术间信息失败:" + e.message);
+    }
+
+    return Process("scripts.return.Success", enriched, "请求成功");
   } catch (e) {
     log.Error("%v", "获取取用/归还单详情失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);

@@ -100,11 +100,12 @@ function Get() {
       // 优化：数据预处理和验证
       const validConsumableLog = (consumableLog || [])
         .filter(item => item && item.rfid && String(item.rfid).trim() && (item.eventTime || item.createTime));
-      // 去重：rfid+时间（规范化后）
+      // 去重：rfid+时间+type（规范化后）
       const seen = new Set();
       const dedupedConsumableLog = validConsumableLog.filter(item => {
         const ts = normalizeTimeString(item.eventTime || item.createTime);
-        const key = `${item.rfid}|${ts}`;
+        const t = item.consumeType ?? item.TYPE ?? item.type ?? 0;
+        const key = `${item.rfid}|${ts}|${t}`;
         if (!ts) return false;
         if (seen.has(key)) return false;
         seen.add(key);
@@ -128,7 +129,8 @@ function Get() {
           code: item.code || '',
           rfid: item.rfid,
           creat_time: ts,
-          type: item.consumeType ?? item.type ?? 0,
+          // 兼容多来源：第三方SPD(consumeType / TYPE) 与视图映射(type)
+          type: item.consumeType ?? item.TYPE ?? item.type ?? 0,
         }
       });
 
@@ -150,13 +152,13 @@ function Get() {
         // 建立现有记录的映射表，便于快速查找
         const existingKeysSet = new Set();
         existingRecords.forEach(record => {
-          const key = `${record.rfid}_${record.creat_time}`;
+          const key = `${record.rfid}_${normalizeTimeString(record.creat_time)}_${record.type ?? 0}`;
           existingKeysSet.add(key);
         });
 
         // 过滤掉已存在的记录
         const newRecords = addConsumableLog.filter(item => {
-          const key = `${item.rfid}_${item.creat_time}`;
+          const key = `${item.rfid}_${item.creat_time}_${item.type ?? 0}`;
           return !existingKeysSet.has(key);
         });
 
@@ -278,7 +280,8 @@ function TriggerOnce(startDate){
     const seen = new Set();
     const dedupedConsumableLog = validConsumableLog.filter(item => {
       const ts = normalizeTimeString(item.eventTime || item.createTime);
-      const key = `${item.rfid}|${ts}`;
+      const t = item.consumeType ?? item.TYPE ?? item.type ?? 0;
+      const key = `${item.rfid}|${ts}|${t}`;
       if (!ts) return false;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -290,7 +293,8 @@ function TriggerOnce(startDate){
       code: item.code,
       rfid: item.rfid,
       creat_time: normalizeTimeString(item.eventTime || item.createTime),
-      type: item.consumeType ?? item.TYPE ?? 0
+      // 兼容多来源：第三方SPD(consumeType / TYPE) 与视图映射(type)
+      type: item.consumeType ?? item.TYPE ?? item.type ?? 0
     }));
 
     // 批量去重插入 + 推进游标（事务）
@@ -300,8 +304,8 @@ function TriggerOnce(startDate){
       existingRecords = Process("models.hv3.log.consumable_log.Get", { wheres: [{ column: "rfid", value: uniqueRfids, op: "in" }] });
     }
     const existing = new Set();
-    existingRecords.forEach(r=>existing.add(`${r.rfid}_${r.creat_time}`));
-    const newRecords = addConsumableLog.filter(i=>!existing.has(`${i.rfid}_${i.creat_time}`));
+    existingRecords.forEach(r=>existing.add(`${r.rfid}_${normalizeTimeString(r.creat_time)}_${r.type ?? 0}`));
+    const newRecords = addConsumableLog.filter(i=>!existing.has(`${i.rfid}_${i.creat_time}_${i.type ?? 0}`));
     const insertColumns = ['code','rfid','creat_time','type'];
     // 保证 0 正确入库为整型 0
     const insertValues = newRecords.map(i=>[i.code ?? '', i.rfid ?? '', i.creat_time ?? '', (i.type ?? 0)]);

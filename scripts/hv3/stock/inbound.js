@@ -979,12 +979,72 @@ function getReturnOrderDetail(ID, type) {
         "manufacturer",
         "unit",
         "batch",
-        "number",
+        "number"
       ],
       limit: 10000,
     });
 
-    return Process("scripts.return.Success", details, "请求成功");
+    let data = details || [];
+
+    // 追加：补充每条归还明细的“来源术间名称”
+    try {
+      const detailIds = data.map((d) => d.id).filter((id) => id !== null && id !== undefined);
+      if (detailIds.length > 0) {
+        // 1. 查询与明细关联的库存流转记录（归还）
+        const logSourceIds = detailIds.map((id) => `take_and_return_detail&${id}`);
+        const movements =
+          Process("models.hv3.stock.stock_movement.Get", {
+            wheres: [
+              { column: "operation_type", value: "ReturnUnused" },
+              { column: "log_source_id", value: logSourceIds, op: "in" }
+            ]
+          }) || [];
+        const movementMap = {};
+        movements.forEach((m) => {
+          if (m.log_source_id && movementMap[m.log_source_id] == null) {
+            movementMap[m.log_source_id] = m;
+          }
+        });
+
+        // 2. 收集来源位置ID，批量查询地点名称
+        const locationIds = Array.from(
+          new Set(
+            movements
+              .map((m) => m.location_from_id)
+              .filter((v) => v !== null && v !== undefined)
+          )
+        );
+        const locationMap = {};
+        if (locationIds.length > 0) {
+          const locations =
+            Process("models.hv3.stock.locations.Get", {
+              select: ["id", "name"],
+              wheres: [{ column: "id", value: locationIds, op: "in" }]
+            }) || [];
+          locations.forEach((loc) => {
+            if (loc.id != null) {
+              locationMap[loc.id] = loc.name;
+            }
+          });
+        }
+
+        // 3. 为每条明细注入来源术间名称
+        data = data.map((item) => {
+          const key = `take_and_return_detail&${item.id}`;
+          const mv = movementMap[key];
+          const locId = mv && mv.location_from_id != null ? mv.location_from_id : null;
+          const sourceOperatingRoomName = locId != null && locationMap[locId] ? locationMap[locId] : "";
+          return {
+            ...item,
+            sourceOperatingRoomName
+          };
+        });
+      }
+    } catch (e) {
+      log.Error("%v", "获取归还明细来源术间信息失败:" + e.message);
+    }
+
+    return Process("scripts.return.Success", data, "请求成功");
   } catch (e) {
     log.Error("%v", "获取取用/归还单详情失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
