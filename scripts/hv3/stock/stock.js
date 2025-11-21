@@ -447,7 +447,11 @@ function getAllConsumables(params) {
     if (!params.page || params.page < 1 || !params.pagesize || params.pagesize < 1) {
       throw new Error("分页参数异常");
     }
+    // 仅拉取有效库存：inStock / taken / usedReturn，排除 consumed
     const consumables = Process("models.hv3.stock.inventory.Paginate", {
+      wheres: [
+        { column: "status", value: ["inStock", "taken", "usedReturn"], op: "in" },
+      ],
       withs: {
         operatingRoom: { select: ["name"] }, // 关联查询
       }

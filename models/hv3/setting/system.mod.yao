@@ -67,7 +67,7 @@
         "lowValueCabinet",
         "consumableHouse"
       ],
-      "default": "highValueCabinet",
+      "default": "consumableHouse",
       "comment": "highValueCabinet-高值柜,lowValueCabinet-低值柜,consumableHouse-耗材屋"
     },
     {
@@ -232,7 +232,7 @@
       "isEnableScheduledRestart": true,
       "restartTime": "00:00:00",
       "systemName": "",
-      "systemApplicationScene": "highValueCabinet",
+      "systemApplicationScene": "consumableHouse",
       "systemLoginMethods": [
         "vein",
         "nfc"

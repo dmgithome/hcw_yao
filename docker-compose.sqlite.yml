@@ -1,0 +1,48 @@
+version: "3.8"
+
+services:
+  yao-amis-admin-sqlite:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ARCH: amd64
+        VERSION: 0.10.5
+    platform: linux/amd64
+    container_name: hcw_yao_sqlite
+    restart: unless-stopped
+    ports:
+      - "5099:5099"
+    volumes:
+      # 数据库、日志持久化
+      - ./db:/data/app/db
+      - ./logs:/data/app/logs
+
+      # 开发模式：代码目录热更新（覆盖镜像里的同名目录）
+      - ./app.yao:/data/app/app.yao
+      - ./aigcs:/data/app/aigcs
+      - ./apis:/data/app/apis
+      - ./assistants:/data/app/assistants
+      - ./connectors:/data/app/connectors
+      - ./data:/data/app/data
+      - ./doc:/data/app/doc
+      - ./docs:/data/app/docs
+      - ./flows:/data/app/flows
+      - ./forms:/data/app/forms
+      - ./icons:/data/app/icons
+      - ./langs:/data/app/langs
+      - ./logins:/data/app/logins
+      - ./models:/data/app/models
+      - ./neo:/data/app/neo
+      - ./public:/data/app/public
+      - ./schedules:/data/app/schedules
+      - ./scripts:/data/app/scripts
+      - ./services:/data/app/services
+      - ./sql:/data/app/sql
+      - ./stores:/data/app/stores
+      - ./suis:/data/app/suis
+      - ./tables:/data/app/tables
+      - ./widgets:/data/app/widgets
+
+    # 如需持久化上传文件，可取消下面这一行的注释：
+    # - ./upload:/data/app/data/upload

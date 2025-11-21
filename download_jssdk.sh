@@ -1,7 +1,5 @@
 #!/bin/bash
 
-set -e
-
 # Function to check if a command exists
 command_exists() {
     command -v "$1" >/dev/null 2>&1
@@ -17,65 +15,71 @@ get_latest_release() {
     fi
 }
 
-# Get the latest release tag
+# ------------------------ JSSDK 下载（容错版） ------------------------
+# 说明：如果 GitHub API 被限流或网络异常，跳过 JSSDK 更新但不让整个构建失败。
+
+set -e
+
+echo "Starting JSSDK download (best-effort)..."
+
+set +e
+
+# Get the latest release tag（可能因 API 限流失败）
 latest_tag=$(get_latest_release)
 if [ -z "$latest_tag" ]; then
-    echo "Failed to retrieve the latest release tag."
-    exit 1
-fi
-
-# Fetch the release page and grep for .tar.gz files
-if command_exists curl; then
-    assets_page=$(curl -s "https://api.github.com/repos/baidu/amis/releases/tags/$latest_tag")
-    download_url=$(echo "$assets_page" | grep -o '"browser_download_url": *"[^"]*\.tar\.gz"' | sed -e 's/"browser_download_url": *"//' -e 's/"$//' | head -n 1)
+    echo "Failed to retrieve the latest release tag from GitHub API, skip JSSDK update."
 else
-    assets_page=$(wget -qO- "https://api.github.com/repos/baidu/amis/releases/tags/$latest_tag")
-    download_url=$(echo "$assets_page" | grep -o '"browser_download_url": *"[^"]*\.tar\.gz"' | sed -e 's/"browser_download_url": *"//' -e 's/"$//' | head -n 1)
+    # Fetch the release assets and grep for .tar.gz files
+    if command_exists curl; then
+        assets_page=$(curl -s "https://api.github.com/repos/baidu/amis/releases/tags/$latest_tag")
+        download_url=$(echo "$assets_page" | grep -o '"browser_download_url": *"[^"]*\.tar\.gz"' | sed -e 's/"browser_download_url": *"//' -e 's/"$//' | head -n 1)
+    else
+        assets_page=$(wget -qO- "https://api.github.com/repos/baidu/amis/releases/tags/$latest_tag")
+        download_url=$(echo "$assets_page" | grep -o '"browser_download_url": *"[^"]*\.tar\.gz"' | sed -e 's/"browser_download_url": *"//' -e 's/"$//' | head -n 1)
+    fi
+
+    if [ -z "$download_url" ]; then
+        echo "No .tar.gz file found in release $latest_tag, skip JSSDK update."
+    else
+        # Download the tar.gz file
+        echo "Downloading $download_url"
+        if command_exists curl; then
+            curl -L -o latest_jssdk.tar.gz "$download_url"
+        else
+            wget -O latest_jssdk.tar.gz "$download_url"
+        fi
+
+        if [ $? -ne 0 ]; then
+            echo "Failed to download the JSSDK tar.gz file, skip JSSDK update."
+            rm -f latest_jssdk.tar.gz
+        else
+            # Remove the existing folder before extraction
+            echo "Removing existing public/amis-admin/jssdk folder"
+            rm -rf public/amis-admin/jssdk
+
+            # Ensure the target directory exists (it will be recreated by tar)
+            mkdir -p public/amis-admin/jssdk
+
+            # Extract the downloaded tar.gz file
+            echo "Extracting latest_jssdk.tar.gz to public/amis-admin/jssdk"
+            tar -xzf latest_jssdk.tar.gz -C public/amis-admin/jssdk
+
+            if [ $? -ne 0 ]; then
+                echo "Failed to extract latest_jssdk.tar.gz, keep existing JSSDK (if any)."
+            else
+                # Remove files with prefix "._" in the extraction directory and its subdirectories
+                echo "Removing files with prefix '._' in the extracted directory"
+                find public/amis-admin/jssdk -type f -name "._*" -delete
+                echo "Successfully downloaded, extracted, cleaned, and updated public/amis-admin/jssdk"
+            fi
+
+            # Clean up the downloaded file
+            rm -f latest_jssdk.tar.gz
+        fi
+    fi
 fi
 
-if [ -z "$download_url" ]; then
-    echo "No .tar.gz file found in the latest release."
-    exit 1
-fi
-
-# Download the tar.gz file
-echo "Downloading $download_url"
-if command_exists curl; then
-    curl -L -o latest_jssdk.tar.gz "$download_url"
-else
-    wget -O latest_jssdk.tar.gz "$download_url"
-fi
-
-if [ $? -ne 0 ]; then
-    echo "Failed to download the .tar.gz file"
-    exit 1
-fi
-
-# Remove the existing folder before extraction
-echo "Removing existing public/amis-admin/jssdk folder"
-rm -rf public/amis-admin/jssdk
-
-# Ensure the target directory exists (it will be recreated by tar)
-mkdir -p public/amis-admin/jssdk
-
-# Extract the downloaded tar.gz file
-echo "Extracting latest_jssdk.tar.gz to public/amis-admin/jssdk"
-tar -xzf latest_jssdk.tar.gz -C public/amis-admin/jssdk
-
-if [ $? -ne 0 ]; then
-    echo "Failed to extract latest_jssdk.tar.gz"
-    rm latest_jssdk.tar.gz
-    exit 1
-fi
-
-# Remove files with prefix "._" in the extraction directory and its subdirectories
-echo "Removing files with prefix '._' in the extracted directory"
-find public/amis-admin/jssdk -type f -name "._*" -delete
-
-# Clean up the downloaded file
-rm latest_jssdk.tar.gz
-
-echo "Successfully downloaded, extracted, cleaned, and updated public/amis-admin/jssdk"
+set -e
 
 
 mkdir -p public/amis-admin/scripts/lib

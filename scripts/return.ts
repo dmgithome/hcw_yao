@@ -58,7 +58,7 @@ export function ErrorMessage(code: number, message: string) {
 }
 
 //scripts.return.Success
-function Success(data, message) {
+export function Success(data, message) {
   let vmessage = message;
   if (!vmessage) {
     vmessage = "处理成功";
@@ -72,7 +72,7 @@ function Success(data, message) {
 
 
 //scripts.return.Error "密码不正确","403","密码不正确"
-function Error(data, code, message) {
+export function Error(data, code, message) {
   let vcode = code;
   let vmessage = message;
   if (code == undefined) {
