@@ -1,5 +1,4 @@
 
-
 // 检测库存表中关联的字典ID（优化版本：提升查询和更新性能）
 function checkDictionaryID() {
   try {
@@ -1206,19 +1205,33 @@ function getStockMovementList(params) {
   }
 }
 
-// 获取取用/归还耗材信息（RFID盘点）
-
-
 // 获取取用/归还耗材信息（条码盘点）
 /**
+ * 统一库存状态查询接口（无兼容版）
  *
  * @param {*} params
- * dataList 院内码数组
+ * dataList 院内码 / RFID 数组
  * @returns
+ *
+ * ScanStatus:
+ *  - notInStock  未入库
+ *  - inStock     在库
+ *  - taken       取用未归还
+ *  - consumed    已消耗
+ *  - usedReturn  消耗退回
+ *
+ * 返回结构：
+ *  {
+ *    notInStockList: string[],
+ *    inStockList:    ScanConsumable[],
+ *    takenList:      ScanConsumable[],
+ *    consumedList:   ScanConsumable[],
+ *    usedReturnList: ScanConsumable[]
+ *  }
  */
-  function getConsumeOrReturnConsumablesByBarcode(params) {
+function getConsumeOrReturnConsumablesByBarcode(params) {
   try {
-    const { dataList } = params;
+    const { dataList } = params || {};
     if (!Array.isArray(dataList)) {
       throw new Error("dataList 必须是数组");
     }
@@ -1226,16 +1239,17 @@ function getStockMovementList(params) {
       return Process(
         "scripts.return.Success",
         {
-          notInStockData: [],
-          errorData: [],
-          takeList: [],
-          returnList: [],
+          notInStockList: [],
+          inStockList: [],
+          takenList: [],
+          consumedList: [],
+          usedReturnList: []
         },
         "无查询数据"
       );
     }
 
-    // 批量查询所有RFID
+    // 批量查询所有 RFID
     const inventoryData = Process("models.hv3.stock.inventory.Get", {
       wheres: [{ column: "rfid", value: dataList, op: "in" }],
       withs: {
@@ -1245,51 +1259,60 @@ function getStockMovementList(params) {
       limit: dataList.length
     });
 
-    // 使用Map加速查找
+    // 使用 Map 加速查找
     const inventoryMap = new Map(inventoryData.map(item => [item.rfid, item]));
 
-    // 预格式化数据
+    // 预格式化数据（复用现有格式，包含 status / cabinet 信息）
     const formattedItems = inventoryData.reduce((acc, item) => {
       acc.set(item.rfid, formatStockItemByScan(item));
       return acc;
     }, new Map());
 
+    // 新版统一返回结构
     const result = {
-      notInStockData: [],
-      errorData: [],
-      takeList: [],
-      returnList: []
+      notInStockList: [],
+      inStockList: [],
+      takenList: [],
+      consumedList: [],
+      usedReturnList: []
     };
 
-    // 单次遍历原始数据列表
+    // 单次遍历原始数据列表，确保与请求顺序对应
     dataList.forEach(rfid => {
       const item = inventoryMap.get(rfid);
 
       if (!item) {
-        result.notInStockData.push(rfid);
+        // 未入库：仅返回 rfid
+        result.notInStockList.push(String(rfid));
         return;
       }
 
+      const formatted = formattedItems.get(rfid) || formatStockItemByScan(item);
       switch (item.status) {
-        case 'inStock':
-          result.takeList.push(formattedItems.get(rfid));
+        case "inStock":
+          result.inStockList.push(formatted);
           break;
-        case 'taken':
-          result.returnList.push(formattedItems.get(rfid));
+        case "taken":
+          result.takenList.push(formatted);
           break;
-        case 'consumed':
-          result.errorData.push(rfid);
+        case "consumed":
+          result.consumedList.push(formatted);
           break;
-        case 'usedReturn':
-          result.errorData.push(rfid);
+        case "usedReturn":
+          result.usedReturnList.push(formatted);
+          break;
+        default:
+          // 未知状态暂按未入库处理，避免静默丢失
+          log.Warn("%v", "未知库存状态, rfid="+ String(rfid)+" status="+String(item.status));
+          result.notInStockList.push(String(rfid));
           break;
       }
     });
 
-    return Process("scripts.return.Success", result, "操作记录创建成功");
+    return Process("scripts.return.Success", result, "查询耗材库存状态成功");
   } catch (e) {
-    log.Error("%v", "创建取用/归还操作失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+    log.Error("%v", "查询取用/归还耗材信息失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, "异常:" + e.message);
   }
 }
 

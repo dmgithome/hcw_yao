@@ -20,6 +20,24 @@
       }
     },
     {
+      "label": "导出归还记录（Excel）",
+      "method": "POST",
+      "path": "/exportInboundRecordList",
+      "description": "导出归还记录列表（当前筛选条件下最多5万条）",
+      "process": "scripts.hv3.stock.inbound.exportTakeReturnList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "body": "{{content}}",
+        "headers": {
+          "Content-Type": "{{type}}",
+          "Content-Disposition": "attachment; filename=\"{{filename}}\""
+        }
+      }
+    },
+    {
       "label": "按RFID与时间范围获取出入台账（stock_movement）",
       "method": "POST",
       "path": "/getStockMovementList",
@@ -60,6 +78,24 @@
       "out": {
         "status": 200,
         "type": "application/json"
+      }
+    },
+    {
+      "label": "导出取用记录（Excel）",
+      "method": "POST",
+      "path": "/exportOutboundRecordList",
+      "description": "导出取用记录列表（当前筛选条件下最多5万条）",
+      "process": "scripts.hv3.stock.outbound.exportTakeOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "body": "{{content}}",
+        "headers": {
+          "Content-Type": "{{type}}",
+          "Content-Disposition": "attachment; filename=\"{{filename}}\""
+        }
       }
     },
     {

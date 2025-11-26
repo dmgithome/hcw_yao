@@ -736,6 +736,57 @@ function getStockByRfid_bak(rfid) {
   }
 }
 
+// 通用导出工具（内联版本，用于归还记录导出）
+function exportTableExcel(tableId, query, filenamePrefix, maxRows, batchSize) {
+  maxRows = maxRows || 50000;
+  batchSize = batchSize || 2000;
+
+  const searchRes =
+    Process('yao.table.Search', tableId, query || {}, 1, 1) || {};
+  const total = Number(searchRes.total || 0);
+
+  if (!total || total <= 0) {
+    return Process(
+      'scripts.return.Error',
+      null,
+      400,
+      '没有可导出的数据'
+    );
+  }
+
+  if (total > maxRows) {
+    return Process(
+      'scripts.return.Error',
+      null,
+      400,
+      `导出数量 ${total} 超过限制 ${maxRows} 条，请缩小筛选范围后再试`
+    );
+  }
+
+  const now = new Date();
+  const pad = (n) => (n < 10 ? '0' + n : '' + n);
+  const yyyy = now.getFullYear();
+  const mm = pad(now.getMonth() + 1);
+  const dd = pad(now.getDate());
+  const HH = pad(now.getHours());
+  const MM = pad(now.getMinutes());
+  const SS = pad(now.getSeconds());
+  const safePrefix = (filenamePrefix || 'export').replace(/[\s]/g, '');
+  const filename = `${safePrefix}_${yyyy}${mm}${dd}_${HH}${MM}${SS}.xlsx`;
+
+  const relativePath = Process(
+    'yao.table.Export',
+    tableId,
+    query || {},
+    batchSize
+  );
+
+  const fileResult = Process('flows.fs.attachment', 'public', relativePath);
+  fileResult.filename = filename;
+
+  return fileResult;
+}
+
 // 归还操作
 function returnHandle(params) {
   try {
@@ -834,6 +885,71 @@ function getTakeReturnList(params) {
     return Process("scripts.return.Success", data, "请求成功");
   } catch (e) {
     log.Error("%v", "获取取用/归还单列表失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+// 导出归还记录列表为 Excel（按取用/归还日志表）
+function exportTakeReturnList(params) {
+  try {
+    const { userID, date, recordOrderNumber, cabinetId } = params || {};
+
+    const query = {
+      wheres: [],
+      orders: [{ column: "created_at", option: "desc" }],
+      withs: {
+        user: {
+          query: {
+            select: ["name"],
+          },
+        },
+        cabinet: {
+          query: {
+            select: ["name"],
+          },
+        },
+      },
+    };
+
+    // 仅导出归还记录：isReturn=1
+    query.wheres.push({ column: "isReturn", value: 1 });
+
+    if (userID) {
+      query.wheres.push({
+        column: "operatorId",
+        value: userID,
+      });
+    }
+    if (cabinetId) {
+      query.wheres.push({
+        column: "cabinetID",
+        value: Number(cabinetId),
+      });
+    }
+    if (date && date.length === 2) {
+      const [startDate, endDate] = date.sort();
+      query.wheres.push(
+        { column: "openDoorTime", value: `${startDate} 00:00:00`, op: "gt" },
+        { column: "openDoorTime", value: `${endDate} 23:59:59`, op: "lt" }
+      );
+    }
+    if (recordOrderNumber) {
+      query.wheres.push({
+        column: "id",
+        value: recordOrderNumber,
+        op: "match",
+      });
+    }
+
+    return exportTableExcel(
+      "hv3.log.take_and_return",
+      query,
+      "归还记录",
+      50000,
+      2000
+    );
+  } catch (e) {
+    log.Error("%v", "导出归还记录失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
