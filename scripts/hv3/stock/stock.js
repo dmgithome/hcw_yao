@@ -1332,10 +1332,6 @@ function formatStockItem(item) {
   };
 }
 
-function testGet() {
-  return getConsumeOrReturnConsumablesByBarcode({ dataList: ["202412201032110125"] })
-}
-
 function formatStockItemByScan(item) {
   // 根据item.rifd 获取最后一个取用用户信息
   let takeRecord = Process("models.hv3.log.take_and_return_detail.Get", {

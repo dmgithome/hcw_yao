@@ -447,8 +447,24 @@ function getPendingInboundOrder(type = "Get") {
       );
     }
 
+    // 获取移除记录，用于过滤
+    const exclusions = Process("scripts.hv3.stock.exclusion.getActiveExclusions");
+
+    // 过滤已移除的记录
+    const filteredOrders = pendingOrders.filter(item => {
+      return !_isExcluded(item.orderNo, item.code, item.rfid, exclusions);
+    });
+
+    if (filteredOrders.length === 0) {
+      return Process(
+        "scripts.return.Success",
+        [],
+        "暂无待上架单数据（已全部移除）"
+      );
+    }
+
     // 优化的数据分组处理
-    const formattedData = _processAndGroupPendingOrders(pendingOrders);
+    const formattedData = _processAndGroupPendingOrders(filteredOrders);
 
     return Process(
       "scripts.return.Success",
@@ -459,6 +475,28 @@ function getPendingInboundOrder(type = "Get") {
     log.Error("%v", "获取未上架的待上架单:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
+}
+
+// 辅助函数：检查单个耗材是否被移除
+function _isExcluded(orderNo, code, rfid, exclusions) {
+  if (!exclusions) return false;
+
+  // 整单移除
+  if (exclusions.excludedOrders && exclusions.excludedOrders[orderNo]) {
+    return true;
+  }
+
+  // 按子码移除
+  if (exclusions.excludedCodes && exclusions.excludedCodes[orderNo] && exclusions.excludedCodes[orderNo][code]) {
+    return true;
+  }
+
+  // 按唯一码移除
+  if (exclusions.excludedRfids && exclusions.excludedRfids[orderNo] && exclusions.excludedRfids[orderNo][rfid]) {
+    return true;
+  }
+
+  return false;
 }
 
 // 辅助函数：处理和分组待上架订单数据

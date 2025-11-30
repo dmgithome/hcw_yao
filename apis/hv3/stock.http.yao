@@ -285,6 +285,48 @@
         "status": 200,
         "type": "application/json"
       }
+    },
+    {
+      "label": "移除待上架单据",
+      "method": "POST",
+      "path": "/excludeWarehousingOrder",
+      "description": "移除待上架单据/明细，支持整单、按耗材子码、按唯一码三种维度",
+      "process": "scripts.hv3.stock.exclusion.excludeWarehousingOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "恢复已移除记录",
+      "method": "POST",
+      "path": "/restoreWarehousingOrder",
+      "description": "恢复已移除的待上架单据/明细",
+      "process": "scripts.hv3.stock.exclusion.restoreWarehousingOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "查询移除记录",
+      "method": "POST",
+      "path": "/getExclusionRecords",
+      "description": "分页查询移除记录列表",
+      "process": "scripts.hv3.stock.exclusion.getExclusionRecords",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
     }
   ]
 }

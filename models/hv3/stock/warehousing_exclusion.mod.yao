@@ -1,0 +1,117 @@
+{
+  "name": "待上架单据移除记录",
+  "table": {
+    "name": "warehousingExclusion",
+    "comment": "待上架单据移除记录表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "订单号",
+      "name": "orderNo",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "index": true,
+      "comment": "订单编号"
+    },
+    {
+      "label": "耗材子码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "index": true,
+      "comment": "耗材子码，NULL表示不按子码过滤"
+    },
+    {
+      "label": "唯一码",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "index": true,
+      "comment": "唯一码，NULL表示不按唯一码过滤"
+    },
+    {
+      "label": "移除维度",
+      "name": "exclusionType",
+      "type": "enum",
+      "option": ["order", "code", "rfid"],
+      "nullable": false,
+      "comment": "移除维度：order-整单, code-按耗材子码, rfid-按唯一码"
+    },
+    {
+      "label": "移除原因",
+      "name": "reason",
+      "type": "string",
+      "length": 500,
+      "nullable": true,
+      "comment": "移除原因"
+    },
+    {
+      "label": "操作人ID",
+      "name": "operatorId",
+      "type": "integer",
+      "nullable": false,
+      "comment": "操作人ID"
+    },
+    {
+      "label": "是否已恢复",
+      "name": "isRestored",
+      "type": "boolean",
+      "default": false,
+      "index": true,
+      "comment": "是否已恢复：false-未恢复, true-已恢复"
+    },
+    {
+      "label": "恢复时间",
+      "name": "restoredAt",
+      "type": "datetime",
+      "nullable": true,
+      "comment": "恢复时间"
+    },
+    {
+      "label": "恢复操作人ID",
+      "name": "restoredBy",
+      "type": "integer",
+      "nullable": true,
+      "comment": "恢复操作人ID"
+    }
+  ],
+  "indexes": [
+    {
+      "name": "idx_exclusion_order_code_rfid",
+      "columns": ["orderNo", "code", "rfid"]
+    }
+  ],
+  "relations": {
+    "operator": {
+      "type": "hasOne",
+      "model": "admin.user",
+      "foreign": "operatorId",
+      "key": "id",
+      "query": {
+        "select": ["id", "name"]
+      }
+    },
+    "restoredByUser": {
+      "type": "hasOne",
+      "model": "admin.user",
+      "foreign": "restoredBy",
+      "key": "id",
+      "query": {
+        "select": ["id", "name"]
+      }
+    }
+  },
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}
