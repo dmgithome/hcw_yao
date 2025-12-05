@@ -1,7 +1,154 @@
 // 所有耗材字典信息相关操作
+
+/**
+ * 按子码列表确保字典数据存在：
+ * - 先从本地字典查询已有记录；
+ * - 对缺失的子码尝试通过 SPD 同步补齐；
+ * - 最终返回 subCode -> 字典记录 的 Map。
+ *
+ * 说明：该函数仅做“按需补齐”，不会抛异常阻断主流程，
+ * 调用方需自行处理未命中字典的场景。
+ *
+ * @param {string[]} codes
+ * @returns {Map<string, any>}
+ */
+function ensureDictionaryByCodes(codes) {
+  const result = new Map();
+  try {
+    if (!Array.isArray(codes) || codes.length === 0) {
+      return result;
+    }
+
+    // 去重并过滤空值
+    const uniqueCodes = Array.from(
+      new Set(
+        codes
+          .filter((c) => c !== null && c !== undefined)
+          .map((c) => String(c).trim())
+          .filter((c) => c.length > 0)
+      )
+    );
+    if (uniqueCodes.length === 0) {
+      return result;
+    }
+
+    // 查询本地已有字典
+    let existing = [];
+    try {
+      existing =
+        Process("models.hv3.dictionary.all.Get", {
+          select: [
+            "id",
+            "subCode",
+            "name",
+            "specifiacation",
+            "brand",
+            "manufacturer",
+            "unit",
+            "salePrice",
+            "dictionaryStatus",
+          ],
+          wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }],
+          limit: uniqueCodes.length,
+        }) || [];
+    } catch (e) {
+      log.Error("%v", "ensureDictionaryByCodes 查询本地字典失败:" + e.message);
+      existing = [];
+    }
+
+    const existingMap = new Map();
+    existing.forEach((d) => {
+      if (d && d.subCode) {
+        existingMap.set(d.subCode, d);
+        result.set(d.subCode, d);
+      }
+    });
+
+    const missingCodes = uniqueCodes.filter((c) => !existingMap.has(c));
+    if (missingCodes.length === 0) {
+      return result;
+    }
+
+    // 对缺失子码尝试通过 SPD 同步（增量方式）
+    try {
+      log.Info(
+        "%v",
+        "ensureDictionaryByCodes: 准备按需补齐子码字典，数量=" + missingCodes.length
+      );
+      try {
+        // 这里复用现有的增量同步能力；若配置未启用会在内部记录日志
+        syncGoodsFromSpd();
+      } catch (e2) {
+        log.Error(
+          "%v",
+          "ensureDictionaryByCodes 调用 syncGoodsFromSpd 失败:" + e2.message
+        );
+      }
+
+      // 同步后再次查询缺失子码
+      let refreshed = [];
+      try {
+        refreshed =
+          Process("models.hv3.dictionary.all.Get", {
+            select: [
+              "id",
+              "subCode",
+              "name",
+              "specifiacation",
+              "brand",
+              "manufacturer",
+              "unit",
+              "salePrice",
+              "dictionaryStatus",
+            ],
+            wheres: [{ column: "subCode", value: missingCodes, op: "in" }],
+            limit: missingCodes.length,
+          }) || [];
+      } catch (e3) {
+        log.Error(
+          "%v",
+          "ensureDictionaryByCodes 同步后查询字典失败:" + e3.message
+        );
+        refreshed = [];
+      }
+
+      refreshed.forEach((d) => {
+        if (d && d.subCode) {
+          result.set(d.subCode, d);
+        }
+      });
+    } catch (e) {
+      log.Error("%v", "ensureDictionaryByCodes 同步缺失字典失败:" + e.message);
+    }
+  } catch (e) {
+    log.Error("%v", "ensureDictionaryByCodes 执行异常:" + e.message);
+  }
+  return result;
+}
+
 function test() {
   syncGoodsFromSpd("2024-09-11");
   //syncGoodsFromSpd();
+}
+// 批量更新耗材字典参与盘点标记
+function updateParticipateInventory(params) {
+  try {
+    const { subCodes, participateInventory } = params || {};
+    if (!Array.isArray(subCodes) || subCodes.length === 0) {
+      return Process("scripts.return.Error", null, 400, "参数错误：subCodes 不能为空");
+    }
+    // 默认参与盘点，仅当显式传入 false 时设置为 false
+    const value = participateInventory === false ? false : true;
+    const updated = Process(
+      "models.hv3.dictionary.all.UpdateWhere",
+      { wheres: [{ column: "subCode", value: subCodes, op: "in" }] },
+      { participateInventory: value }
+    );
+    return Process("scripts.return.Success", { updated }, "更新参与盘点标记成功");
+  } catch (e) {
+    log.Error("%v", "更新参与盘点标记失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
 }
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
 function syncGoodsFromSpd(startDate = null) {

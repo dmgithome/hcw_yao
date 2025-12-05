@@ -13,7 +13,7 @@
       "type": "string"
     },
     {
-      "comment": "仓库ID",
+      "comment": "仓库ID（同时作为SPD设备标识sdCode）",
       "label": "仓库ID",
       "name": "rpId",
       "type": "string"
@@ -22,12 +22,6 @@
       "comment": "仓库名称",
       "label": "仓库名称",
       "name": "rpName",
-      "type": "string"
-    },
-    {
-      "comment": "智能柜唯一ID",
-      "label": "智能柜唯一ID",
-      "name": "sdCode",
       "type": "string"
     },
     {
@@ -64,19 +58,7 @@
       "default": 2
     }
   ],
-  "values": [
-    {
-      "id": 1,
-      "name": "高值柜测试货架组",
-      "rpId": "",
-      "rpName": "高值柜测试货架组",
-      "sdIp": "",
-      "sdType": 0,
-      "sdCode": "supply_room_test",
-      "addressIP": "",
-      "depID": 1
-    }
-  ],
+  "values": [],
   "relations": {
     "dept": {
       "type": "hasOne",

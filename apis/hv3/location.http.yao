@@ -10,7 +10,7 @@
       "method": "GET",
       "path": "/list",
       "process": "scripts.hv3.stock.location.list",
-      "in": [],
+      "in": ["$query"],
       "out": { "status": 200, "type": "application/json" }
     },
     {

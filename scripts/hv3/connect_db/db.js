@@ -7,11 +7,11 @@ function getPendingInboundOrder(beginDate) {
     const _data = query.Get({
       sql: {
         // 返回事件时间，统一下游处理
-        stmt: "SELECT code,name,rfid, batch, expiryDate,  productionDate, orderNo, quantity,unit, spec, createTime as eventTime FROM view_pendinginboundorder WHERE createTime > ?",
+        stmt: "SELECT CODE AS code,NAME AS name,rfid,BATCH AS batch,EXPIRY_DATE AS  expiryDate, PRODUCTION_DATE AS productionDate, ORDER_CODE AS orderNo, NUM AS quantity,UNIT AS unit,SPEC AS  spec, CREATE_DATE as eventTime FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ?",
         args: [beginDate],
       },
     });
-    
+
     return _data;
   } catch (e) {
     console.log("e:", e.message);
@@ -29,11 +29,11 @@ function getPendingReturnOrder(startDate) {
     const _data = query.Get({
       sql: {
         // 聚合RFID，并取该订单的最大事件时间
-        stmt: "SELECT orderNo, JSON_ARRAYAGG(rfid) as rfids, MAX(createTime) as eventTime FROM view_returnorder WHERE createTime > ? GROUP BY orderNo",
+        stmt: "SELECT ORDER_CODE as orderNo, JSON_ARRAYAGG(rfid) as rfids, MAX(CREATE_DATE) as eventTime FROM spd_view_return_stock_order_forhcw WHERE CREATE_DATE > ? GROUP BY orderNo",
         args: [startDate],
       },
     });
-   
+
     return _data;
   } catch (e) {
     console.log("e:", e.message);
@@ -52,7 +52,7 @@ function getConsumableLog(lastTime) {
     const data = query.Get({
       sql: {
         // 补充事件时间，保持小写字段名，避免后续大小写不一致
-        stmt: "SELECT code as code, RFID as rfid, TYPE as type, CREATE_TIME as eventTime FROM spd_view_expend WHERE CREATE_TIME > ?",
+        stmt: "SELECT CODE as code, RFID as rfid, TYPE as type, CREATE_TIME as eventTime FROM spd_view_expend_forhcw WHERE CREATE_TIME > ?",
         args: [lastTime],
       },
     });

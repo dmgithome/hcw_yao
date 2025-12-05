@@ -80,7 +80,21 @@
       "name": "unit",
       "type": "string",
       "length": 255,
-      "nullable": false
+      "nullable": true
+    },
+    {
+      "label": "生产厂家",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255,
+      "nullable": true
     },
     {
       "label": "状态",

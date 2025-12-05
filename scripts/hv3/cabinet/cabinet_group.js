@@ -3,25 +3,19 @@
 // 一个科室只能有一个货柜组
 
 // 修改货柜组信息
+// sdCode统一使用rpId，不再独立维护
 function updateCabinetGroup(params) {
   try {
     // 准备更新字段
     const updateFields = {};
-    if (!params.sdCode) {
-      // 随机生成一个12位的(随机数加字母加符号)，用于
-      params.sdCode =
-        Math.random().toString(36).substring(2, 14) +
-        Math.random().toString(36).substring(2, 14);
-    }
 
     // 根据参数存在性构建更新字段
     if (params.name) updateFields.name = params.name;
-    if (params.rpName) updateFields.rpName = params.rpName;
+    if (params.rpName !== undefined) updateFields.rpName = params.rpName;
     if (params.rpId !== undefined) updateFields.rpId = (params.rpId === null ? "" : params.rpId);
+    if (params.sdIp) updateFields.sdIp = params.sdIp;
     if (params.addressIP) updateFields.addressIP = params.addressIP;
-    if (params.sdCode) updateFields.sdCode = params.sdCode;
     if (params.deptCode) updateFields.deptCode = params.deptCode;
-
 
     // 获取当前绑定信息
     let [cabinetGroupInfo] = Process(
@@ -29,44 +23,53 @@ function updateCabinetGroup(params) {
       {}
     );
 
-    // 当仓库信息变更时处理解绑/绑定
-    if (
-      cabinetGroupInfo &&
-      (cabinetGroupInfo.rpId !== params.rpId ||
-        cabinetGroupInfo.rpName !== params.rpName ||
-        (params.sdCode !== cabinetGroupInfo.sdCode && cabinetGroupInfo.rpId && cabinetGroupInfo.rpId !== 0))
-    ) {
-      // 需要判断cabinetGroupInfo.rpId =0，如果是解绑，不是则不需要调用解绑接口
-      if (cabinetGroupInfo.rpId !== 0 && cabinetGroupInfo.rpId !== "") {
-        // 解绑仓库
+    // 如果没有记录，则自动创建一条
+    if (!cabinetGroupInfo) {
+      const newId = Process("models.hv3.cabinet.smart_cabinet_bind.Create", {
+        name: params.name || "",
+        rpName: params.rpName || "",
+        rpId: params.rpId || "",
+        sdIp: params.sdIp || "",
+        sdType: params.sdType || 1,
+        addressIP: params.addressIP || "",
+        depID: params.depID || 1,
+        groupType: params.groupType || 2
+      });
+      const [newInfo] = Process("models.hv3.cabinet.smart_cabinet_bind.Get", {
+        wheres: [{ column: "id", value: newId }]
+      });
+      return Process("scripts.return.Success", newInfo, "创建成功");
+    }
+
+    // 当仓库信息变更时处理解绑/绑定（仅当前端明确传了rpId参数时才处理）
+    const rpIdChanged = params.rpId !== undefined && String(cabinetGroupInfo.rpId || '') !== String(params.rpId || '');
+    const rpNameChanged = params.rpName !== undefined && cabinetGroupInfo.rpName !== params.rpName;
+    if (cabinetGroupInfo && (rpIdChanged || rpNameChanged)) {
+      // 需要判断cabinetGroupInfo.rpId是否有效，有效则先解绑
+      if (cabinetGroupInfo.rpId && cabinetGroupInfo.rpId !== 0 && cabinetGroupInfo.rpId !== "") {
+        // 解绑仓库，使用rpId作为sdCode
         let rs = Process(
           "scripts.hv3.spd.spd.unbindRepository",
-          cabinetGroupInfo.sdCode
-        ); // 假设sdCode是仓库的唯一标识
+          String(cabinetGroupInfo.rpId)
+        );
         if (rs.status !== 200) {
           throw new Error(`解绑仓库失败: ${rs.message}`);
         }
       }
       // 仅当新 rpId 有效时才执行绑定；否则视为纯解绑
       if (params.rpId !== undefined && params.rpId !== null && String(params.rpId) !== "") {
-        // 获取主柜地址
-        let mainCabinetInfo = Process("models.hv3.cabinet.cabinet.Get", {
-          wheres: [
-            { column: "type", value: "main" }, // 根据条件筛选
-          ],
-        })[0];
-        if (!mainCabinetInfo) {
-          throw new Error(`未找到主柜信息,请先添加或设置主柜`);
-        }
+        // 获取后端服务器IP：优先使用前端传来的sdIp，其次使用已存储的值，最后使用默认值
+        const sdIp = params.sdIp || cabinetGroupInfo.sdIp || "127.0.0.1";
 
+        // 绑定仓库，sdCode使用rpId
         let bindRs = Process(
           "scripts.hv3.spd.spd.bindRepository",
           params.rpId,
-          params.sdCode,
-          mainCabinetInfo.ipAddress,
+          String(params.rpId),  // sdCode = rpId
+          sdIp,
           params.sdType || 1,
           params.rpName
-        ); // 默认类型为1(RFID柜)
+        );
 
         if (bindRs && bindRs.status !== 200) {
           throw new Error(`绑定仓库失败: ${bindRs.message}`);
@@ -160,16 +163,16 @@ function getDepartment() {
     return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);
   }
 }
-//获取货柜组绑定的sdCode
+// 获取货柜组绑定的设备标识（使用rpId作为sdCode）
 function getBindSdCode() {
   let cabinetGroup = Process(
     "models.hv3.cabinet.smart_cabinet_bind.Get",
     {}
   )[0];
-  if (!cabinetGroup || !cabinetGroup.sdCode) {
-    throw new Error("未查询到智能柜绑定信息");
+  if (!cabinetGroup || !cabinetGroup.rpId) {
+    throw new Error("未绑定SPD仓库，无法获取设备标识");
   }
-  return cabinetGroup.sdCode;
+  return String(cabinetGroup.rpId);
 }
 
 

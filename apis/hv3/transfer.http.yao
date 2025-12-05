@@ -1,0 +1,85 @@
+{
+  "name": "耗材移库接口",
+  "version": "1.0.0",
+  "description": "PDA 动作型移库单相关接口（中心库之间移库）",
+  "group": "transfer",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "RFID 扫描预览",
+      "method": "POST",
+      "path": "/preview_by_rfid",
+      "description": "根据 RFID 预览耗材并校验移库业务规则",
+      "process": "scripts.hv3.stock.transfer.previewByRfid",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "条码扫描预览",
+      "method": "POST",
+      "path": "/preview_by_barcode",
+      "description": "根据条码/院内码预览耗材并校验移库业务规则",
+      "process": "scripts.hv3.stock.transfer.previewByBarcode",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "提交 PDA 移库",
+      "method": "POST",
+      "path": "/submit_from_pda",
+      "description": "提交 PDA 耗材移库请求，生成移库单并更新库存与流水",
+      "process": "scripts.hv3.stock.transfer.submitFromPda",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "移库记录列表（可选）",
+      "method": "GET",
+      "path": "/list",
+      "description": "按时间与地点过滤移库单列表",
+      "process": "scripts.hv3.stock.transfer.list",
+      "in": [
+        "$query.fromDate",
+        "$query.toDate",
+        "$query.fromLocationId",
+        "$query.toLocationId",
+        "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "移库明细查询",
+      "method": "GET",
+      "path": "/detail",
+      "description": "根据移库单号查询明细",
+      "process": "scripts.hv3.stock.transfer.detail",
+      "in": [
+        ":query"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}
+

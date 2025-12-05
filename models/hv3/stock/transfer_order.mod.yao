@@ -1,0 +1,74 @@
+{
+  "name": "移库单",
+  "table": {
+    "name": "transfer_orders",
+    "comment": "PDA 耗材移库单"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id"
+    },
+    {
+      "label": "移库单号",
+      "name": "orderNo",
+      "type": "string",
+      "length": 64,
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "源地点ID",
+      "name": "from_location_id",
+      "type": "integer",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "目标地点ID",
+      "name": "to_location_id",
+      "type": "integer",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "label": "移库原因",
+      "name": "reason",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "来源类型",
+      "name": "source_type",
+      "type": "string",
+      "length": 64,
+      "nullable": false
+    },
+    {
+      "label": "状态",
+      "name": "status",
+      "type": "enum",
+      "option": ["applied"],
+      "nullable": false
+    },
+    {
+      "label": "操作人ID",
+      "name": "created_by",
+      "type": "integer",
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "设备ID",
+      "name": "device_id",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

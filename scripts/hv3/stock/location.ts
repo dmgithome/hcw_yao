@@ -13,18 +13,13 @@ export function list(query?: any) {
       wheres.push({ column: 'name', op: 'like', value: kw, connective: 'or' });
       wheres.push({ column: 'description', op: 'like', value: kw, connective: 'or' });
     }
-    if (
-      query &&
-      (query.is_active === 0 ||
-        query.is_active === 1 ||
-        query.is_active === '0' ||
-        query.is_active === '1')
-    ) {
-      wheres.push({ column: 'is_active', value: Number(query.is_active) === 1 });
-    } else {
-      // 默认仅返回启用项（兼容旧前端选择器），管理页可显式传 is_active
+    // is_active: 0=停用, 1=启用, 不传或其他值=全部
+    if (query?.is_active === 1 || query?.is_active === '1') {
       wheres.push({ column: 'is_active', value: true });
+    } else if (query?.is_active === 0 || query?.is_active === '0') {
+      wheres.push({ column: 'is_active', value: false });
     }
+    // 不传 is_active 时返回全部数据
     const items = Process('models.hv3.stock.locations.Get', {
       select: ['id', 'name', 'type', 'is_active', 'is_default_inbound_return', 'description', 'created_at'],
       wheres,
@@ -37,10 +32,19 @@ export function list(query?: any) {
   }
 }
 
+// 统一约定：
+// locations.type 仅允许两种取值：
+//  - 'center'：一级中心库
+//  - 'room'  ：二级仓库 / 术间
+
 /** 新建地点 */
 export function create(payload: any) {
   try {
     if (!payload?.name) throw new Error('name 不能为空');
+    if (!payload?.type) throw new Error('type 不能为空');
+    if (payload.type !== 'center' && payload.type !== 'room') {
+      throw new Error("type 非法，只允许 'center' 或 'room'");
+    }
     const row = Object.assign(
       {
         is_active: payload.is_active === undefined ? true : !!payload.is_active
@@ -60,7 +64,15 @@ export function update(payload: any) {
     if (!payload?.id) throw new Error('id 不能为空');
     const data: any = {};
     if (payload.name !== undefined) data.name = payload.name;
-    if (payload.type !== undefined) data.type = payload.type;
+    if (payload.type !== undefined) {
+      if (!payload.type) {
+        throw new Error('type 不能为空');
+      }
+      if (payload.type !== 'center' && payload.type !== 'room') {
+        throw new Error("type 非法，只允许 'center' 或 'room'");
+      }
+      data.type = payload.type;
+    }
     if (payload.is_active !== undefined) data.is_active = !!payload.is_active;
     if (payload.description !== undefined) data.description = payload.description;
     Process('models.hv3.stock.locations.Update', payload.id, data);
@@ -90,9 +102,10 @@ export function setDefault(payload: any) {
     const id = payload?.location_id;
     const enabled = !!payload?.enabled;
     if (!id && id !== 0) throw new Error('location_id 不能为空');
-    const row = Process('models.hv3.stock.locations.Find', id, { select: ['id', 'is_active'] });
+    const row = Process('models.hv3.stock.locations.Find', id, { select: ['id', 'is_active', 'type'] });
     if (!row) throw new Error('地点不存在');
     if (enabled && row.is_active === false) throw new Error('请先启用该地点');
+    if (enabled && row.type !== 'center') throw new Error('默认入库/归还地点必须为中心库(center)');
 
     if (enabled) {
       // 全局唯一：仅对启用地点清零，避免误动停用历史数据
@@ -133,10 +146,9 @@ export function getDefault() {
 export function seed() {
   try {
     const seeds = [
-      { id: 'loc_cab_main', name: '中心库(主)', type: 'Cabinet', is_active: true },
-      { id: 'loc_or_1', name: '手术间01', type: 'OperatingRoom', is_active: true },
-      { id: 'loc_or_2', name: '手术间02', type: 'OperatingRoom', is_active: true },
-      { id: 'loc_sup_main', name: '主供应商', type: 'Supplier', is_active: true }
+      { id: 'loc_cab_main', name: '中心库(主)', type: 'center', is_active: true },
+      { id: 'loc_or_1', name: '手术间01', type: 'room', is_active: true },
+      { id: 'loc_or_2', name: '手术间02', type: 'room', is_active: true }
     ];
 
     seeds.forEach(s => {
@@ -152,4 +164,3 @@ export function seed() {
     return Process('scripts.return.Error', null, 500, e.message);
   }
 }
-

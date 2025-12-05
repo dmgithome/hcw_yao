@@ -52,7 +52,7 @@ function getConsumableLog(lastTime) {
     const data = query.Get({
       sql: {
         // 补充事件时间，保持小写字段名，避免后续大小写不一致
-        stmt: "SELECT CODE as code, rfid as rfid, TYPE as type, CREATE_TIME as eventTime FROM spd_view_expend_forhcw WHERE CREATE_TIME > ?",
+        stmt: "SELECT CODE as code, RFID as rfid, TYPE as type, CREATE_TIME as eventTime FROM spd_view_expend_forhcw WHERE CREATE_TIME > ?",
         args: [lastTime],
       },
     });

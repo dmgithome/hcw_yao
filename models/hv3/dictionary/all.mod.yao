@@ -347,6 +347,13 @@
       "nullable": true
     },
     {
+      "label": "参与库存盘点",
+      "name": "participateInventory",
+      "type": "boolean",
+      "default": true,
+      "comment": "是否参与库存盘点，默认参与"
+    },
+    {
       "label": "结算方式",
       "name": "paymentName",
       "type": "string",

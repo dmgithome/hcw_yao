@@ -109,6 +109,20 @@
                 "status": 200,
                 "type": "application/json"
             }
+        },
+        {
+            "label": "更新耗材字典参与盘点标记",
+            "method": "POST",
+            "path": "/updateParticipateInventory",
+            "description": "批量更新耗材字典 participateInventory 字段",
+            "process": "scripts.hv3.dictionary.all.updateParticipateInventory",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
         }
     ]
 }

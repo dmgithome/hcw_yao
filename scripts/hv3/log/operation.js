@@ -140,7 +140,7 @@ function generateOrderNo(operationType) {
  * @returns
  */
 
-function addTakeAndReturnLog(params) {
+  function addTakeAndReturnLog(params) {
   try {
     console.log("params", params);
     log.Info("%v", "开始创建取用/归还操作记录");
@@ -152,8 +152,7 @@ function addTakeAndReturnLog(params) {
       operatingRoomID,
       takeList,
       returnList,
-      cabinetID,
-      surgeryInfo
+      cabinetID
     } = params;
 
     console.log("timestamp", timestamp)
@@ -184,7 +183,6 @@ function addTakeAndReturnLog(params) {
       returnNum: returnList.length,
       cabinetID: cabinetID,
       created_at: timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
-      surgerId: surgeryInfo? surgeryInfo.surgeryId : null,
     });
 
     // 批量处理取用和归还明细

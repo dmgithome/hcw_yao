@@ -44,12 +44,13 @@ function inboundRecordToSpd(params) {
     }
 }
 
+// 测试函数 - sdCode应使用实际的rpId
 function test() {
     const spdParams = {
         "cabinetCode": "00:E0:B4:60:35:A3",
         "createDate": "2025-07-15 13:50:59",
         "rifds": "61,18",
-        "sdCode": "supply_room_test",
+        "sdCode": "4",  // sdCode = rpId
         "userName": "管理员"
     };
 
@@ -124,9 +125,10 @@ function hasOrderInboundRecordToSpd(params) {
 }
 
 
+// 测试函数 - sdCode应使用实际的rpId
 function test2() {
     const spdParams = {
-        "sdCode": "supply_room_test",
+        "sdCode": "4",  // sdCode = rpId
         "userName": "管理员",
         "createDate": "2025-07-09 10:10:10",
         "orders": [

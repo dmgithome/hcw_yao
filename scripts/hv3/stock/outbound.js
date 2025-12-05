@@ -63,10 +63,9 @@ function createReturnOrder(params) {
     if (!list || !type || !userID) {
       throw new Error("缺少必要参数");
     }
-    // 退库目标位置必须提供（与 hasOrderOutbound 一致）
-    if (!target_location_id || String(target_location_id).trim().length === 0) {
-      throw new Error("缺少必要参数：target_location_id");
-    }
+    // 退库目标位置可选：
+    // - 若提供 target_location_id，则作为退库目标位置写入账本；
+    // - 若缺省，则默认使用当前库存所在地点。
     let username = "";
     const user = Process("models.admin.user.Get", {
       wheres: [{ column: "id", value: userID }]
@@ -130,6 +129,11 @@ function createReturnOrder(params) {
     inventoryItems.forEach((item) => {
       try {
         // 写入归档快照
+          const fromLoc = Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null;
+          const toLoc = (target_location_id != null && String(target_location_id).trim().length > 0)
+            ? Number(target_location_id)
+            : fromLoc;
+
           Process('models.hv3.stock.inventory_archive.Create', {
             rfid: item.rfid,
             name: item.name || '',
@@ -139,8 +143,8 @@ function createReturnOrder(params) {
             brand: item.brand || '',
             unit: item.unit || '',
             archived_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
-          location_from_id: Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null,
-          location_to_id: target_location_id ? Number(target_location_id) : null,
+          location_from_id: fromLoc,
+          location_to_id: toLoc,
           operator_id: Number(userID) || null,
           device_id: null,
           snapshot: JSON.stringify(item)
@@ -156,8 +160,8 @@ function createReturnOrder(params) {
             operation_type: 'ReturnSupplier',
             status_from: item.status || 'inStock',
             status_to: 'returnedToSupplier',
-            location_from_id: Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null,
-            location_to_id: target_location_id ? Number(target_location_id) : null,
+            location_from_id: fromLoc,
+            location_to_id: toLoc,
             operator_id: Number(userID) || null,
             device_id: null,
             log_source_id: _src

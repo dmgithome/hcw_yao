@@ -241,9 +241,10 @@ function _getExistingRecords(uniqueParams) {
   }
 }
 
-// 辅助函数：处理和验证单个项目数据
+// 辅助函数：处理和验证单个项目数据（入库待上架表）
 function _processItemData(item) {
-  // 数据验证
+  // 数据验证：这里只做基本必填校验，不再在待上架阶段做字典兜底，
+  // 以免污染后续 PDA / Web 看到的原始字段，真正的补齐统一在入库阶段完成。
   if (!item.orderNo || !item.name || !item.rfid) {
     throw new Error("订单号、名称和RFID不能为空");
   }
@@ -258,16 +259,24 @@ function _processItemData(item) {
     }
   };
 
+  let spec = item.spec || "";
+  let unit = item.unit || "";
+  let manufacturer = item.manufacturer || "";
+  let brand = item.brand || "";
+  const code = item.code || "";
+
   // 构建处理后的数据
   return {
     orderNo: item.orderNo,
     name: item.name,
     rfid: item.rfid,
-    spec: item.spec || "",
+    spec,
     batch: item.batch || "",
-    code: item.code || "",
+    code,
     quantity: item.quantity || 1,
-    unit: item.unit || "",
+    unit,
+    manufacturer,
+    brand,
     productionDate: formatDate(item.productionDate),
     expiryDate: formatDate(item.expiryDate),
     type: "pending",
@@ -394,6 +403,83 @@ function updatePendingInboundOrder(startDate) {
   }
 }
 
+// 构建订单汇总信息：总数 / 待上架 / 已上架（按订单号与耗材名称聚合）
+function _buildOrderSummary(orderNos) {
+  const summaryByOrder = {};
+  try {
+    if (!orderNos || !Array.isArray(orderNos) || orderNos.length === 0) {
+      return summaryByOrder;
+    }
+    // 去重并过滤空值
+    const uniqueOrderNos = Array.from(
+      new Set(
+        orderNos
+          .filter((o) => o !== null && o !== undefined)
+          .map((o) => String(o).trim())
+          .filter((o) => o.length > 0)
+      )
+    );
+    if (uniqueOrderNos.length === 0) {
+      return summaryByOrder;
+    }
+
+    // 拉取 pending + completed 两种状态的记录，用于计算“原始总数/已上架数”
+    let all = [];
+    try {
+      all =
+        Process("models.hv3.stock.pending_inbound_order.Get", {
+          select: ["orderNo", "name", "type", "quantity"],
+          wheres: [
+            { column: "orderNo", value: uniqueOrderNos, op: "in" },
+            { column: "type", value: ["pending", "completed"], op: "in" },
+          ],
+          limit: 200000,
+        }) || [];
+    } catch (e) {
+      log.Error("%v", "_buildOrderSummary 查询待上架总量失败:" + e.message);
+      all = [];
+    }
+
+    all.forEach((it) => {
+      if (!it || !it.orderNo) return;
+      const orderNo = String(it.orderNo);
+      const nameKey = it.name || "";
+      const qty = Number(it.quantity || 0) || 0;
+      const isCompleted = it.type === "completed";
+
+      if (!summaryByOrder[orderNo]) {
+        summaryByOrder[orderNo] = {
+          total: 0,
+          pending: 0,
+          completed: 0,
+          perName: {},
+        };
+      }
+      const s = summaryByOrder[orderNo];
+      s.total += qty;
+      if (isCompleted) {
+        s.completed += qty;
+      } else {
+        s.pending += qty;
+      }
+
+      if (!s.perName[nameKey]) {
+        s.perName[nameKey] = { total: 0, pending: 0, completed: 0 };
+      }
+      const sn = s.perName[nameKey];
+      sn.total += qty;
+      if (isCompleted) {
+        sn.completed += qty;
+      } else {
+        sn.pending += qty;
+      }
+    });
+  } catch (e) {
+    log.Error("%v", "_buildOrderSummary 执行异常:" + e.message);
+  }
+  return summaryByOrder;
+}
+
 // 获取未上架的待上架单 - 优化版本 Get 获取信息；Update 更新耗材字典
 function getPendingInboundOrder(type = "Get") {
   try {
@@ -420,7 +506,7 @@ function getPendingInboundOrder(type = "Get") {
     }
 
 
-    // 查询所有状态为pending的记录
+    // 查询所有状态为pending的记录（仅用于“待上架明细”展示）
     const pendingOrders = Process(
       "models.hv3.stock.pending_inbound_order.Get",
       {
@@ -463,8 +549,21 @@ function getPendingInboundOrder(type = "Get") {
       );
     }
 
-    // 优化的数据分组处理
-    const formattedData = _processAndGroupPendingOrders(filteredOrders);
+    // 构建订单汇总（总数 / 已上架），确保 Web 与 PDA 有稳定的“总数”基准
+    const orderNos = Array.from(
+      new Set(
+        filteredOrders
+          .map((it) => it.orderNo)
+          .filter((o) => o !== null && o !== undefined)
+      )
+    );
+    const summaryByOrder = _buildOrderSummary(orderNos);
+
+    // 优化的数据分组处理（传入汇总信息）
+    const formattedData = _processAndGroupPendingOrders(
+      filteredOrders,
+      summaryByOrder
+    );
 
     return Process(
       "scripts.return.Success",
@@ -500,7 +599,8 @@ function _isExcluded(orderNo, code, rfid, exclusions) {
 }
 
 // 辅助函数：处理和分组待上架订单数据
-function _processAndGroupPendingOrders(pendingOrders) {
+function _processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
+  summaryByOrder = summaryByOrder || {};
   // 使用 Map 提高查找性能
   const orderMap = new Map();
 
@@ -514,10 +614,12 @@ function _processAndGroupPendingOrders(pendingOrders) {
 
     // 获取或创建订单分组
     if (!orderMap.has(orderNo)) {
+      const summary = summaryByOrder[orderNo] || {};
       orderMap.set(orderNo, {
         orderNo: orderNo,
-        number: 0,
-        shelfedNumber: 0,
+        // number 语义调整为“原始总数”，shelfedNumber 为“已上架数量”
+        number: summary.total || 0,
+        shelfedNumber: summary.completed || 0,
         children: new Map(), // 使用 Map 提高性能
       });
     }
@@ -526,10 +628,13 @@ function _processAndGroupPendingOrders(pendingOrders) {
 
     // 获取或创建耗材名称分组
     if (!orderGroup.children.has(nameKey)) {
+      const orderSummary = summaryByOrder[orderNo] || {};
+      const nameSummary =
+        (orderSummary.perName && orderSummary.perName[nameKey]) || {};
       orderGroup.children.set(nameKey, {
         name: nameKey,
-        number: 0,
-        shelfedNumber: 0,
+        number: nameSummary.total || 0,
+        shelfedNumber: nameSummary.completed || 0,
         children: [],
       });
     }
@@ -539,10 +644,6 @@ function _processAndGroupPendingOrders(pendingOrders) {
     // 处理单个耗材项目数据
     const processedItem = _createPendingOrderItem(item, formatDate);
     nameGroup.children.push(processedItem);
-
-    // 更新计数器
-    orderGroup.number++;
-    nameGroup.number++;
   });
 
   // 转换数据结构：Map -> Array
@@ -569,21 +670,28 @@ function _createDateFormatter() {
   };
 }
 
-// 辅助函数：创建待上架订单项目
+// 辅助函数：创建待上架订单项目（对外返回结构）
 function _createPendingOrderItem(item, formatDate) {
+  let spec = item.spec || "";
+  let unit = item.unit || "";
+  let manufacturer = item.manufacturer || "";
+  let brand = item.brand || "";
+  const code = item.code || "";
+
   return {
     id: item.id,
     name: item.name,
-    code: item.code || "", // 根据需求将订单号作为code
+    code,
     rfid: item.rfid,
-    spec: item.spec || "",
+    spec,
     batch: item.batch || "",
     productionDate: formatDate(item.productionDate),
     expiryDate: formatDate(item.expiryDate),
-    manufacturer: "待补充", // 模型中没有该字段，需确认数据来源
-    brand: "待补充", // 模型中没有该字段，需确认数据来源
-    number: 1, // 默认数量为1
-    isShelfed: false, // 默认未上架
+    manufacturer,
+    brand,
+    unit,
+    number: item.quantity || 1,
+    isShelfed: false,
   };
 }
 

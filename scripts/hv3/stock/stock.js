@@ -1268,6 +1268,51 @@ function getConsumeOrReturnConsumablesByBarcode(params) {
       return acc;
     }, new Map());
 
+    // 为可归还耗材预计算推荐归还地点：最近一条 Take movement 的 location_from_id
+    let suggestedReturnMap = new Map();
+    try {
+      const movements = Process("models.hv3.stock.stock_movement.Get", {
+        select: ["rfid", "location_from_id", "id"],
+        wheres: [
+          { column: "rfid", value: dataList, op: "in" },
+          { column: "operation_type", value: "Take" }
+        ],
+        orders: [{ column: "id", option: "desc" }]
+      }) || [];
+      suggestedReturnMap = new Map();
+      movements.forEach(m => {
+        const r = String(m.rfid || "");
+        if (!r) return;
+        if (suggestedReturnMap.has(r)) return; // 已有则保留最新一条
+        if (m.location_from_id == null) return;
+        suggestedReturnMap.set(r, m.location_from_id);
+      });
+
+      // 批量获取地点名称
+      const locationIds = Array.from(new Set(suggestedReturnMap.values())).map(String);
+      let locationNameMap = new Map();
+      if (locationIds.length > 0) {
+        const locations = Process("models.hv3.stock.locations.Get", {
+          select: ["id", "name"],
+          wheres: [{ column: "id", value: locationIds, op: "in" }],
+          limit: locationIds.length
+        }) || [];
+        locations.forEach(loc => {
+          locationNameMap.set(String(loc.id), loc.name || "");
+        });
+      }
+      // 把来源地点挂到已格式化的条目上，供前端作为明细级归还地点
+      suggestedReturnMap.forEach((locId, rfid) => {
+        const formatted = formattedItems.get(rfid);
+        if (formatted) {
+          formatted.from_location_id = String(locId);
+          formatted.from_location_name = locationNameMap.get(String(locId)) || "";
+        }
+      });
+    } catch (e) {
+      log.Error("%v", "查询推荐归还地点失败(不影响主流程):" + e.message);
+    }
+
     // 新版统一返回结构
     const result = {
       notInStockList: [],
@@ -1515,13 +1560,11 @@ function handleOverTakeBySpecifyCabinet(params) {
 }
 
 // 创建取用/归还操作记录
-/**
- * 
- * @param {*} params 
- * mode:指定为normal 正常模式，surgery 手术模式
- * surgeryInfo 手术信息，包含：
- * @returns 
- */
+  /**
+   * 创建取用/归还操作记录（统一普通模式）
+   * @param {*} params 
+   * @returns 
+   */
   function createTakeAndReturnLog(params) {
     try {
       const {
@@ -1532,8 +1575,6 @@ function handleOverTakeBySpecifyCabinet(params) {
         operationroomId,
         from_location_id,
         to_location_id,
-        mode = "normal",
-        surgeryInfo,
         takeList = [],
         returnList = [],
       } = params;
@@ -1545,27 +1586,28 @@ function handleOverTakeBySpecifyCabinet(params) {
         throw new Error("takeList 和 returnList 必须是数组");
       }
 
-      const hasDetails = takeList.length > 0 || returnList.length > 0;
+      const hasTake = Array.isArray(takeList) && takeList.length > 0;
+      const hasReturn = Array.isArray(returnList) && returnList.length > 0;
+      const hasDetails = hasTake || hasReturn;
       if (!hasDetails) {
         return Process("scripts.return.Success", {}, "无操作记录");
       }
 
-      // 统一校验目标位置：作为所有明细的默认目标地点（明细级逻辑内部使用）
-      let defaultToLocationId = null;
-      if (to_location_id != null) {
-        const toId = Number(to_location_id);
-        if (!Number.isFinite(toId) || toId <= 0) {
-          throw new Error("to_location_id 非法，需为正整数地点ID");
+      // 取用场景：目标地点由前端在整单级别通过顶层 to_location_id 明确传入，
+      // 后端不再依赖明细级 to_location_id 或任何默认兜底逻辑。
+      let takeToLocationId = null;
+      if (hasTake) {
+        const num = Number(to_location_id);
+        if (!Number.isFinite(num) || num <= 0) {
+          throw new Error("取用场景必须提供合法的 to_location_id（整单目标地点）");
         }
-        defaultToLocationId = toId;
-      } else {
-        throw new Error("缺少必要参数: to_location_id");
+        takeToLocationId = num;
       }
 
-    // 判断 closeDoorTime 和 openDoorTime 是否是dateTimeg格式
-    if (!isValidDateTime(openDoorTime) || !isValidDateTime(closeDoorTime)) {
-      throw new Error("开关门时间格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式");
-    }
+      // 判断 closeDoorTime 和 openDoorTime 是否是 dateTime 格式
+      if (!isValidDateTime(openDoorTime) || !isValidDateTime(closeDoorTime)) {
+        throw new Error("开关门时间格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式");
+      }
     console.log("获取用户信息并验证权限");
     // 获取用户信息并验证权限
     const user = Process("models.admin.user.Get", {
@@ -1627,15 +1669,25 @@ function handleOverTakeBySpecifyCabinet(params) {
       returnList: returnList.map((item) => ({
         ...item,
         cabinetID: Number(cabinetID),
-      })),
-      surgeryInfo: mode === "surgery" ? {
-        ...surgeryInfo
-      } : null
+      }))
     };
 
     // 预取各RFID当前状态与来源位置（用于 movement 的 status_from/location_from_id）
     const beforeStatusMap = new Map();
     const fromLocationMap = new Map();
+    const currentLocationMap = new Map();
+    // 归还并发校验：客户端可通过 expected_current_location_id 声明期望位置
+    const expectedLocationMap = new Map();
+    returnList.forEach((item) => {
+      if (item && item.rfid && item.expected_current_location_id != null) {
+        const rid = String(item.rfid);
+        const exp = String(item.expected_current_location_id).trim();
+        if (rid && exp) {
+          expectedLocationMap.set(rid, exp);
+        }
+      }
+    });
+
     try {
       const rfidsAll = [...new Set([
         ...takeList.map(it => it.rfid).filter(Boolean),
@@ -1646,17 +1698,58 @@ function handleOverTakeBySpecifyCabinet(params) {
           wheres: [{ column: 'rfid', value: rfidsAll, op: 'in' }]
         }) || [];
         invsBefore.forEach(inv => {
-          beforeStatusMap.set(inv.rfid, inv.status || null);
+          const rfid = String(inv.rfid || "");
+          if (!rfid) return;
+          beforeStatusMap.set(rfid, inv.status || null);
           const loc =
             inv.current_location_id ??
             inv.operatingRoomID ??
             inv.cabinetID ??
             null;
-          fromLocationMap.set(inv.rfid, loc);
+          fromLocationMap.set(rfid, loc);
+          if (inv.current_location_id != null) {
+            currentLocationMap.set(rfid, String(inv.current_location_id));
+          }
         });
+
+        // 并发校验：仅针对归还明细，比较预期当前位置与实时库存当前位置
+        const conflictRfids = [];
+        expectedLocationMap.forEach((expected, rfid) => {
+          if (!currentLocationMap.has(rfid)) return;
+          const current = currentLocationMap.get(rfid);
+          if (String(expected) !== String(current)) {
+            conflictRfids.push(rfid);
+          }
+        });
+        if (conflictRfids.length > 0) {
+          // 返回409，前端可根据 data.rfids 做友好提示
+          return Process("scripts.return.RError", { rfids: conflictRfids }, 409, "位置不一致");
+        }
       }
     } catch (e) {
       log.Error('%v', '预取库存状态/位置失败(不影响后续):' + e.message);
+    }
+
+    // 为归还明细预计算“推荐归还地点”：最近一条 Take movement 的 location_from_id
+    const suggestedReturnMap = new Map();
+    try {
+      const movementList = Process("models.hv3.stock.stock_movement.Get", {
+        select: ["rfid", "location_from_id", "id", "operation_type"],
+        wheres: [
+          { column: "rfid", value: [...beforeStatusMap.keys()], op: "in" },
+          { column: "operation_type", value: "Take" }
+        ],
+        orders: [{ column: "id", option: "desc" }]
+      }) || [];
+      movementList.forEach(m => {
+        const r = String(m.rfid || "");
+        if (!r) return;
+        if (suggestedReturnMap.has(r)) return; // 保留最新一条
+        if (m.location_from_id == null) return;
+        suggestedReturnMap.set(r, m.location_from_id);
+      });
+    } catch (e) {
+      log.Error("%v", "查询推荐归还地点失败(不影响主流程):" + e.message);
     }
 
     // 构建明细级上下文（统一处理取用与归还）
@@ -1668,9 +1761,7 @@ function handleOverTakeBySpecifyCabinet(params) {
         return;
       }
       const fromLoc = fromLocationMap.has(rfid) ? fromLocationMap.get(rfid) : null;
-      const toLoc = item.to_location_id != null
-        ? Number(item.to_location_id)
-        : defaultToLocationId;
+      const toLoc = takeToLocationId;
       if (!Number.isFinite(toLoc) || toLoc <= 0) {
         throw new Error(`取用明细目标地点非法: rfid=${rfid}`);
       }
@@ -1690,9 +1781,13 @@ function handleOverTakeBySpecifyCabinet(params) {
         return;
       }
       const fromLoc = fromLocationMap.has(rfid) ? fromLocationMap.get(rfid) : null;
-      const toLoc = item.to_location_id != null
-        ? Number(item.to_location_id)
-        : defaultToLocationId;
+      let toLoc = null;
+
+      // 归还场景：目标地点严格按最近一次取用记录的来源地点反推
+      if (suggestedReturnMap.has(rfid)) {
+        toLoc = Number(suggestedReturnMap.get(rfid));
+      }
+
       if (!Number.isFinite(toLoc) || toLoc <= 0) {
         throw new Error(`归还明细目标地点非法: rfid=${rfid}`);
       }
@@ -1731,155 +1826,6 @@ function handleOverTakeBySpecifyCabinet(params) {
       });
     } catch (e) {
       log.Error('%v', '更新库存位置失败(不影响后续):' + e.message);
-    }
-
-    //向spd提交取用归还记录
-    const createTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-    if (!sdCode) {
-      log.Error("未查询到智能柜绑定信息,向spd提交取用归还信息终止");
-    } else {
-      let spdParams = [];
-      //处理returnList，并添加到spdParams中
-      if (returnList.length > 0) {
-        const returnData = mode === "normal" ? returnList.map((item) => ({
-          consumeType: 1, // 归还
-          rfid: item.rfid,
-          sdCode: sdCode, // 智能柜编码
-          createTime: createTime, // 操作时间
-          userName: userName, // 操作用户
-          deptName: deptName, // 科室名称 
-          timestamp: closeDoorTime
-        })) : returnList.reduce((pre, cur) => {
-          return pre === "" ? "" + cur.rfid : pre + "," + cur.rfid;
-        }, "");
-        mode === "normal" ? spdParams.push(...returnData) : spdParams.push({
-          consumeType: 1, // 归还
-          rfid: returnData, // 智能柜编码
-          sdCode: sdCode, // 智能柜编码
-          createTime: createTime, // 操作时间
-          userName: userName, // 操作用户
-          deptName: deptName, // 科室名称
-          timestamp: closeDoorTime
-        })
-      }
-      if (takeList.length > 0) {
-        const takeData = mode === "normal" ? takeList.map((item) => ({
-          consumeType: 0, // 取用
-          rfid: item.rfid,
-          sdCode: sdCode, // 智能柜编码
-          createTime: createTime, // 操作时间
-          userName: userName, // 操作用户
-          deptName: deptName, // 科室名称
-          timestamp: closeDoorTime
-          
-        })) :// 将RFID转换成字符串每个RFID件用逗号隔开
-          takeList.reduce((pre, cur) => {
-            return pre === "" ? "" + cur.rfid : pre + "," + cur.rfid;
-          }, "")
-
-        mode === "normal" ? spdParams.push(...takeData) : spdParams.push({
-          consumeType: 0, // 取用
-          rfid: takeData, // 智能柜编码
-          sdCode: sdCode, // 智能柜编码
-          createTime: createTime, // 操作时间
-          userName: userName, // 操作用户
-          deptName: deptName, // 科室名称
-          timestamp: closeDoorTime
-        })
-      }
-
-      // 判断当前模式是收取用归还还是普通取用归还
-      if (mode === "surgery") {
-        // 手术模式
-        let _spdParams = [];
-        spdParams.forEach((item) => {
-          let surgeryId = surgeryInfo?.surgeryId;
-          // 将takeRecords声明移至外层
-          let takeRecords = new Map(); 
-
-          if (!surgeryInfo) {
-            const rfidList = item.rfid.split(",");
-            // 使用for循环替代forEach提升性能
-            for (const rfid of rfidList) {
-              const takeRecord = Process("models.hv3.log.take_and_return_detail.Get", {
-                wheres: [
-                  { column: "rfid", value: rfid },
-                  { column: "type", value: "take" }
-                ],
-                withs: {
-                  operationRecord: {
-                    query: { select: ["surgerId"] }
-                  }
-                },
-                orders: [{ column: "created_at", option: "desc" }],
-                limit: 1,
-              })[0];
-
-              if (takeRecord) {
-                const surgerId = takeRecord.operationRecord?.surgerId || 0;
-                const existing = takeRecords.get(surgerId) || {
-                  surgeryId: surgerId,
-                  rfids: [],
-                  surgeryCode: "",
-                  patientId: "",
-                  patientName: "",
-                  sdCode: item.sdCode,
-                  createTime: item.createTime,
-                  userName: item.userName,
-                  deptName: item.deptName,
-                  timestamp: item.timestamp,
-                  consumeType: item.consumeType
-                };
-                
-                existing.rfids.push(rfid);
-                takeRecords.set(surgerId, existing);
-              }
-            }
-
-            // 转换Map为对象数组
-            const recordsArray = Array.from(takeRecords.values()).map(record => ({
-              consumeType: record.consumeType, // 取用
-              createTime: record.createTime, // 操作时间
-              deptName: record.deptName, // 科室名称
-              patientId: record.pentientId , // 患者ID
-              patientName: record.patientName, // 患者姓名
-              sdCode: record.sdCode, // 智能柜编码
-              surgeryCode: record.surgeryCode, // 手术编码
-              surgeryId: record.surgeryId, // 手术ID
-              userName: record.userName, // 操作用户
-              timestamp: record.timestamp, // 操作时间
-              rfid: record.rfids.join(",")
-            }));
-            _spdParams.push(...recordsArray);
-          } else {
-            // 非手术模式
-            _spdParams.push({
-              consumeType: item.consumeType, // 取用
-              createTime: item?.createTime, // 操作时间
-              deptName: item?.deptName, // 科室名称
-              patientId: surgeryInfo?.pentientId, // 患者ID
-              patientName: surgeryInfo?.patientName, // 患者姓名
-              sdCode: item.sdCode, // 智能柜编码
-              surgeryCode: surgeryInfo?.surgeryCode, // 手术编码
-              surgeryId: surgeryId, // 手术ID
-              userName: item?.userName, // 操作用户
-              timestamp: item.timestamp, // 操作时间
-              rfid: item.rfid,
-
-            })
-          }
-        });
-        spdParams = _spdParams;
-      }
-
-      console.log("向spd提交取用归还信息", JSON.stringify(spdParams));
-      const spdResult = Process("scripts.hv3.spd.dataToSpd.takeAndReturnRecordsToSpd", spdParams, mode);
-      console.log("向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
-
-      log.Info("%v", " 向spd提交取用归还信息 提交结果》》》" + JSON.stringify(spdResult));
-
-
     }
     // 调用操作记录服务（先落“取用/归还”日志以便拿到 detailId）
     const _ret = Process(
@@ -2446,57 +2392,14 @@ function testComfirmOrder() {
   console.log("takeConfirm:", takeConfirm);
 
 }
-// 确认取用单
+// 确认取用单（功能已禁用，仅保留接口占位）
 function confirmOrDenyTakeAndReturn(params) {
-  try {
-    // 参数校验
-    if (!params.id) throw new Error("缺少必要参数：操作记录ID");
-
-    if (!params.userID) throw new Error("缺少必要参数：用户ID");
-
-    if (typeof params.isObjection !== "boolean") {
-      throw new Error("isObjection参数类型错误");
-    }
-
-    // 获取原始操作记录
-    const takeConfirm = Process(
-      "models.hv3.log.TakeConfirm.Find",
-      params.id, {}
-    );
-    if (!takeConfirm) {
-      console.log("操作记录不存在");
-      throw new Error("操作记录不存在");
-    }
-
-    // 权限验证
-    const user = Process("models.admin.user.Find", params.userID, {});
-    if (!user) throw new Error("用户不存在");
-    takeConfirm.userID = Number(params.userID);
-    takeConfirm.isObjection = params.isObjection;
-    takeConfirm.confirmTime = Process("utils.now.DateTime");
-    if (params.signImage) {
-      takeConfirm.signImage = params.signImage;
-    }
-
-    const result = Process("models.hv3.log.TakeConfirm.save", takeConfirm);
-    log.Info("确认取用单保存成功");
-    if (takeConfirm.isObjection) {
-      log.Info("确认取用单有异议，向spd提交信息");
-
-      const spdResult = Process("scripts.hv3.spd.dataToSpd.submitConfirmationToSpd", params.id);
-      console.log("spdResult:", spdResult);
-      log.Info("向spd提交当前确认单结果：" + spdResult);
-      if (spdResult.code == 200 || spdResult.status == 200) {
-        return Process("scripts.return.Success", null, "操作确认状态更新成功!");
-      } else {
-        return Process("scripts.return.Success", null, "操作确认状态更新成功，但向spd提交失败，具体失败查看日记");
-      }
-    }
-    return Process("scripts.return.Success", null, "操作确认状态更新成功");
-  } catch (e) {
-    log.Error("%v", "操作确认失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
-  }
+  return Process(
+    "scripts.return.Error",
+    null,
+    400,
+    "取用/归还确认功能已禁用，请不要再调用此接口"
+  );
 }
 function getTakeAndReturnConfirmList(params) {
   try {
@@ -2753,10 +2656,9 @@ function hasOrderOutbound(params) {
     if (params.type && params.type !== "hasOrder") {
       throw new Error("参数错误：type有误，只能处理有单退库");
     }
-    // 目标位置（供应商/逻辑位置）必填
-    if (!params.target_location_id || String(params.target_location_id).trim().length === 0) {
-      throw new Error("缺少必要参数：target_location_id");
-    }
+    // 目标位置（供应商/逻辑位置）可选：
+    // - 若提供 target_location_id，则作为退库目标位置写入账本；
+    // - 若缺省，则默认使用当前库存所在地点，确保不会因缺少地点导致退库失败。
     // 验证订单有效性
     const order = Process("models.hv3.stock.return_order.Get", {
       wheres: [{ column: "orderNo", value: params.orderNo }],
@@ -2833,6 +2735,11 @@ function hasOrderOutbound(params) {
       items.forEach(item => {
         const snap = map.get(item.rfid) || {}
         try {
+          const fromLocStr = String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || '');
+          const toLocStr = (params.target_location_id != null && String(params.target_location_id).trim().length > 0)
+            ? String(params.target_location_id)
+            : fromLocStr;
+
           Process('models.hv3.stock.inventory_archive.Create', {
             rfid: item.rfid,
             name: snap.name || item.name || '',
@@ -2842,8 +2749,8 @@ function hasOrderOutbound(params) {
             brand: snap.brand || item.brand || '',
             unit: snap.unit || item.unit || '',
             archived_at: created_at,
-            location_from_id: String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || ''),
-            location_to_id: String(params.target_location_id),
+            location_from_id: fromLocStr,
+            location_to_id: toLocStr,
             operator_id: Number(params.userID) || null,
             device_id: null,
             snapshot: JSON.stringify(snap)
@@ -2859,8 +2766,8 @@ function hasOrderOutbound(params) {
             operation_type: 'ReturnSupplier',
             status_from: snap.status || snap.type || 'inStock',
             status_to: 'returnedToSupplier',
-            location_from_id: String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || ''),
-            location_to_id: String(params.target_location_id),
+            location_from_id: fromLocStr,
+            location_to_id: toLocStr,
             operator_id: Number(params.userID) || null,
             device_id: null,
             log_source_id: _src

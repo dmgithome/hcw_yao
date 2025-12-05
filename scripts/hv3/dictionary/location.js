@@ -43,8 +43,11 @@ function syncFromInventory(params) {
     for (let i = 0; i < idLists.length; i += BATCH) {
       const batch = idLists.slice(i, i + BATCH);
       const ret = Process("scripts.hv3.dictionary.location.addLocalStockDict", { idLists: batch });
-      // addLocalStockDict 返回字符串或Success对象，做容错解析
-      const text = typeof ret === 'string' ? ret : (ret?.message || "");
+      // addLocalStockDict 返回字符串或 Success 对象，做容错解析
+      // 标准返回结构：{ status, message, data }，其中 data 为类似
+      // "成功添加 X 个耗材, 跳过 Y 个已存在的耗材, Z 个耗材未在所有耗材字典中" 的字符串
+      const payload = ret && typeof ret === 'object' ? ret.data : ret;
+      const text = typeof payload === 'string' ? payload : (ret?.message || "");
       // 解析数字（兼容中英文提示格式）：成功/跳过/未找到
       const m = (text || "").match(/成功添加\s+(\d+)\s+个.*?跳过\s+(\d+)\s+个.*?(\d+)\s+个/);
       if (m) {

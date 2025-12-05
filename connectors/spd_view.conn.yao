@@ -5,15 +5,15 @@
     "type": "mysql",
     "version": "8.0.26",
     "options": {
-        "db": "spdv3_demo",
+        "db": "znyj_spd",
         "charset": "utf8mb4",
         "parseTime": true,
         "hosts": [
             {
                 "host": "192.168.143.34",
-                "port": "3306",
-                "user": "root",
-                "pass": "mysql@winserver"
+                "port": "33316",
+                "user": "znyj_spd",
+                "pass": "root"
             }
         ]
     }

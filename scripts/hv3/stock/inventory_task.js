@@ -1,0 +1,1185 @@
+// 库存盘点任务相关脚本
+// 对应 API: apis/hv3/inventory_task.http.yao -> scripts.hv3.stock.inventory_task.*
+
+/**
+ * 生成盘点任务号：前缀 PD + YYYYMMDDHHmmss
+ */
+function generateTaskId() {
+  const now = new Date();
+  const pad = (n) => (n < 10 ? "0" + n : "" + n);
+  const yyyy = now.getFullYear();
+  const mm = pad(now.getMonth() + 1);
+  const dd = pad(now.getDate());
+  const HH = pad(now.getHours());
+  const MM = pad(now.getMinutes());
+  const SS = pad(now.getSeconds());
+  return `PD${yyyy}${mm}${dd}${HH}${MM}${SS}`;
+}
+
+/**
+ * 创建盘点任务并生成明细快照
+ * payload: {
+ *   taskName: string,
+ *   operatingRoomIDs: number[],
+ *   remark?: string,
+ *   userID?: number
+ * }
+ */
+function createTask(payload) {
+  try {
+    const {
+      taskName,
+      operatingRoomIDs,
+      remark,
+      userID,
+      inventoryStatusList,
+    } = payload || {};
+
+    // 检查是否存在未完成的任务（非 closed/canceled 状态）
+    const unfinishedTasks = Process("models.hv3.stock.inventory_task.Get", {
+      wheres: [
+        { column: "status", value: ["closed", "canceled"], op: "notin" }
+      ],
+      limit: 1
+    }) || [];
+    if (unfinishedTasks.length > 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        `已存在未完成的盘点任务（${unfinishedTasks[0].taskId}），请先完成或作废后再新建`
+      );
+    }
+
+    if (!taskName || String(taskName).trim().length === 0) {
+      return Process("scripts.return.Error", null, 400, "任务名称不能为空");
+    }
+    if (!Array.isArray(operatingRoomIDs) || operatingRoomIDs.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "operatingRoomIDs 不能为空"
+      );
+    }
+
+    // 规范化地点 ID（使用统一地点模型 locations.id，按字符串存储）
+    const roomIds = Array.from(
+      new Set(
+        (operatingRoomIDs || [])
+          .map((id) => String(id))
+          .filter((id) => id !== "")
+      )
+    );
+    if (roomIds.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "operatingRoomIDs 非法"
+      );
+    }
+
+    // 获取地点名称（统一地点模型 locations）
+    const rooms =
+      Process("models.hv3.stock.locations.Get", {
+        select: ["id", "name"],
+        wheres: [{ column: "id", value: roomIds, op: "in" }],
+        limit: roomIds.length,
+      }) || [];
+    if (!rooms || rooms.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "未找到对应的地点信息"
+      );
+    }
+    const roomNameMap = new Map(rooms.map((r) => [String(r.id), r.name || ""]));
+    const operatingRoomNames = roomIds
+      .map((id) => roomNameMap.get(id) || "")
+      .filter((n) => n)
+      .join(",");
+
+    // 获取创建人信息（可选）
+    let createdById = null;
+    let createdByName = "";
+    if (userID) {
+      try {
+        const u =
+          Process("models.admin.user.Get", {
+            wheres: [{ column: "id", value: userID }],
+            limit: 1,
+          })[0] || null;
+        if (u) {
+          createdById = u.id;
+          createdByName = u.name || "";
+        }
+      } catch (e) {
+        // 获取用户失败不影响主流程，仅记录日志
+        log.Error("%v", "获取创建人信息失败:" + e.message);
+      }
+    }
+
+    // 组装库存状态过滤条件：允许调用方指定，未指定则默认使用 inStock/taken/usedReturn
+    const allowedStatuses = ["inStock", "taken", "consumed", "usedReturn"];
+    let statusList = Array.isArray(inventoryStatusList)
+      ? inventoryStatusList.filter((s) => allowedStatuses.includes(String(s)))
+      : [];
+    if (statusList.length === 0) {
+      // 默认盘点 inStock / taken / usedReturn
+      statusList = ["inStock", "taken", "usedReturn"];
+    }
+
+    // 查询当前库存快照：按 current_location_id + status in (statusList)
+    let inventoryItems =
+      Process("models.hv3.stock.inventory.Get", {
+        wheres: [
+          { column: "current_location_id", value: roomIds, op: "in" },
+          {
+            column: "status",
+            value: statusList,
+            op: "in",
+          },
+        ],
+        limit: 500000,
+      }) || [];
+
+    if (!inventoryItems || inventoryItems.length === 0) {
+      // 允许创建“空盘点任务”，但提醒无在库数据
+      inventoryItems = [];
+    }
+
+    // 依据字典子码 participateInventory 过滤参与盘点的库存
+    let filteredItems = inventoryItems;
+    try {
+      const codes = Array.from(
+        new Set(
+          inventoryItems
+            .map((it) => it.code)
+            .filter((c) => c !== null && c !== undefined && c !== "")
+        )
+      );
+      let dictMap = {};
+      if (codes.length > 0) {
+        const dicts =
+          Process("models.hv3.dictionary.all.Get", {
+            select: ["subCode", "participateInventory"],
+            wheres: [{ column: "subCode", value: codes, op: "in" }],
+            limit: codes.length,
+          }) || [];
+        dicts.forEach((d) => {
+          if (d.subCode) {
+            // 未显式为 false 时默认参与盘点
+            dictMap[d.subCode] =
+              d.participateInventory === false ? false : true;
+          }
+        });
+      }
+      filteredItems = inventoryItems.filter((it) => {
+        if (!it.code) return true; // 无 code 的记录默认参与
+        const flag = dictMap[it.code];
+        return flag !== false;
+      });
+    } catch (e) {
+      // 字典查询异常时，退化为全部参与盘点
+      log.Error("%v", "按 participateInventory 过滤失败:" + e.message);
+      filteredItems = inventoryItems;
+    }
+
+    const plannedCount = filteredItems.length;
+
+    // 创建任务头
+    const taskId = generateTaskId();
+    const now = Process(
+      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
+    );
+    Process("models.hv3.stock.inventory_task.Create", {
+      taskId,
+      taskName: String(taskName),
+      status: "draft",
+      operatingRoomIDs: roomIds,
+      operatingRoomNames,
+      plannedCount,
+      scannedCount: 0,
+      normalCount: 0,
+      missingCount: 0,
+      surplusCount: 0,
+      createdById,
+      createdByName,
+      startTime: null,
+      endTime: null,
+      remark: remark || "",
+      created_at: now,
+      updated_at: now,
+    });
+
+    // 写入明细快照（使用批量 Insert 替代逐条 Create，降低任务创建耗时）
+    if (filteredItems && filteredItems.length > 0) {
+      const columns = [
+        "taskId",
+        "rfid",
+        "code",
+        "name",
+        "spec",
+        "brand",
+        "manufacturer",
+        "batch",
+        "expiryDate",
+        "unit",
+        "price",
+        "operatingRoomID",
+        "operatingRoomName",
+        "participateInventory",
+        "snapshotStatus",
+        "scanStatus",
+        "checkStatus",
+        "firstScannedAt",
+        "lastScannedAt",
+        "lastScanOperatingRoomID",
+        "diffMark",
+        "diffRemark",
+        "created_at",
+        "updated_at",
+      ];
+
+      const values = [];
+      filteredItems.forEach((item) => {
+        const roomId =
+          item.current_location_id != null
+            ? String(item.current_location_id)
+            : null;
+        const roomName =
+          (roomId && roomNameMap.get(String(roomId))) ||
+          item.operatingRoomName ||
+          "";
+
+        values.push([
+          taskId,
+          item.rfid || "",
+          item.code || "",
+          item.name || "",
+          item.spec || "",
+          item.brand || "",
+          item.manufacturer || "",
+          item.batch || "",
+          item.expiryDate || "",
+          item.unit || "",
+          item.price || "",
+          roomId,
+          roomName,
+          true, // 过滤后保留下来的记录默认参与盘点
+          item.status || "inStock",
+          "notScanned",
+          null,
+          null,
+          null,
+          null,
+          "none",
+          "",
+          now,
+          now,
+        ]);
+      });
+
+      if (values.length > 0) {
+        Process(
+          "models.hv3.stock.inventory_task_detail.Insert",
+          columns,
+          values
+        );
+      }
+    }
+
+    return Process(
+      "scripts.return.Success",
+      {
+        taskId,
+        taskName,
+        operatingRoomIDs: roomIds,
+        operatingRoomNames,
+        plannedCount,
+      },
+      "创建盘点任务成功"
+    );
+  } catch (e) {
+    log.Error("%v", "创建盘点任务失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 任务状态流转基础方法
+ */
+function changeStatus(taskId, fromStatusList, toStatus) {
+  if (!taskId) {
+    throw new Error("taskId 不能为空");
+  }
+  const tasks =
+    Process("models.hv3.stock.inventory_task.Get", {
+      wheres: [{ column: "taskId", value: taskId }],
+      limit: 1,
+    }) || [];
+  if (!tasks || tasks.length === 0) {
+    throw new Error("盘点任务不存在");
+  }
+  const task = tasks[0];
+  if (
+    Array.isArray(fromStatusList) &&
+    fromStatusList.length > 0 &&
+    !fromStatusList.includes(task.status)
+  ) {
+    throw new Error(
+      `当前任务状态为 ${task.status}，不允许切换到 ${toStatus}`
+    );
+  }
+  const now = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+  const updateData = { status: toStatus, updated_at: now };
+  if (toStatus === "running" && !task.startTime) {
+    updateData.startTime = now;
+  }
+  if (toStatus === "closed") {
+    updateData.endTime = now;
+  }
+  Process(
+    "models.hv3.stock.inventory_task.UpdateWhere",
+    { wheres: [{ column: "taskId", value: taskId }] },
+    updateData
+  );
+}
+
+function startTask(payload) {
+  try {
+    const { taskId } = payload || {};
+
+    // 检查是否已存在 running 状态的任务
+    const runningTasks = Process("models.hv3.stock.inventory_task.Get", {
+      wheres: [{ column: "status", value: "running" }],
+      limit: 1
+    }) || [];
+    if (runningTasks.length > 0 && runningTasks[0].taskId !== taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        `已存在进行中的盘点任务（${runningTasks[0].taskId}），同一时间只允许一个任务运行`
+      );
+    }
+
+    changeStatus(taskId, ["draft"], "running");
+    return Process(
+      "scripts.return.Success",
+      null,
+      "盘点任务已开始（running）"
+    );
+  } catch (e) {
+    log.Error("%v", "开始盘点任务失败:" + e.message);
+    return Process("scripts.return.Error", null, 400, `异常:${e.message}`);
+  }
+}
+
+function toReviewTask(payload) {
+  try {
+    const { taskId } = payload || {};
+    changeStatus(taskId, ["running"], "review");
+    return Process(
+      "scripts.return.Success",
+      null,
+      "盘点任务已进入复核（review）"
+    );
+  } catch (e) {
+    log.Error("%v", "进入复核失败:" + e.message);
+    return Process("scripts.return.Error", null, 400, `异常:${e.message}`);
+  }
+}
+
+function closeTask(payload) {
+  try {
+    const { taskId } = payload || {};
+    changeStatus(taskId, ["review"], "closed");
+    return Process(
+      "scripts.return.Success",
+      null,
+      "盘点任务已完成（closed）"
+    );
+  } catch (e) {
+    log.Error("%v", "完成盘点任务失败:" + e.message);
+    return Process("scripts.return.Error", null, 400, `异常:${e.message}`);
+  }
+}
+
+function cancelTask(payload) {
+  try {
+    const { taskId } = payload || {};
+    // 允许 draft 或 running 作废
+    changeStatus(taskId, ["draft", "running"], "canceled");
+    return Process(
+      "scripts.return.Success",
+      null,
+      "盘点任务已作废（canceled）"
+    );
+  } catch (e) {
+    log.Error("%v", "作废盘点任务失败:" + e.message);
+    return Process("scripts.return.Error", null, 400, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 分页查询盘点任务列表
+ * payload: { page?, pagesize?, statusList?, keyword?, dateRange?: [start,end] }
+ */
+function listTasks(payload) {
+  try {
+    const params = payload || {};
+    let page = parseInt(params.page || 1, 10);
+    let pagesize = parseInt(params.pagesize || 20, 10);
+    if (isNaN(page) || page < 1) page = 1;
+    if (isNaN(pagesize) || pagesize < 1) pagesize = 20;
+
+    const wheres = [];
+
+    if (Array.isArray(params.statusList) && params.statusList.length > 0) {
+      wheres.push({
+        column: "status",
+        op: "in",
+        value: params.statusList,
+      });
+    }
+
+    if (params.keyword && String(params.keyword).trim().length > 0) {
+      const kw = String(params.keyword).trim();
+      wheres.push({
+        column: "taskName",
+        op: "match",
+        value: kw,
+      });
+    }
+
+    if (Array.isArray(params.dateRange) && params.dateRange.length === 2) {
+      const [start, end] = params.dateRange.sort();
+      wheres.push({
+        column: "created_at",
+        op: "ge",
+        value: `${start} 00:00:00`,
+      });
+      wheres.push({
+        column: "created_at",
+        op: "le",
+        value: `${end} 23:59:59`,
+      });
+    }
+
+    const query = {
+      wheres,
+      orders: [{ column: "created_at", option: "desc" }],
+    };
+
+    const res =
+      Process(
+        "models.hv3.stock.inventory_task.Paginate",
+        query,
+        page,
+        pagesize
+      ) || {};
+    const items = res.data || res.items || [];
+    const total = res.total || 0;
+
+    return Process(
+      "scripts.return.Success",
+      {
+        page,
+        pagesize,
+        total,
+        items,
+      },
+      "查询成功"
+    );
+  } catch (e) {
+    log.Error("%v", "查询盘点任务列表失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 获取盘点任务详情（头 + 简单汇总 + 明细列表）
+ * query: {
+ *   taskId,
+ *   checkStatus?,
+ *   operatingRoomID?,
+ *   page?,
+ *   pagesize?,
+ *   keyword?,
+ *   scanStatus?,
+ *   snapshotStatus?,
+ *   latestStatus?,
+ *   statusCompareMode? // = 'mismatch' 时，返回全量状态不一致明细，不分页
+ * }
+ */
+function getTaskDetail(
+  taskId,
+  checkStatus,
+  operatingRoomID,
+  page,
+  pagesize,
+  keyword,
+  scanStatus,
+  snapshotStatus,
+  latestStatus,
+  statusCompareMode
+) {
+  try {
+    if (!taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "taskId 不能为空"
+      );
+    }
+
+    const tasks =
+      Process("models.hv3.stock.inventory_task.Get", {
+        wheres: [{ column: "taskId", value: taskId }],
+        limit: 1,
+      }) || [];
+    if (!tasks || tasks.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "盘点任务不存在"
+      );
+    }
+    const task = tasks[0];
+    const taskCreatedAt = task.created_at;
+
+    let p = parseInt(page || 1, 10);
+    let ps = parseInt(pagesize || 20, 10);
+    if (isNaN(p) || p < 1) p = 1;
+    if (isNaN(ps) || ps < 1) ps = 20;
+
+    const isMismatchMode = String(statusCompareMode || "").toLowerCase() === "mismatch";
+
+    const wheres = [{ column: "taskId", value: taskId }];
+    if (checkStatus) {
+      wheres.push({ column: "checkStatus", value: checkStatus });
+    }
+    if (operatingRoomID) {
+      wheres.push({
+        column: "operatingRoomID",
+        value: operatingRoomID,
+      });
+    }
+    // 新增筛选条件：关键字多字段模糊搜索
+    if (keyword && String(keyword).trim()) {
+      const kw = "%" + String(keyword).trim() + "%";
+      wheres.push({
+        wheres: [
+          { column: "rfid", op: "like", value: kw },
+          { column: "code", op: "like", value: kw, method: "orwhere" },
+          { column: "name", op: "like", value: kw, method: "orwhere" },
+          { column: "spec", op: "like", value: kw, method: "orwhere" },
+          { column: "manufacturer", op: "like", value: kw, method: "orwhere" },
+        ],
+      });
+    }
+    if (scanStatus) {
+      wheres.push({ column: "scanStatus", value: scanStatus });
+    }
+    if (snapshotStatus) {
+      wheres.push({ column: "snapshotStatus", value: snapshotStatus });
+    }
+
+    let items = [];
+    let total = 0;
+
+    if (!isMismatchMode) {
+      // 正常模式：保持原有分页逻辑
+      const query = {
+        wheres,
+        orders: [{ column: "id", option: "asc" }],
+      };
+
+      const res =
+        Process(
+          "models.hv3.stock.inventory_task_detail.Paginate",
+          query,
+          p,
+          ps
+        ) || {};
+      items = res.data || res.items || [];
+      total = res.total || 0;
+
+      // 为当前页明细补充“最新库存状态”，来源于库存表 inventory.status
+      try {
+        const rfids = Array.from(
+          new Set(items.map((it) => it.rfid).filter((v) => !!v))
+        );
+        let latestMap = {};
+        if (rfids.length > 0) {
+          const latestList =
+            Process("models.hv3.stock.inventory.Get", {
+              select: ["rfid", "status"],
+              wheres: [{ column: "rfid", value: rfids, op: "in" }],
+              limit: rfids.length,
+            }) || [];
+          latestList.forEach((row) => {
+            if (row.rfid) {
+              latestMap[row.rfid] = row.status || null;
+            }
+          });
+        }
+        items.forEach((it) => {
+          if (it.rfid && latestMap.hasOwnProperty(it.rfid)) {
+            it.latestStatus = latestMap[it.rfid];
+          } else {
+            it.latestStatus = null;
+          }
+        });
+        // latestStatus 仅在当前页数据中过滤
+        if (latestStatus) {
+          items = items.filter((it) => it.latestStatus === latestStatus);
+        }
+      } catch (e) {
+        log.Error("%v", "获取最新库存状态失败:" + e.message);
+        items.forEach((it) => {
+          if (typeof it.latestStatus === "undefined") {
+            it.latestStatus = null;
+          }
+        });
+      }
+    } else {
+      // 一键比对模式：全量不一致明细，不分页
+      // 1) 找出任务创建之后有流水变动的 RFID
+      let movementRfids = [];
+      try {
+        const movements =
+          Process("models.hv3.stock.stock_movement.Get", {
+            select: ["rfid"],
+            wheres: [
+              { column: "rfid", op: "ne", value: null },
+              { column: "rfid", op: "ne", value: "" },
+              { column: "created_at", op: "ge", value: taskCreatedAt },
+            ],
+            limit: 1000000,
+          }) || [];
+        const rfidSet = {};
+        movements.forEach((m) => {
+          if (m.rfid) {
+            rfidSet[m.rfid] = true;
+          }
+        });
+        movementRfids = Object.keys(rfidSet);
+      } catch (e) {
+        log.Error("%v", "查询 stock_movement 失败:" + e.message);
+      }
+
+      if (movementRfids.length === 0) {
+        items = [];
+        total = 0;
+      } else {
+        // 2) 在当前任务明细中筛出这些 RFID 的行 + 其他筛选条件
+        const mismatchWheres = wheres.slice();
+        mismatchWheres.push({
+          column: "rfid",
+          value: movementRfids,
+          op: "in",
+        });
+        // 3) 获取这些明细对应的最新库存状态
+        const detailList =
+          Process("models.hv3.stock.inventory_task_detail.Get", {
+            wheres: mismatchWheres,
+            orders: [{ column: "id", option: "asc" }],
+          }) || [];
+
+        let latestMap = {};
+        try {
+          const rfids = Array.from(
+            new Set(detailList.map((it) => it.rfid).filter((v) => !!v))
+          );
+          if (rfids.length > 0) {
+            const latestList =
+              Process("models.hv3.stock.inventory.Get", {
+                select: ["rfid", "status"],
+                wheres: [{ column: "rfid", value: rfids, op: "in" }],
+                limit: rfids.length,
+              }) || [];
+            latestList.forEach((row) => {
+              if (row.rfid) {
+                latestMap[row.rfid] = row.status || null;
+              }
+            });
+          }
+        } catch (e) {
+          log.Error("%v", "获取最新库存状态失败:" + e.message);
+        }
+
+        // 4) 只保留 snapshotStatus 与最新状态不一致的明细
+        items = [];
+        detailList.forEach((it) => {
+          const latest = it.rfid ? latestMap[it.rfid] : null;
+          it.latestStatus =
+            typeof latest === "undefined" ? null : latest;
+          if (it.snapshotStatus && latest && it.snapshotStatus !== latest) {
+            items.push(it);
+          }
+        });
+        total = items.length;
+      }
+
+      // 一键比对模式下，不做分页，page 固定为 1，pagesize 为总条数
+      p = 1;
+      ps = total;
+    }
+
+    // 简单汇总：使用任务头上的统计字段
+    const summary = {
+      plannedCount: task.plannedCount || 0,
+      scannedCount: task.scannedCount || 0,
+      normalCount: task.normalCount || 0,
+      missingCount: task.missingCount || 0,
+      surplusCount: task.surplusCount || 0,
+    };
+
+    return Process(
+      "scripts.return.Success",
+      {
+        task,
+        summary,
+        detail: {
+          page: p,
+          pagesize: ps,
+          total,
+          items,
+        },
+      },
+      "查询成功"
+    );
+  } catch (e) {
+    log.Error("%v", "获取盘点任务详情失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 提交盘点扫描批次
+ * payload: {
+ *   taskId: string,
+ *   rfidList?: string[],
+ *   barcodeList?: string[],
+ *   deviceId?: string,
+ *   deviceName?: string,
+ *   userId?: number,
+ *   userName?: string
+ * }
+ *
+ * 返回：当前任务的简要统计汇总
+ */
+function submitScanBatch(payload) {
+  try {
+    const {
+      taskId,
+      rfidList,
+      deviceId,
+      deviceName,
+      userId,
+      userName,
+    } = payload || {};
+
+    if (!taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "taskId 不能为空"
+      );
+    }
+
+    // 采集到的唯一码列表（RFID 或扫码的唯一标识，统一按 rfidList 处理）
+    const codes = Array.isArray(rfidList)
+      ? Array.from(new Set(rfidList.filter((v) => !!v)))
+      : [];
+    if (codes.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "rfidList 不能为空"
+      );
+    }
+
+    // 读取任务并校验状态
+    const tasks =
+      Process("models.hv3.stock.inventory_task.Get", {
+        wheres: [{ column: "taskId", value: taskId }],
+        limit: 1,
+      }) || [];
+    if (!tasks || tasks.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "盘点任务不存在"
+      );
+    }
+    const task = tasks[0];
+    if (task.status !== "running") {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        `当前任务状态为 ${task.status}，不允许提交扫描批次`
+      );
+    }
+
+    const now = Process(
+      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
+    );
+
+    // 写入批次记录
+    try {
+      Process("models.hv3.stock.inventory_scan_batch.Create", {
+        taskId,
+        deviceId: deviceId || "",
+        deviceName: deviceName || "",
+        userId: userId || null,
+        userName: userName || "",
+        rfidList: codes,
+        submittedAt: now,
+        created_at: now,
+        updated_at: now,
+      });
+    } catch (e) {
+      log.Error("%v", "写入盘点扫描批次失败:" + e.message);
+    }
+
+    // 批量查找已存在的明细（按 rfid）
+    let detailMap = {};
+    if (codes.length > 0) {
+      const details =
+        Process("models.hv3.stock.inventory_task_detail.Get", {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "rfid", value: codes, op: "in" },
+          ],
+          limit: codes.length,
+        }) || [];
+      details.forEach((d) => {
+        if (d.rfid) detailMap[d.rfid] = d;
+      });
+    }
+
+    // 处理已在快照中的 RFID：标记为 scanned + normal
+    const scannedRfidsInSnapshot = [];
+    codes.forEach((rfid) => {
+      const row = detailMap[rfid];
+      if (!row) return;
+      scannedRfidsInSnapshot.push(rfid);
+    });
+    if (scannedRfidsInSnapshot.length > 0) {
+      Process(
+        "models.hv3.stock.inventory_task_detail.UpdateWhere",
+        {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "rfid", value: scannedRfidsInSnapshot, op: "in" },
+          ],
+        },
+        {
+          scanStatus: "scanned",
+          checkStatus: "normal",
+          lastScannedAt: now,
+        }
+      );
+      // 首次扫描时间只在原值为空时写入，这里简单通过单条更新处理
+      scannedRfidsInSnapshot.forEach((rfid) => {
+        const row = detailMap[rfid];
+        if (!row || row.firstScannedAt) return;
+        try {
+          Process(
+            "models.hv3.stock.inventory_task_detail.UpdateWhere",
+            {
+              wheres: [
+                { column: "taskId", value: taskId },
+                { column: "rfid", value: rfid },
+              ],
+            },
+            { firstScannedAt: now }
+          );
+        } catch (e) {
+          log.Error("%v", "更新首次扫描时间失败:" + e.message);
+        }
+      });
+    }
+
+    // 处理不在快照中的 RFID：生成盈余行（overData）
+    const overCodes = codes.filter(
+      (rfid) => !detailMap.hasOwnProperty(rfid)
+    );
+    if (overCodes.length > 0) {
+      // 简化策略：对于盈余标签，不再从库存或SPD补齐字段，统一留空，仅保留唯一码
+      overCodes.forEach((code) => {
+        Process("models.hv3.stock.inventory_task_detail.Create", {
+          taskId,
+          // rfid 统一存储为采集到的唯一码（无论是RFID还是条码）
+          rfid: code,
+          // 对于盈余标签，其它字段统一留空，由前端仅作为“未知来源盈余”展示
+          code: "",
+          name: "",
+          spec: "",
+          brand: "",
+          manufacturer: "",
+          batch: "",
+          expiryDate: "",
+          unit: "",
+          price: "",
+          participateInventory: true,
+          snapshotStatus: null, // 不是创建任务时的快照行
+          scanStatus: "scanned",
+          checkStatus: "overData",
+          firstScannedAt: now,
+          lastScannedAt: now,
+          diffMark: "none",
+          diffRemark: "",
+          created_at: now,
+          updated_at: now,
+        });
+      });
+    }
+
+    // 暂不处理 barcodeList 对应的非 RFID 盘点，后续可按 code 聚合扩展
+
+    // 统计刷新：
+    //  plannedCount：使用任务头上已有值（创建时确定，不含盈余行）
+    //  scannedCount：快照行(scanStatus=scanned)数量
+    //  normalCount：快照行(checkStatus=normal)数量
+    //  surplusCount：盈余行(snapshotStatus IS NULL AND checkStatus=overData)数量
+    //  missingCount：plannedCount - normalCount
+    let plannedCount = Number(task.plannedCount || 0);
+    let scannedCount = 0;
+    let normalCount = 0;
+    let surplusCount = 0;
+    try {
+      scannedCount =
+        Process("models.hv3.stock.inventory_task_detail.Count", {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "snapshotStatus", op: "notnull" },
+            { column: "scanStatus", value: "scanned" },
+          ],
+        }) || 0;
+      normalCount =
+        Process("models.hv3.stock.inventory_task_detail.Count", {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "snapshotStatus", op: "notnull" },
+            { column: "checkStatus", value: "normal" },
+          ],
+        }) || 0;
+      surplusCount =
+        Process("models.hv3.stock.inventory_task_detail.Count", {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "snapshotStatus", op: "null" },
+            { column: "checkStatus", value: "overData" },
+          ],
+        }) || 0;
+      if (!plannedCount || plannedCount < 0) {
+        // 若任务头上 plannedCount 异常，则以快照行总数为准
+        plannedCount =
+          Process("models.hv3.stock.inventory_task_detail.Count", {
+            wheres: [
+              { column: "taskId", value: taskId },
+              { column: "snapshotStatus", op: "notnull" },
+            ],
+          }) || 0;
+      }
+    } catch (e) {
+      log.Error("%v", "统计盘点任务明细失败:" + e.message);
+    }
+    const missingCount = plannedCount > normalCount
+      ? plannedCount - normalCount
+      : 0;
+
+    // 更新任务头统计
+    try {
+      Process(
+        "models.hv3.stock.inventory_task.UpdateWhere",
+        { wheres: [{ column: "taskId", value: taskId }] },
+        {
+          plannedCount,
+          scannedCount,
+          normalCount,
+          missingCount,
+          surplusCount,
+          updated_at: now,
+        }
+      );
+    } catch (e) {
+      log.Error("%v", "更新盘点任务统计失败:" + e.message);
+    }
+
+    return Process(
+      "scripts.return.Success",
+      {
+        taskId,
+        plannedCount,
+        scannedCount,
+        normalCount,
+        missingCount,
+        surplusCount,
+      },
+      "提交盘点扫描批次成功"
+    );
+  } catch (e) {
+    log.Error("%v", "提交盘点扫描批次失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 批量标记盘点差异（仅记录 diffMark/diffRemark 和操作人，不改库存）
+ * payload: {
+ *   taskId: string,
+ *   items: Array<{ detailId: number, diffMark: 'none'|'profit'|'loss', diffRemark?: string }>,
+ *   userId?: number,
+ *   userName?: string
+ * }
+ */
+function markDiff(payload) {
+  try {
+    const { taskId, items, userId, userName } = payload || {};
+    if (!taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "taskId 不能为空"
+      );
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "items 不能为空"
+      );
+    }
+
+    const tasks =
+      Process("models.hv3.stock.inventory_task.Get", {
+        wheres: [{ column: "taskId", value: taskId }],
+        limit: 1,
+      }) || [];
+    if (!tasks || tasks.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "盘点任务不存在"
+      );
+    }
+    const task = tasks[0];
+    if (task.status !== "review") {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        `当前任务状态为 ${task.status}，仅在复核中(review)状态允许标记差异`
+      );
+    }
+
+    const allowedMarks = { none: true, profit: true, loss: true };
+    const ids = [];
+    const markMap = {};
+    items.forEach((it) => {
+      const id = it && it.detailId;
+      const mark = it && it.diffMark;
+      if (!id || !allowedMarks[String(mark)]) {
+        return;
+      }
+      ids.push(id);
+      markMap[id] = {
+        diffMark: String(mark),
+        diffRemark: it.diffRemark ? String(it.diffRemark) : "",
+      };
+    });
+
+    if (ids.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "无有效标记项"
+      );
+    }
+
+    const now = Process(
+      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
+    );
+
+    // 获取当前系统用户信息（若未随 payload 传入）
+    let opId = userId || null;
+    let opName = userName || "";
+    try {
+      if (!opId) {
+        const ctxUser =
+          Process("user.Current") || null;
+        if (ctxUser && ctxUser.id) {
+          opId = ctxUser.id;
+          opName = ctxUser.name || ctxUser.username || "";
+        }
+      }
+    } catch (e) {
+      log.Error("%v", "获取当前用户信息失败:" + e.message);
+    }
+
+    const batchSize = 200;
+    for (let i = 0; i < ids.length; i += batchSize) {
+      const sliceIds = ids.slice(i, i + batchSize);
+      const details =
+        Process("models.hv3.stock.inventory_task_detail.Get", {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "id", value: sliceIds, op: "in" },
+          ],
+          limit: sliceIds.length,
+        }) || [];
+
+      details.forEach((row) => {
+        const cfg = markMap[row.id];
+        if (!cfg) return;
+        try {
+          Process(
+            "models.hv3.stock.inventory_task_detail.UpdateWhere",
+            {
+              wheres: [
+                { column: "taskId", value: taskId },
+                { column: "id", value: row.id },
+              ],
+            },
+            {
+              diffMark: cfg.diffMark,
+              diffRemark: cfg.diffRemark,
+              lastDiffUserId: opId,
+              lastDiffUserName: opName,
+              lastDiffAt: now,
+              updated_at: now,
+            }
+          );
+        } catch (e) {
+          log.Error("%v", "更新差异标记失败:" + e.message);
+        }
+      });
+    }
+
+    return Process(
+      "scripts.return.Success",
+      null,
+      "标记成功"
+    );
+  } catch (e) {
+    log.Error("%v", "标记盘点差异失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}

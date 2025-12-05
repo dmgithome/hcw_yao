@@ -3,6 +3,164 @@
  * @author zlr
  */
 
+/**
+ * 有单入库字段统一补齐：
+ * - 永远以后端为准，不信任前端传入的 manufacturer / brand / unit；
+ * - 先按 code 使用耗材字典补齐（若命中字典，则不再走 SPD）；
+ * - 仅对“字典完全不存在的 code”调用 SPD 唯一码查询兜底；
+ * - SPD 查询或补齐失败时，整单失败。
+ *
+ * 说明：
+ * - 这里只负责补齐单条入库请求中的 items 字段，不做持久化；
+ * - manufacturer / brand / unit 只能来自字典或 SPD，不允许用其它兜底逻辑。
+ */
+function enrichInboundItemsWithDictAndSpd(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw new Error("请传入有效的耗材清单");
+  }
+
+  // 第一步：基础清洗 + 必填校验 + 丢弃前端传入的厂家/品牌/单位
+  const cleaned = rawItems.map((item, idx) => {
+    const rfid = (item.rfid || "").toString().trim();
+    const code = (item.code || "").toString().trim();
+    if (!rfid) {
+      throw new Error(`第 ${idx + 1} 条耗材缺少 rfid`);
+    }
+    if (!code) {
+      throw new Error(`RFID ${rfid} 缺少耗材子码 code`);
+    }
+    return {
+      ...item,
+      rfid,
+      code,
+      // 这三个字段只允许由字典或 SPD 补齐，前端值一律丢弃
+      manufacturer: null,
+      brand: null,
+      unit: null,
+    };
+  });
+
+  // 第二步：按 code 批量使用耗材字典补齐（字典优先，命中即视为“官方定义”）
+  const uniqueCodes = Array.from(
+    new Set(cleaned.map((it) => it.code).filter((c) => !!c))
+  );
+  const dictHitCodes = new Set();
+  const dictRecords = {};
+
+  if (uniqueCodes.length > 0) {
+    try {
+      const dictMap = ensureDictionaryByCodes(uniqueCodes);
+      if (dictMap && typeof dictMap.forEach === "function") {
+        dictMap.forEach((dict, subCode) => {
+          if (dict && subCode) {
+            dictHitCodes.add(subCode);
+            dictRecords[subCode] = dict;
+          }
+        });
+      }
+    } catch (e) {
+      log.Error("%v", "enrichInboundItemsWithDictAndSpd 按 code 查询字典失败:" + e.message);
+    }
+  }
+
+  let items = cleaned.map((item) => {
+    const dict = dictRecords[item.code];
+    if (dict) {
+      // 只要命中字典，就完全以字典为准，不再考虑 SPD 兜底
+      return {
+        ...item,
+        name: dict.name || item.name || "",
+        spec: dict.specifiacation || item.spec || "",
+        unit: dict.unit || null,
+        manufacturer: dict.manufacturer || null,
+        brand: dict.brand || null,
+        dictionaryID: dict.id || 0,
+      };
+    }
+    return item;
+  });
+
+  // 第三步：仅对“字典完全没有记录的 code”调用 SPD 唯一码查询兜底
+  const needSpdItems = items.filter((it) => !dictHitCodes.has(it.code));
+  if (needSpdItems.length > 0) {
+    const rfids = needSpdItems.map((it) => it.rfid);
+    const rfidsStr = rfids.join(",");
+    let spdRes = null;
+    try {
+      spdRes = Process("scripts.hv3.spd.spd.queryStock", rfidsStr);
+    } catch (e) {
+      throw new Error("SPD 查询失败:" + e.message);
+    }
+    if (!spdRes || spdRes.status !== 200) {
+      throw new Error((spdRes && spdRes.message) ? spdRes.message : "SPD 查询失败");
+    }
+    const spdItems = (spdRes.data && spdRes.data.items) || [];
+    const spdMap = {};
+    if (Array.isArray(spdItems)) {
+      spdItems.forEach((s) => {
+        if (s && s.rfid) {
+          spdMap[String(s.rfid)] = s;
+        }
+      });
+    }
+
+    // 任意一个 RFID 未命中 SPD，则视为整单失败
+    const missing = rfids.filter((r) => !spdMap[String(r)]);
+    if (missing.length > 0) {
+      throw new Error("SPD 未返回以下 RFID 的耗材信息: " + missing.join(","));
+    }
+
+    items = items.map((item) => {
+      if (dictHitCodes.has(item.code)) {
+        // 字典已命中，严格按照“字典优先”原则，不再被 SPD 覆盖
+        return item;
+      }
+      const s = spdMap[String(item.rfid)] || {};
+      return {
+        ...item,
+        name: s.name || item.name || "",
+        spec: s.spec || item.spec || "",
+        unit: s.unit || item.unit || null,
+        manufacturer: s.manufacturer || item.manufacturer || null,
+        brand: s.brand || item.brand || null,
+      };
+    });
+  }
+
+  // 第四步：最终校验——厂家和单位为必填，品牌可选
+  const invalid = items.filter((it) => !it.manufacturer || !it.unit);
+  if (invalid.length > 0) {
+    const badRfids = invalid.map((it) => it.rfid).join(",");
+    throw new Error("以下 RFID 厂家或单位缺失，已阻止入库: " + badRfids);
+  }
+
+  return items;
+}
+
+/**
+ * 校验目标地点为启用的中心库（type=center）
+ * @param {string|number} target_location_id
+ */
+function ensureCenterLocation(target_location_id) {
+  const id = Number(target_location_id);
+  if (!Number.isFinite(id) || id <= 0) {
+    throw new Error("target_location_id 非法");
+  }
+  const loc = Process("models.hv3.stock.locations.Find", id, {
+    select: ["id", "name", "type", "is_active"]
+  });
+  if (!loc) {
+    throw new Error("目标地点不存在");
+  }
+  if (loc.is_active === false) {
+    throw new Error("目标地点未启用");
+  }
+  if (loc.type !== "center") {
+    throw new Error("目标地点必须为中心库(type=center)");
+  }
+  return loc;
+}
+
 // 有单入库和无单入库
 /**
  * 有单入库
@@ -15,7 +173,6 @@
 function hasOrderAddStock(params) {
   try {
     const { userID, type, items, target_location_id } = params;
-
 
     // 参数校验增强
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -35,6 +192,12 @@ function hasOrderAddStock(params) {
     // 位置必填校验
     if (!target_location_id || String(target_location_id).trim().length === 0) {
       return Process("scripts.return.Error", null, 400, "target_location_id 不能为空");
+    }
+    // 目标地点必须为启用的中心库
+    try {
+      ensureCenterLocation(target_location_id);
+    } catch (e) {
+      return Process("scripts.return.Error", null, 400, e.message);
     }
 
     let userName = "";
@@ -63,42 +226,25 @@ function hasOrderAddStock(params) {
       );
     }
 
+    // 统一字段补齐：字典优先，其次 SPD，彻底丢弃前端传入的厂家/品牌/单位兜底
+    let enrichedItems = [];
+    try {
+      enrichedItems = enrichInboundItemsWithDictAndSpd(items);
+    } catch (e) {
+      return Process("scripts.return.Error", null, 400, e.message || "入库明细补齐失败");
+    }
+
     // 预分配数组和对象，提高性能（移到try块外面，解决作用域问题）
     let successItems = {}; // 按货柜分类的成功项
-    let successList = new Array(items.length); // 预分配数组大小
+    let successList = new Array(enrichedItems.length); // 预分配数组大小
     let errorItems = [];
     let successCount = 0;
 
-    // 优化：批量查询所有需要的数据
-    const uniqueCodes = [...new Set(items.map(item => item.code).filter(code => code))];
-    const allRfids = items.map(item => item.rfid).filter(rfid => rfid);
+    // 批量查询库存数据，避免N次单独查询
+    const allRfids = enrichedItems.map(item => item.rfid).filter(rfid => rfid);
 
-    let dictionaryMap = {};
     let existingInventoryMap = {};
 
-    // 批量查询字典数据
-    if (uniqueCodes.length > 0) {
-      const allDictionaries = Process("models.hv3.dictionary.all.Get", {
-        select: [
-          "id",
-          "subCode",
-          "name",
-          "specifiacation",
-          "brand",
-          "manufacturer",
-          "salePrice",
-          "unit",
-          "manufacturer"
-        ],
-        wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }]
-      });
-
-      allDictionaries.forEach(dict => {
-        dictionaryMap[dict.subCode] = dict;
-      });
-    }
-
-    // 🚀 关键优化：批量查询库存数据，避免N次单独查询
     if (allRfids.length > 0) {
       const existingInventories = Process("models.hv3.stock.inventory.Get", {
         wheres: [{ column: "rfid", value: allRfids, op: "in" }]
@@ -116,24 +262,7 @@ function hasOrderAddStock(params) {
     let pendingOrderRfids = []; // 需要更新pending_inbound_order状态的rfid列表
 
     // 第一阶段：数据预处理和分类（移除内层try-catch，提高性能）
-    items.forEach((item, index) => {
-      // 判读item.code 是否存在
-      if (!item.code) {
-        errorItems.push({ item, reason: `耗材 ${item.name} 未存在耗材中字典` });
-        return;
-      }
-
-      // 从预先查询的字典数据中获取对应的数据
-      const dictionary = dictionaryMap[item.code];
-      if (dictionary) {
-        item.spec = dictionary.specifiacation; // 规格
-        item.unit = dictionary.unit; // 单位
-        item.price = dictionary?.price || dictionary?.salePrice || 0; // 单价
-        item.brand = dictionary.brand; // 品牌
-        item.manufacturer = dictionary.manufacturer; // 厂家
-        item.dictionaryID = dictionary?.id || 0; // 字典ID
-      }
-
+    enrichedItems.forEach((item) => {
       // 🚀 关键优化：从预先批量查询的库存数据中获取，避免单独查询
       const existing = existingInventoryMap[item.rfid];
 
@@ -186,7 +315,9 @@ function hasOrderAddStock(params) {
     try {
       const classified = Object.values(successItems);
       const updateRfids = itemsToUpdate.map(item => item.rfid);
-      const firstCabinetID = (items && items[0] && items[0].cabinetID) ? items[0].cabinetID : null;
+      const firstCabinetID = (enrichedItems && enrichedItems[0] && enrichedItems[0].cabinetID)
+        ? enrichedItems[0].cabinetID
+        : null;
 
       Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
         itemsToInsert,
@@ -209,83 +340,7 @@ function hasOrderAddStock(params) {
       successItems = {};
     }
 
-    // 记录操作日志（批量处理）
-    // if (successList.length > 0) {
-    //   // 按货柜分类
-
-    //   // 批量更新库存状态
-    //   // Process("scripts.hv3.stock.stock.checkDictionaryID");
-
-    //   //向spd提交无单上架信息
-    //   // if (type === "noOrder") {
-    //   //   log.Info("无单入库，入库信息发送给spd");
-    //   //   console.log("无单入库，入库信息发送给spd");
-    //   //   const rifds = items.map((item) => item.rfid).join(",");
-    //   //   const sdCode = Process("scripts.hv3.cabinet.cabinet_group.getBindSdCode");
-    //   //   if (!sdCode) {
-    //   //     console.log("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
-    //   //     log.Error("未查询到智能柜绑定信息,向spd提交无单上架信息终止");
-    //   //   } else {
-
-    //   //     const cabinetID = items[0].cabinetID;
-    //   //     let cabinetCode = "";
-    //   //     if (cabinetID) {
-    //   //       const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
-    //   //         wheres: [{ column: "id", value: cabinetID }],
-    //   //       })[0];
-    //   //       if (cabinet) {
-    //   //         cabinetCode = cabinet.macAddress || "";
-    //   //       }
-    //   //     }
-    //   //     const createDate = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    //   //     const spdParams = {
-    //   //       sdCode, cabinetCode, createDate, rifds, userName
-    //   //     }
-    //   //     console.log("无单入库，向spd提交无单上架的参数：", JSON.stringify(spdParams));
-    //   //     log.Info("%v", " 无单入库 向spd提交无单上架的参数：" + JSON.stringify(spdParams));
-    //   //     const spdResult = Process("scripts.hv3.spd.dataToSpd.inboundRecordToSpd", spdParams);
-    //   //     log.Info("%v", " 向spd提交入库上架记录 结果》》》" + JSON.stringify(spdResult));
-    //   //   }
-    //   // }
-    // }
-
-    // 批量更新库存状态
-    // Process("scripts.hv3.stock.stock.checkDictionaryID");
-    // Process("scripts.hv3.stock.stock.updateExpiryStatus");
-
-    //向spd提交无单上架信息（根据业务策略关闭）
-    if (type === "noOrder" && successList.length > 0) {
-      try {
-        const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
-        const disabled = (cfg.disableNoOrderSpdPush === true) || (cfg.disableNoOrderSpdPush === 1) || (cfg.disableNoOrderSpdPush === "true");
-        if (disabled || cfg.disableNoOrderSpdPush === undefined) {
-          log.Info("%v", "无单入库SPD推送已关闭，跳过外部上报");
-        } else {
-          log.Info("%v", "无单入库SPD推送开关为开启，但根据策略当前不推送（占位）");
-        }
-      } catch (e) {
-        log.Error("无单入库SPD推送关闭检查异常:%v", e.message);
-      }
-    }
-    //向spd提交有单上架信息（根据业务策略关闭）
-    else if (type === "hasOrder" && successList.length > 0) {
-      try {
-        const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
-        const disabled = (cfg.disableHasOrderSpdPush === true) || (cfg.disableHasOrderSpdPush === 1) || (cfg.disableHasOrderSpdPush === "true");
-        if (disabled || cfg.disableHasOrderSpdPush === undefined) {
-          // 默认视为关闭，直接跳过推送
-          log.Info("%v", "有单入库SPD推送已关闭，跳过外部上报");
-        } else {
-          // 兼容：若未来开启再恢复（保留最小逻辑占位，不构造orders以免误推）
-          log.Info("%v", "有单入库SPD推送开关为开启，但已根据策略禁止构建和推送（占位）");
-        }
-      } catch (e) {
-        // 任何异常也不影响主流程
-        log.Error("有单入库SPD推送关闭检查异常:%v", e.message);
-      }
-    }
-
-    // 返回结果优化
+    // 返回结果
     return buildResultResponse(successList.length, errorItems);
   } catch (e) {
     console.log("有单入库失败: %v | 堆栈: %v", e.message, e.stack); // 打印错误信息到控制台，方便调试
@@ -469,6 +524,12 @@ function noOrderAddStock(params) {
       400,
       "参数格式错误：target_location_id 不能为空"
     );
+  }
+  // 目标地点必须为启用的中心库
+  try {
+    ensureCenterLocation(target_location_id);
+  } catch (e) {
+    return Process("scripts.return.Error", null, 400, e.message);
   }
 
   // 失败记录
