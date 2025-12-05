@@ -35,10 +35,11 @@ function createTask(payload) {
       inventoryStatusList,
     } = payload || {};
 
-    // 检查是否存在未完成的任务（非 closed/canceled 状态）
+    // 检查是否存在未完成的任务（draft/running/review 状态）
+    // 注：使用 op:"in" 替代 notin，因为 notin 对数组支持可能有问题
     const unfinishedTasks = Process("models.hv3.stock.inventory_task.Get", {
       wheres: [
-        { column: "status", value: ["closed", "canceled"], op: "notin" }
+        { column: "status", value: ["draft", "running", "review"], op: "in" }
       ],
       limit: 1
     }) || [];
@@ -51,9 +52,7 @@ function createTask(payload) {
       );
     }
 
-    if (!taskName || String(taskName).trim().length === 0) {
-      return Process("scripts.return.Error", null, 400, "任务名称不能为空");
-    }
+    // taskName 可选，不再强制要求
     if (!Array.isArray(operatingRoomIDs) || operatingRoomIDs.length === 0) {
       return Process(
         "scripts.return.Error",
@@ -196,7 +195,7 @@ function createTask(payload) {
     );
     Process("models.hv3.stock.inventory_task.Create", {
       taskId,
-      taskName: String(taskName),
+      taskName: taskName ? String(taskName).trim() : "",
       status: "draft",
       operatingRoomIDs: roomIds,
       operatingRoomNames,
