@@ -268,10 +268,10 @@ function queryStockByNop(rfids, url) {
     if (!deviceInfo) {
       throw new Error("请先添加货柜组");
     }
-    const sn = deviceInfo.sdCode || ""; // 假设设备信息中有唯一编码字段
+    const sn = deviceInfo.rpId ? String(parseInt(deviceInfo.rpId, 10)) : ""; // sdCode统一使用rpId，转为整数字符串
     const groupType = deviceInfo.groupType || "";
     if (sn == "") {
-      throw new Error("请先绑定仓库，并设置设备唯一码sdCode");
+      throw new Error("请先绑定仓库，并设置设备唯一码(rpId)");
     }
     if (groupType == "") {
       throw new Error("分组方式为空，分组方式 1-子码 2-院内码");
@@ -314,9 +314,9 @@ function queryStockByThird(rfids, url) {
     if (!deviceInfo) {
       throw new Error("请先添加货柜组");
     }
-    const sdCode = deviceInfo.sdCode || ""; // 假设设备信息中有唯一编码字段
+    const sdCode = deviceInfo.rpId ? String(parseInt(deviceInfo.rpId, 10)) : ""; // sdCode统一使用rpId，转为整数字符串
     if (sdCode == "") {
-      throw new Error("请先绑定仓库，并设置设备唯一码sdCode");
+      throw new Error("请先绑定仓库，并设置设备唯一码(rpId)");
     }
     const body = {
       rfids: rfids, // 院内码，多个院内码用逗号分隔
