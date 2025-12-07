@@ -1,0 +1,46 @@
+{
+  "name": "取用/归还操作日志",
+  "action": {
+    "bind": {
+      "model": "hv3.log.take_and_return",
+      "option": {
+        "withs": {
+          "user": {},
+          "cabinet": {}
+        }
+      }
+    }
+  },
+  "fields": {
+    "table": {
+      "记录ID": {
+        "bind": "id"
+      },
+      "操作人": {
+        "bind": "user.name"
+      },
+      "货柜": {
+        "bind": "cabinet.name"
+      },
+      "是否取用": {
+        "bind": "isTake"
+      },
+      "是否归还": {
+        "bind": "isReturn"
+      },
+      "取用数量": {
+        "bind": "takedNum"
+      },
+      "归还数量": {
+        "bind": "returnNum"
+      },
+      "开门时间": {
+        "bind": "openDoorTime"
+      },
+      "关门时间": {
+        "bind": "closeDoorTime"
+      }
+    }
+  }
+}
+

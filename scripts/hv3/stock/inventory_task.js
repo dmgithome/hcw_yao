@@ -130,22 +130,53 @@ function createTask(payload) {
       statusList = ["inStock", "taken", "usedReturn"];
     }
 
-    // 查询当前库存快照：按 current_location_id + status in (statusList)
-    let inventoryItems =
-      Process("models.hv3.stock.inventory.Get", {
+    // 【性能优化】限制单次盘点任务的范围，避免一次性加载全量数据
+    const MAX_LOCATIONS_PER_TASK = 20; // 单次盘点最多20个地点
+    const MAX_ITEMS_PER_TASK = 50000; // 单次盘点最多5万条库存
+
+    if (roomIds.length > MAX_LOCATIONS_PER_TASK) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        `单次盘点任务最多支持 ${MAX_LOCATIONS_PER_TASK} 个地点，当前选择了 ${roomIds.length} 个`
+      );
+    }
+
+    // 分批查询库存快照：按地点分批拉取，避免单次查询过大
+    let inventoryItems = [];
+    const BATCH_SIZE = 10000;
+    let lastId = 0;
+    let batchCount = 0;
+
+    while (inventoryItems.length < MAX_ITEMS_PER_TASK) {
+      const batch = Process("models.hv3.stock.inventory.Get", {
         wheres: [
           { column: "current_location_id", value: roomIds, op: "in" },
-          {
-            column: "status",
-            value: statusList,
-            op: "in",
-          },
+          { column: "status", value: statusList, op: "in" },
+          { column: "id", value: lastId, op: "gt" }
         ],
-        limit: 500000,
+        orders: [{ column: "id", option: "asc" }],
+        limit: BATCH_SIZE,
       }) || [];
 
+      if (batch.length === 0) break;
+
+      inventoryItems = inventoryItems.concat(batch);
+      lastId = batch[batch.length - 1].id;
+      batchCount++;
+
+      console.log(`盘点库存加载第 ${batchCount} 批，累计 ${inventoryItems.length} 条`);
+
+      if (batch.length < BATCH_SIZE) break;
+      if (inventoryItems.length >= MAX_ITEMS_PER_TASK) {
+        console.log(`已达到单次盘点上限 ${MAX_ITEMS_PER_TASK} 条，停止加载`);
+        break;
+      }
+    }
+
     if (!inventoryItems || inventoryItems.length === 0) {
-      // 允许创建“空盘点任务”，但提醒无在库数据
+      // 允许创建"空盘点任务"，但提醒无在库数据
       inventoryItems = [];
     }
 
@@ -890,60 +921,65 @@ function submitScanBatch(payload) {
           lastScannedAt: now,
         }
       );
-      // 首次扫描时间只在原值为空时写入，这里简单通过单条更新处理
-      scannedRfidsInSnapshot.forEach((rfid) => {
+      // 【性能优化】首次扫描时间批量更新：收集需要更新的RFID，一次性更新
+      const rfidsNeedFirstScan = scannedRfidsInSnapshot.filter((rfid) => {
         const row = detailMap[rfid];
-        if (!row || row.firstScannedAt) return;
+        return row && !row.firstScannedAt;
+      });
+      if (rfidsNeedFirstScan.length > 0) {
         try {
           Process(
             "models.hv3.stock.inventory_task_detail.UpdateWhere",
             {
               wheres: [
                 { column: "taskId", value: taskId },
-                { column: "rfid", value: rfid },
+                { column: "rfid", value: rfidsNeedFirstScan, op: "in" },
               ],
             },
             { firstScannedAt: now }
           );
         } catch (e) {
-          log.Error("%v", "更新首次扫描时间失败:" + e.message);
+          log.Error("%v", "批量更新首次扫描时间失败:" + e.message);
         }
-      });
+      }
     }
 
-    // 处理不在快照中的 RFID：生成盈余行（overData）
+    // 【性能优化】处理不在快照中的 RFID：批量生成盈余行
     const overCodes = codes.filter(
       (rfid) => !detailMap.hasOwnProperty(rfid)
     );
     if (overCodes.length > 0) {
-      // 简化策略：对于盈余标签，不再从库存或SPD补齐字段，统一留空，仅保留唯一码
-      overCodes.forEach((code) => {
-        Process("models.hv3.stock.inventory_task_detail.Create", {
-          taskId,
-          // rfid 统一存储为采集到的唯一码（无论是RFID还是条码）
-          rfid: code,
-          // 对于盈余标签，其它字段统一留空，由前端仅作为“未知来源盈余”展示
-          code: "",
-          name: "",
-          spec: "",
-          brand: "",
-          manufacturer: "",
-          batch: "",
-          expiryDate: "",
-          unit: "",
-          price: "",
-          participateInventory: true,
-          snapshotStatus: null, // 不是创建任务时的快照行
-          scanStatus: "scanned",
-          checkStatus: "overData",
-          firstScannedAt: now,
-          lastScannedAt: now,
-          diffMark: "none",
-          diffRemark: "",
-          created_at: now,
-          updated_at: now,
-        });
-      });
+      // 批量准备盈余行数据
+      const overDataRecords = overCodes.map((code) => ({
+        taskId,
+        rfid: code,
+        code: "",
+        name: "",
+        spec: "",
+        brand: "",
+        manufacturer: "",
+        batch: "",
+        expiryDate: "",
+        unit: "",
+        price: "",
+        participateInventory: true,
+        snapshotStatus: null,
+        scanStatus: "scanned",
+        checkStatus: "overData",
+        firstScannedAt: now,
+        lastScannedAt: now,
+        diffMark: "none",
+        diffRemark: "",
+        created_at: now,
+        updated_at: now,
+      }));
+      // 批量插入
+      try {
+        const { columns, values } = Process('utils.arr.split', overDataRecords);
+        Process('models.hv3.stock.inventory_task_detail.Insert', columns, values);
+      } catch (e) {
+        log.Error("%v", "批量插入盈余行失败:" + e.message);
+      }
     }
 
     // 暂不处理 barcodeList 对应的非 RFID 盘点，后续可按 code 聚合扩展
@@ -1145,21 +1181,37 @@ function markDiff(payload) {
           limit: sliceIds.length,
         }) || [];
 
+      // 【性能优化】按 (diffMark, diffRemark) 分组，批量更新相同配置的记录
+      const groupedByConfig = {};
       details.forEach((row) => {
         const cfg = markMap[row.id];
         if (!cfg) return;
+        const key = `${cfg.diffMark}|||${cfg.diffRemark}`;
+        if (!groupedByConfig[key]) {
+          groupedByConfig[key] = {
+            diffMark: cfg.diffMark,
+            diffRemark: cfg.diffRemark,
+            ids: []
+          };
+        }
+        groupedByConfig[key].ids.push(row.id);
+      });
+
+      // 对每组执行一次批量更新
+      Object.values(groupedByConfig).forEach((group) => {
+        if (group.ids.length === 0) return;
         try {
           Process(
             "models.hv3.stock.inventory_task_detail.UpdateWhere",
             {
               wheres: [
                 { column: "taskId", value: taskId },
-                { column: "id", value: row.id },
+                { column: "id", value: group.ids, op: "in" },
               ],
             },
             {
-              diffMark: cfg.diffMark,
-              diffRemark: cfg.diffRemark,
+              diffMark: group.diffMark,
+              diffRemark: group.diffRemark,
               lastDiffUserId: opId,
               lastDiffUserName: opName,
               lastDiffAt: now,
@@ -1167,7 +1219,7 @@ function markDiff(payload) {
             }
           );
         } catch (e) {
-          log.Error("%v", "更新差异标记失败:" + e.message);
+          log.Error("%v", "批量更新差异标记失败:" + e.message);
         }
       });
     }

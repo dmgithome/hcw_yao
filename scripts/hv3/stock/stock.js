@@ -1,132 +1,101 @@
 
-// 检测库存表中关联的字典ID（优化版本：提升查询和更新性能）
+// 检测库存表中关联的字典ID（优化版本：分批处理，避免一次性加载全量数据）
 function checkDictionaryID() {
   try {
     console.log("开始检测库存表中关联的字典ID...");
     const startTime = new Date();
 
-    // 优化：只查询需要的字段，并过滤出需要处理的记录
-    const stock = Process("models.hv3.stock.inventory.Get", {
-      select: ["id", "code", "dictionaryID"], // 只查询需要的字段
-      wheres: [
-        { column: "status", value: "inStock" },
+    // 【性能优化】分批处理配置
+    const BATCH_SIZE = 5000; // 每批处理5000条
+    const MAX_TOTAL = 100000; // 最大处理总量限制
+    let lastId = 0;
+    let totalProcessed = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+    const failedCodes = new Set();
 
-      ],
-      limit: 500000, // 增加限制以处理更多数据
-    });
-
-    if (!stock || stock.length === 0) {
-      console.log("没有找到需要更新字典ID的库存记录");
-      return Process("scripts.return.Success", {
-        total: 0,
-        updated: 0,
-        failed: 0,
-        skipped: 0
-      }, "没有需要更新的记录");
-    }
-
-    console.log(`找到 ${stock.length} 条需要检测字典ID的库存记录`);
-
-    // 优化：收集所有唯一的code，减少字典查询范围
-    const uniqueCodes = [...new Set(stock.map(item => item.code).filter(code => code))];
-    console.log(`需要查询 ${uniqueCodes.length} 个唯一的商品编码`);
-
-    // 优化：只查询需要的字典记录，减少数据传输
+    // 预加载字典映射表（字典数量通常不大）
     const dictionaries = Process("models.hv3.dictionary.all.Get", {
       select: ["id", "subCode"],
-      wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }],
       limit: 100000,
-    });
-
-    console.log(`找到 ${dictionaries.length} 条匹配的字典记录`);
-
-    // 优化：使用Map提高查找效率
+    }) || [];
     const dictMap = new Map();
     dictionaries.forEach(d => {
       if (d.subCode && d.id) {
         dictMap.set(d.subCode, d.id);
       }
     });
+    console.log(`字典映射表已加载，共 ${dictMap.size} 条`);
 
-    // 分类处理结果
-    const toUpdate = []; // 需要更新的记录
-    const failedCodes = new Set(); // 失败的商品编码
-    let skipped = 0; // 跳过的记录数
+    // 分批游标查询并处理
+    while (totalProcessed < MAX_TOTAL) {
+      const batch = Process("models.hv3.stock.inventory.Get", {
+        select: ["id", "code", "dictionaryID"],
+        wheres: [
+          { column: "status", value: "inStock" },
+          { column: "id", value: lastId, op: "gt" }
+        ],
+        orders: [{ column: "id", option: "asc" }],
+        limit: BATCH_SIZE,
+      }) || [];
 
-    // 优化：使用for循环替代forEach，性能更好
-    for (let i = 0; i < stock.length; i++) {
-      const item = stock[i];
-
-      // 跳过无效的code
-      if (!item.code) {
-        skipped++;
-        continue;
+      if (batch.length === 0) {
+        console.log("已处理完所有数据");
+        break;
       }
 
-      // 检查是否需要更新字典ID
-      if (!item.dictionaryID || item.dictionaryID === 0 || item.dictionaryID === null) {
-        const dictId = dictMap.get(item.code);
-        if (dictId) {
-          toUpdate.push([item.id, dictId]); // 使用数组减少内存占用
-        } else {
-          failedCodes.add(item.code);
+      console.log(`正在处理第 ${Math.floor(totalProcessed / BATCH_SIZE) + 1} 批，本批 ${batch.length} 条`);
+
+      const toUpdate = [];
+      for (const item of batch) {
+        if (!item.code) {
+          totalSkipped++;
+          continue;
         }
-      } else {
-        skipped++;
-      }
-    }
-
-    console.log(`处理结果: 需要更新${toUpdate.length}条，失败${failedCodes.size}个编码，跳过${skipped}条`);
-
-    // 记录失败的商品编码
-    if (failedCodes.size > 0) {
-      const failedCodesArray = Array.from(failedCodes);
-      console.log(`未找到字典的商品编码: ${failedCodesArray.slice(0, 10).join(', ')}${failedCodesArray.length > 10 ? '...' : ''}`);
-      failedCodesArray.forEach(code => {
-        log.Warn(`未找到匹配字典：${code}`);
-      });
-    }
-
-    // 优化：批量更新，分批处理
-    let successCount = 0;
-    if (toUpdate.length > 0) {
-      const BATCH_SIZE = 1000; // 每批处理1000条
-
-      for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
-        const batch = toUpdate.slice(i, i + BATCH_SIZE);
-
-        try {
-          // 分批更新，减少单次操作负载
-          for (let j = 0; j < batch.length; j++) {
-            const [id, dictionaryID] = batch[j];
-            try {
-              Process("models.hv3.stock.inventory.Update", id, { dictionaryID });
-              successCount++;
-            } catch (singleError) {
-              console.error(`更新单条记录失败 ID:${id}`, singleError.message);
-            }
+        if (!item.dictionaryID || item.dictionaryID === 0 || item.dictionaryID === null) {
+          const dictId = dictMap.get(item.code);
+          if (dictId) {
+            toUpdate.push([item.id, dictId]);
+          } else {
+            failedCodes.add(item.code);
           }
-
-          console.log(`批量更新字典ID第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${batch.length} 条记录完成`);
-        } catch (batchError) {
-          console.error(`批量更新第 ${Math.floor(i / BATCH_SIZE) + 1} 批失败:`, batchError.message);
+        } else {
+          totalSkipped++;
         }
+      }
+
+      // 批量更新本批次
+      for (const [id, dictionaryID] of toUpdate) {
+        try {
+          Process("models.hv3.stock.inventory.Update", id, { dictionaryID });
+          totalUpdated++;
+        } catch (e) {
+          console.error(`更新记录失败 ID:${id}`, e.message);
+        }
+      }
+
+      lastId = batch[batch.length - 1].id;
+      totalProcessed += batch.length;
+
+      // 如果本批不满，说明已到末尾
+      if (batch.length < BATCH_SIZE) {
+        break;
       }
     }
 
     const endTime = new Date();
     const processingTime = (endTime - startTime) / 1000;
 
-    console.log(`字典ID检测完成: 处理${stock.length}条记录，更新${successCount}条，失败${failedCodes.size}个编码，跳过${skipped}条，耗时${processingTime}秒`);
+    console.log(`字典ID检测完成: 处理${totalProcessed}条记录，更新${totalUpdated}条，失败${failedCodes.size}个编码，跳过${totalSkipped}条，耗时${processingTime}秒`);
 
     return Process(
       "scripts.return.Success",
       {
-        total: stock.length,
-        updated: successCount,
+        total: totalProcessed,
+        updated: totalUpdated,
         failed: failedCodes.size,
-        skipped: skipped,
-        failedCodes: Array.from(failedCodes).slice(0, 20), // 返回前20个失败的编码
+        skipped: totalSkipped,
+        failedCodes: Array.from(failedCodes).slice(0, 20),
         processingTime: processingTime
       },
       "字典ID检测完成"
@@ -138,156 +107,129 @@ function checkDictionaryID() {
   }
 }
 
-// 更新耗材效期状态（优化版本：批量处理，提升性能）
+// 更新耗材效期状态（优化版本：分批游标处理，避免一次性加载全量数据）
 function updateExpiryStatus() {
   try {
     console.log("开始更新耗材效期状态...");
     const startTime = new Date();
 
-    // 优化：只查询需要的字段，减少数据传输
-    const stock = Process("models.hv3.stock.inventory.Get", {
-      select: ["id", "code", "expiryDate", "expiryStatus", "nearExpiryDays"], // 只查询需要的字段
-      wheres: [
-        { column: "status", value: "inStock" }
-      // 移除 expiryDate 过滤条件，在应用层处理
-      ],
-      limit: 500000, // 增加限制以处理更多数据
-    });
+    // 【性能优化】分批处理配置
+    const BATCH_SIZE = 5000; // 每批处理5000条
+    const MAX_TOTAL = 100000; // 最大处理总量限制
+    let lastId = 0;
+    let totalProcessed = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+    let totalUnchanged = 0;
+    let expiredCount = 0;
+    let nearExpiryCount = 0;
+    let normalCount = 0;
 
-    if (!stock || stock.length === 0) {
-      console.log("没有找到需要更新效期状态的库存记录");
-      return Process("scripts.return.Success", { updated: 0, total: 0 }, "没有需要更新的记录");
-    }
-
-    console.log(`找到 ${stock.length} 条库存记录需要检查效期状态`);
-
-    // 优化：只查询需要的字段
+    // 预加载配置（通常数据量小）
     const expireWarnings = Process("models.hv3.setting.expire.Get", {
       select: ["code", "expiryWarningTime"],
       limit: 100000,
-    });
-
-    // 优化：只查询需要的字段
-    const businessSetting = Process("models.hv3.setting.business.Get", {
+    }) || [];
+    const businessSetting = (Process("models.hv3.setting.business.Get", {
       select: ["expiryWarningDefaultValue"],
       limit: 1,
-    })[0];
+    }) || [])[0];
 
-    // 优化：建立预警配置映射表，提高查找效率
     const expireWarningMap = new Map();
     expireWarnings.forEach(config => {
       if (config.code && config.expiryWarningTime) {
         expireWarningMap.set(config.code, parseInt(config.expiryWarningTime));
       }
     });
-
     const defaultWarningDays = businessSetting?.expiryWarningDefaultValue || 30;
-    const now = new Date();
-    const nowTime = now.getTime(); // 预计算时间戳，提高性能
+    const nowTime = new Date().getTime();
 
-    // 分类更新数据
-    const expiredUpdates = [];
-    const nearExpiryUpdates = [];
-    const normalUpdates = [];
-    let unchangedCount = 0;
+    // 分批游标查询并处理
+    while (totalProcessed < MAX_TOTAL) {
+      const batch = Process("models.hv3.stock.inventory.Get", {
+        select: ["id", "code", "expiryDate", "expiryStatus", "nearExpiryDays"],
+        wheres: [
+          { column: "status", value: "inStock" },
+          { column: "id", value: lastId, op: "gt" }
+        ],
+        orders: [{ column: "id", option: "asc" }],
+        limit: BATCH_SIZE,
+      }) || [];
 
-    // 优化：使用 for 循环替代 forEach，性能更好
-    let skippedCount = 0;
-    for (let i = 0; i < stock.length; i++) {
-      const item = stock[i];
-
-      // 跳过无效的效期数据（包括null、undefined、空字符串、无效日期）
-      if (!item.expiryDate ||
-        item.expiryDate === '' ||
-        item.expiryDate === '0000-00-00' ||
-        item.expiryDate === '1900-01-01') {
-        skippedCount++;
-        continue;
+      if (batch.length === 0) {
+        console.log("已处理完所有数据");
+        break;
       }
 
-      // 验证日期格式是否有效
-      const expiryTime = new Date(item.expiryDate).getTime();
-      if (isNaN(expiryTime)) {
-        console.log(`跳过无效日期格式的记录 ID:${item.id}, expiryDate:${item.expiryDate}`);
-        skippedCount++;
-        continue;
-      }
+      console.log(`正在处理第 ${Math.floor(totalProcessed / BATCH_SIZE) + 1} 批，本批 ${batch.length} 条`);
 
-      // 获取该耗材的预警天数
-      const warningDays = expireWarningMap.get(item.code) || defaultWarningDays;
-
-      // 计算剩余天数（expiryTime已经在上面验证过了）
-      const daysRemaining = Math.ceil((expiryTime - nowTime) / (1000 * 3600 * 24));
-
-      // 确定效期状态
-      let newStatus = "normal";
-      if (daysRemaining < 0) {
-        newStatus = "expired";
-      } else if (daysRemaining <= warningDays) {
-        newStatus = "nearExpiry";
-      }
-
-      // 优化：只更新状态发生变化的记录
-      if (item.expiryStatus !== newStatus || item.nearExpiryDays !== daysRemaining) {
-        const updateData = {
-          expiryStatus: newStatus,
-          nearExpiryDays: daysRemaining,
-        };
-
-        // 按状态分类，便于批量处理
-        if (newStatus === "expired") {
-          expiredUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
-        } else if (newStatus === "nearExpiry") {
-          nearExpiryUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
-        } else {
-          normalUpdates.push([item.id, updateData.expiryStatus, updateData.nearExpiryDays]);
+      // 处理本批次
+      for (const item of batch) {
+        // 跳过无效效期数据
+        if (!item.expiryDate || item.expiryDate === '' ||
+            item.expiryDate === '0000-00-00' || item.expiryDate === '1900-01-01') {
+          totalSkipped++;
+          continue;
         }
-      } else {
-        unchangedCount++;
+
+        const expiryTime = new Date(item.expiryDate).getTime();
+        if (isNaN(expiryTime)) {
+          totalSkipped++;
+          continue;
+        }
+
+        const warningDays = expireWarningMap.get(item.code) || defaultWarningDays;
+        const daysRemaining = Math.ceil((expiryTime - nowTime) / (1000 * 3600 * 24));
+
+        let newStatus = "normal";
+        if (daysRemaining < 0) {
+          newStatus = "expired";
+        } else if (daysRemaining <= warningDays) {
+          newStatus = "nearExpiry";
+        }
+
+        // 只更新有变化的记录
+        if (item.expiryStatus !== newStatus || item.nearExpiryDays !== daysRemaining) {
+          try {
+            Process("models.hv3.stock.inventory.Update", item.id, {
+              expiryStatus: newStatus,
+              nearExpiryDays: daysRemaining
+            });
+            totalUpdated++;
+            if (newStatus === "expired") expiredCount++;
+            else if (newStatus === "nearExpiry") nearExpiryCount++;
+            else normalCount++;
+          } catch (e) {
+            console.error(`更新记录失败 ID:${item.id}`, e.message);
+          }
+        } else {
+          totalUnchanged++;
+        }
       }
-    }
 
-    const totalUpdates = expiredUpdates.length + nearExpiryUpdates.length + normalUpdates.length;
-    console.log(`效期状态分析完成: 过期${expiredUpdates.length}条, 近效期${nearExpiryUpdates.length}条, 正常${normalUpdates.length}条, 无变化${unchangedCount}条, 跳过${skippedCount}条`);
+      lastId = batch[batch.length - 1].id;
+      totalProcessed += batch.length;
 
-    // 优化：批量更新，分状态处理
-    let successCount = 0;
-    const BATCH_SIZE = 1000; // 每批处理1000条
-
-    if (totalUpdates > 0) {
-      const updateColumns = ['expiryStatus', 'nearExpiryDays'];
-
-      // 批量更新过期商品
-      if (expiredUpdates.length > 0) {
-        successCount += batchUpdateExpiryStatus(expiredUpdates, updateColumns, BATCH_SIZE, "过期");
-      }
-
-      // 批量更新近效期商品
-      if (nearExpiryUpdates.length > 0) {
-        successCount += batchUpdateExpiryStatus(nearExpiryUpdates, updateColumns, BATCH_SIZE, "近效期");
-      }
-
-      // 批量更新正常商品
-      if (normalUpdates.length > 0) {
-        successCount += batchUpdateExpiryStatus(normalUpdates, updateColumns, BATCH_SIZE, "正常");
+      if (batch.length < BATCH_SIZE) {
+        break;
       }
     }
 
     const endTime = new Date();
     const processingTime = (endTime - startTime) / 1000;
 
-    console.log(`效期状态更新完成: 处理${stock.length}条记录，更新${successCount}条，跳过${skippedCount}条，耗时${processingTime}秒`);
+    console.log(`效期状态更新完成: 处理${totalProcessed}条，更新${totalUpdated}条，跳过${totalSkipped}条，耗时${processingTime}秒`);
 
     return Process(
       "scripts.return.Success",
       {
-        updated: successCount,
-        total: stock.length,
-        expired: expiredUpdates.length,
-        nearExpiry: nearExpiryUpdates.length,
-        normal: normalUpdates.length,
-        unchanged: unchangedCount,
-        skipped: skippedCount,
+        updated: totalUpdated,
+        total: totalProcessed,
+        expired: expiredCount,
+        nearExpiry: nearExpiryCount,
+        normal: normalCount,
+        unchanged: totalUnchanged,
+        skipped: totalSkipped,
         processingTime: processingTime
       },
       "效期状态更新成功"
@@ -299,7 +241,7 @@ function updateExpiryStatus() {
   }
 }
 
-// 批量更新效期状态的辅助函数
+// 批量更新效期状态的辅助函数（保留兼容）
 function batchUpdateExpiryStatus(updates, columns, batchSize, statusType) {
   let successCount = 0;
 
@@ -307,7 +249,6 @@ function batchUpdateExpiryStatus(updates, columns, batchSize, statusType) {
     const batch = updates.slice(i, i + batchSize);
 
     try {
-      // 分批处理更新，减少单次操作的负载
       for (let j = 0; j < batch.length; j++) {
         const update = batch[j];
         try {
@@ -320,7 +261,6 @@ function batchUpdateExpiryStatus(updates, columns, batchSize, statusType) {
           console.error(`更新单条记录失败 ID:${update[0]}`, singleError.message);
         }
       }
-
       console.log(`批量更新${statusType}商品第 ${Math.floor(i / batchSize) + 1} 批：${batch.length} 条记录完成`);
     } catch (batchError) {
       console.error(`批量更新${statusType}商品第 ${Math.floor(i / batchSize) + 1} 批失败:`, batchError.message);
@@ -1262,9 +1202,52 @@ function getConsumeOrReturnConsumablesByBarcode(params) {
     // 使用 Map 加速查找
     const inventoryMap = new Map(inventoryData.map(item => [item.rfid, item]));
 
-    // 预格式化数据（复用现有格式，包含 status / cabinet 信息）
+    // 【性能优化】批量预取所有RFID的取用记录和用户信息
+    let takeRecordMap = new Map();
+    let userInfoMap = new Map();
+    try {
+      // 1. 批量获取所有RFID的最近取用记录
+      const allRfids = inventoryData.map(item => item.rfid);
+      if (allRfids.length > 0) {
+        const takeRecords = Process("models.hv3.log.take_and_return_detail.Get", {
+          wheres: [{ column: "rfid", value: allRfids, op: "in" }],
+          withs: {
+            operationRecord: {
+              query: {
+                select: ["operationRecordId", "created_at", "operatorId"]
+              }
+            }
+          },
+          orders: [{ column: "created_at", option: "desc" }]
+        }) || [];
+        // 只保留每个RFID的最新一条记录
+        takeRecords.forEach(record => {
+          if (!takeRecordMap.has(record.rfid)) {
+            takeRecordMap.set(record.rfid, record);
+          }
+        });
+
+        // 2. 收集所有操作人ID，批量查询用户信息
+        const operatorIds = [...new Set(
+          takeRecords
+            .map(r => r.operationRecord?.operatorId)
+            .filter(id => id != null)
+        )];
+        if (operatorIds.length > 0) {
+          const users = Process("models.admin.user.Get", {
+            select: ["id", "name"],
+            wheres: [{ column: "id", value: operatorIds, op: "in" }]
+          }) || [];
+          users.forEach(u => userInfoMap.set(u.id, u));
+        }
+      }
+    } catch (e) {
+      log.Error("%v", "批量预取取用记录/用户信息失败(不影响主流程):" + e.message);
+    }
+
+    // 预格式化数据（复用现有格式，包含 status / cabinet 信息）- 使用预取的数据
     const formattedItems = inventoryData.reduce((acc, item) => {
-      acc.set(item.rfid, formatStockItemByScan(item));
+      acc.set(item.rfid, formatStockItemByScanWithCache(item, takeRecordMap, userInfoMap));
       return acc;
     }, new Map());
 
@@ -1418,6 +1401,34 @@ function formatStockItemByScan(item) {
   };
 }
 
+// 【性能优化】使用预取缓存的格式化函数，避免N+1查询
+function formatStockItemByScanWithCache(item, takeRecordMap, userInfoMap) {
+  const takeRecord = takeRecordMap.get(item.rfid);
+  const operatorId = takeRecord?.operationRecord?.operatorId;
+  const userInfo = operatorId ? userInfoMap.get(operatorId) : null;
+
+  return {
+    lastOperationTime: takeRecord?.operationRecord?.created_at || "",
+    lastOperatorName: userInfo?.name || "未知",
+    id: item.id,
+    rfid: item.rfid,
+    unit: item.unit || "",
+    status: item.status,
+    current_location_id: String(item.current_location_id || ''),
+    batch: item.batch,
+    expiryDate: item.expiryDate,
+    productionDate: item.productionDate,
+    code: item.code,
+    name: item.name,
+    spec: item.spec,
+    manufacturer: item.manufacturer,
+    brand: item.brand,
+    cabinetID: item.cabinetID,
+    cabinetName: item.cabinet?.name || "",
+    operatingRoomName: item.operatingRoom?.name || "",
+  };
+}
+
 //按用户权限处理越权
 
 function handleOverTakeByUserPermission(params) {
@@ -1437,19 +1448,33 @@ function handleOverTakeByUserPermission(params) {
     returnList = [],
   } = params;
   let overTakeObj = [];
-  const query = new Query("default");
 
-  takeList.forEach((item) => {
+  // 【性能优化】批量查询所有RFID的权限信息，替代逐条SQL查询
+  const allRfids = [
+    ...takeList.map(item => item.rfid),
+    ...returnList.map(item => item.rfid)
+  ].filter(rfid => rfid != null);
 
-    const obj = query.First({
+  let permissionMap = new Map();
+  if (allRfids.length > 0) {
+    const query = new Query("default");
+    const rfidPlaceholders = allRfids.map(() => '?').join(',');
+    const permissions = query.Get({
       sql: {
-        stmt: "SELECT consumePermission FROM pendingInboundOrder WHERE rfid = ?",
-        args: [item.rfid],
+        stmt: `SELECT rfid, consumePermission FROM pendingInboundOrder WHERE rfid IN (${rfidPlaceholders})`,
+        args: allRfids,
       },
+    }) || [];
+    permissions.forEach(p => {
+      if (p.rfid) permissionMap.set(p.rfid, p.consumePermission);
     });
+  }
 
-    if (obj) {
-      const privilegeUserID = [...obj.consumePermission];
+  // 处理取用列表
+  takeList.forEach((item) => {
+    const consumePermission = permissionMap.get(item.rfid);
+    if (consumePermission) {
+      const privilegeUserID = [...consumePermission];
       console.log(
         "Array.isArray(privilegeUserID)",
         Array.isArray(privilegeUserID)
@@ -1473,16 +1498,12 @@ function handleOverTakeByUserPermission(params) {
       }
     }
   });
-  returnList.forEach((item) => {
-    const obj = query.First({
-      sql: {
-        stmt: "SELECT consumePermission FROM pendingInboundOrder WHERE rfid = ?",
-        args: [item.rfid],
-      },
-    });
-    if (obj) {
-      const privilegeUserID = [...obj.consumePermission];
 
+  // 处理归还列表
+  returnList.forEach((item) => {
+    const consumePermission = permissionMap.get(item.rfid);
+    if (consumePermission) {
+      const privilegeUserID = [...consumePermission];
       console.log("privilegeUserID", privilegeUserID);
       if (
         privilegeUserID &&
@@ -1502,6 +1523,7 @@ function handleOverTakeByUserPermission(params) {
       }
     }
   });
+
   console.log("用户越单记录处理完毕：" + JSON.stringify(overTakeObj));
   Process("scripts.hv3.warning.overtake.addOvertakeLog", overTakeObj);
   log.Info("用户越单记录处理完毕：" + JSON.stringify(overTakeObj));
@@ -1834,21 +1856,18 @@ function handleOverTakeBySpecifyCabinet(params) {
     );
     const _map = (_ret && _ret.data && _ret.data.detailIdsByRfid) ? _ret.data.detailIdsByRfid : {};
 
-    // 依据日志明细ID写 movement，并把 log_source_id 指向 take_and_return_detail.id（全明细级处理）
+    // 【性能优化】依据日志明细ID写 movement - 批量查重和批量插入
     try {
+      // 1. 收集所有需要写入的 log_source_id
+      const logSourceIds = [];
+      const movementDataList = [];
+
       detailContexts.forEach((ctx) => {
         const rfid = ctx.rfid;
         if (!rfid) return;
 
         const detailId = _map?.[rfid];
         const _src = detailId ? `take_and_return_detail&${detailId}` : null;
-        if (_src) {
-          const existed = Process(
-            'models.hv3.stock.stock_movement.Get',
-            { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 }
-          )[0];
-          if (existed) return;
-        }
 
         const prev =
           ctx.statusBefore ||
@@ -1864,7 +1883,11 @@ function handleOverTakeBySpecifyCabinet(params) {
             ? Number(ctx.toLocationId)
             : null;
 
-        Process('models.hv3.stock.stock_movement.Create', {
+        if (_src) {
+          logSourceIds.push(_src);
+        }
+
+        movementDataList.push({
           rfid,
           operation_type: opType,
           status_from: prev,
@@ -1876,6 +1899,25 @@ function handleOverTakeBySpecifyCabinet(params) {
           log_source_id: _src
         });
       });
+
+      // 2. 批量查重（一次性获取所有已存在的 log_source_id）
+      let existingLogSourceIds = new Set();
+      if (logSourceIds.length > 0) {
+        const existingMovements = Process('models.hv3.stock.stock_movement.Get', {
+          select: ['log_source_id'],
+          wheres: [{ column: 'log_source_id', value: logSourceIds, op: 'in' }]
+        }) || [];
+        existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
+      }
+
+      // 3. 过滤掉已存在的，批量插入新的 movement
+      const newMovements = movementDataList.filter(m =>
+        !m.log_source_id || !existingLogSourceIds.has(m.log_source_id)
+      );
+      if (newMovements.length > 0) {
+        const { columns, values } = Process('utils.arr.split', newMovements);
+        Process('models.hv3.stock.stock_movement.Insert', columns, values);
+      }
     } catch (e) {
       log.Error('%v', '取用/归还 movement 写入失败:' + e.message);
     }
@@ -2525,26 +2567,39 @@ function getTakeAndReturnConfirmList(params) {
     }
     const data = paginateResults(resData, page, pagesize);
     console.log("data:", data);
-    const query = new Query("default");
-    //use statement
 
+    // 【性能优化】批量查询入库明细，替代逐条SQL查询
+    const rfidsToQuery = data.items.map(item => item.rfid).filter(Boolean);
+    let inboundDetailMap = new Map();
+    if (rfidsToQuery.length > 0) {
+      const query = new Query("default");
+      const placeholders = rfidsToQuery.map(() => '?').join(',');
+      const inboundDetails = query.Get({
+        sql: {
+          stmt: `SELECT rfid, expiryDate, created_at FROM inboundAndReturnDetail WHERE rfid IN (${placeholders}) ORDER BY id DESC`,
+          args: rfidsToQuery,
+        },
+      }) || [];
+      // 只保留每个RFID的最新一条记录
+      inboundDetails.forEach(detail => {
+        if (detail.rfid && !inboundDetailMap.has(detail.rfid)) {
+          inboundDetailMap.set(detail.rfid, detail);
+        }
+      });
+    }
+
+    // 填充入库明细信息
     data.items.forEach((item) => {
       const rfid = item.rfid;
       if (rfid) {
-        const inboundDetailObj = query.First({
-          sql: {
-            stmt: "SELECT * FROM inboundAndReturnDetail where rfid=? order by id desc",
-            args: [rfid],
-          },
-        });
+        const inboundDetailObj = inboundDetailMap.get(rfid);
         if (inboundDetailObj) {
           item.expiryDate = inboundDetailObj.expiryDate || "";
           item.inboundTime = inboundDetailObj.created_at || "";
         }
-
-        console.log("入库明细:", JSON.stringify(inboundDetailObj));
       }
     });
+
     data.takeNum = takeNum;
     data.returnNum = returnNum;
     // console.log("data:", data);
@@ -2591,37 +2646,61 @@ function getReturnStockOrder(type = "get") {
     if (returnOrderList.length === 0) {
       return Process("scripts.return.Success", [], "暂无处理退库单");
     }
+
+    // 【性能优化】收集所有RFID，批量查询库存，替代N+1逐条查询
+    const allRfids = [];
+    returnOrderList.forEach((order) => {
+      let rfids = order.rfids;
+      if (!Array.isArray(rfids)) {
+        try { rfids = JSON.parse(rfids); } catch (e) { rfids = []; }
+      }
+      if (Array.isArray(rfids)) {
+        rfids.forEach(rfid => { if (rfid) allRfids.push(rfid); });
+      }
+    });
+
+    // 批量查询所有RFID的库存信息
+    let inventoryMap = new Map();
+    if (allRfids.length > 0) {
+      const uniqueRfids = [...new Set(allRfids)];
+      const inventoryItems = Process("models.hv3.stock.inventory.Get", {
+        wheres: [{ column: "rfid", value: uniqueRfids, op: "in" }],
+        limit: uniqueRfids.length
+      }) || [];
+      inventoryItems.forEach(item => {
+        if (item.rfid) inventoryMap.set(item.rfid, item);
+      });
+    }
+
+    // 组装返回数据（使用预取的库存信息）
     let data = [];
     returnOrderList.forEach((order) => {
       let arrGoods = [];
       let rfids = order.rfids;
 
       if (!Array.isArray(rfids)) {
-        rfids = JSON.parse(rfids);
+        try { rfids = JSON.parse(rfids); } catch (e) { rfids = []; }
       }
 
-      rfids.forEach((rfid) => {
-        const inboundDetail = Process("models.hv3.stock.inventory.get", {
-          wheres: [{ column: "rfid", value: rfid }],
-          limit: 1,
-        })[0]
-        console.log("inboundDetail:", inboundDetail);
+      if (Array.isArray(rfids)) {
+        rfids.forEach((rfid) => {
+          const inboundDetail = inventoryMap.get(rfid);
 
-        arrGoods.push({
-          id: inboundDetail?.id || 0,
-          rfid: rfid,
-          batch: inboundDetail?.batch || "",
-          code: inboundDetail?.code || "",
-          name: inboundDetail?.name || "未知耗材",
-          spec: inboundDetail?.spec || "",
-          manufacturer: inboundDetail?.manufacturer || "",
-          brand: inboundDetail?.brand || "",
-          unit: inboundDetail?.unit || "",
-          number: 1,
+          arrGoods.push({
+            id: inboundDetail?.id || 0,
+            rfid: rfid,
+            batch: inboundDetail?.batch || "",
+            code: inboundDetail?.code || "",
+            name: inboundDetail?.name || "未知耗材",
+            spec: inboundDetail?.spec || "",
+            manufacturer: inboundDetail?.manufacturer || "",
+            brand: inboundDetail?.brand || "",
+            unit: inboundDetail?.unit || "",
+            number: 1,
+          });
         });
+      }
 
-        console.log("arrGoods:", arrGoods);
-      });
       data.push({
         orderNo: order.orderNo || "",
         create_At: order.created_at || "",

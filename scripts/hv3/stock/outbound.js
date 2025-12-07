@@ -1,56 +1,5 @@
 // 取用， 出库，退库等操作
 
-// 通用导出工具（内联版本）
-function exportTableExcel(tableId, query, filenamePrefix, maxRows, batchSize) {
-  maxRows = maxRows || 50000;
-  batchSize = batchSize || 2000;
-
-  const searchRes =
-    Process('yao.table.Search', tableId, query || {}, 1, 1) || {};
-  const total = Number(searchRes.total || 0);
-
-  if (!total || total <= 0) {
-    return Process(
-      'scripts.return.Error',
-      null,
-      400,
-      '没有可导出的数据'
-    );
-  }
-
-  if (total > maxRows) {
-    return Process(
-      'scripts.return.Error',
-      null,
-      400,
-      `导出数量 ${total} 超过限制 ${maxRows} 条，请缩小筛选范围后再试`
-    );
-  }
-
-  const now = new Date();
-  const pad = (n) => (n < 10 ? '0' + n : '' + n);
-  const yyyy = now.getFullYear();
-  const mm = pad(now.getMonth() + 1);
-  const dd = pad(now.getDate());
-  const HH = pad(now.getHours());
-  const MM = pad(now.getMinutes());
-  const SS = pad(now.getSeconds());
-  const safePrefix = (filenamePrefix || 'export').replace(/[\s]/g, '');
-  const filename = `${safePrefix}_${yyyy}${mm}${dd}_${HH}${MM}${SS}.xlsx`;
-
-  const relativePath = Process(
-    'yao.table.Export',
-    tableId,
-    query || {},
-    batchSize
-  );
-
-  const fileResult = Process('flows.fs.attachment', 'public', relativePath);
-  fileResult.filename = filename;
-
-  return fileResult;
-}
-
 /*
  *退库相关操作
  */
@@ -79,20 +28,21 @@ function createReturnOrder(params) {
     const arrRfids = list.map(item => item.rfid);
     const rfids = arrRfids.join(",");
     console.log("rfids", rfids);
-    // 获取所有耗材库存信息
-    let inventoryItems=[];
-    arrRfids.forEach((rfid) => {
-      const inventory = Process("models.hv3.stock.inventory.Get", {
-        wheres: [
-          { column: "rfid", value: rfid },
-          { column: "status", value: ["inStock", "usedReturn"], op: "in" }
-        ],
-      })[0];
-      if (!inventory) {
+    // 【性能优化】批量获取所有耗材库存信息，替代逐条查询
+    const inventoryItems = Process("models.hv3.stock.inventory.Get", {
+      wheres: [
+        { column: "rfid", value: arrRfids, op: "in" },
+        { column: "status", value: ["inStock", "usedReturn"], op: "in" }
+      ],
+    }) || [];
+    // 构建 rfid -> inventory 映射，用于检查每个RFID是否存在
+    const inventoryMap = new Map(inventoryItems.map(item => [item.rfid, item]));
+    // 检查是否所有RFID都有对应的库存记录
+    for (const rfid of arrRfids) {
+      if (!inventoryMap.has(rfid)) {
         throw new Error(`耗材 ${rfid} 不存在或状态不允许退库，仅支持 inStock/usedReturn`);
       }
-      inventoryItems.push(inventory);
-    });
+    }
 
     console.log("inventoryItems", inventoryItems);
     if (inventoryItems.length !== list.length) {
@@ -125,53 +75,93 @@ function createReturnOrder(params) {
     }
     const _map = (result && result.data && result.data.detailIdsByRfid) ? result.data.detailIdsByRfid : {};
 
-    // 归档 + 账本 + 删除库存
-    inventoryItems.forEach((item) => {
-      try {
-        // 写入归档快照
-          const fromLoc = Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null;
-          const toLoc = (target_location_id != null && String(target_location_id).trim().length > 0)
-            ? Number(target_location_id)
-            : fromLoc;
+    // 【性能优化】归档 + 账本 + 删除库存 - 批量处理替代逐条操作
+    try {
+      const currentTime = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
-          Process('models.hv3.stock.inventory_archive.Create', {
-            rfid: item.rfid,
-            name: item.name || '',
-            code: item.code || '',
-            batch: item.batch || '',
-            manufacturer: item.manufacturer || '',
-            brand: item.brand || '',
-            unit: item.unit || '',
-            archived_at: params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone"),
+      // 1. 准备归档数据和movement数据
+      const archiveRecords = [];
+      const movementRecords = [];
+      const inventoryIdsToDelete = [];
+      const logSourceIds = [];
+
+      inventoryItems.forEach((item) => {
+        const fromLoc = Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null;
+        const toLoc = (target_location_id != null && String(target_location_id).trim().length > 0)
+          ? Number(target_location_id)
+          : fromLoc;
+
+        // 归档记录
+        archiveRecords.push({
+          rfid: item.rfid,
+          name: item.name || '',
+          code: item.code || '',
+          batch: item.batch || '',
+          manufacturer: item.manufacturer || '',
+          brand: item.brand || '',
+          unit: item.unit || '',
+          archived_at: currentTime,
           location_from_id: fromLoc,
           location_to_id: toLoc,
           operator_id: Number(userID) || null,
           device_id: null,
           snapshot: JSON.stringify(item)
-          })
-          // 写 movement
-          const _src = _map?.[item.rfid] ? `inbound_and_return_detail&${_map[item.rfid]}` : null;
-          if (_src) {
-            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-            if (existed) return;
-          }
-          Process('models.hv3.stock.stock_movement.Create', {
-            rfid: item.rfid,
-            operation_type: 'ReturnSupplier',
-            status_from: item.status || 'inStock',
-            status_to: 'returnedToSupplier',
-            location_from_id: fromLoc,
-            location_to_id: toLoc,
-            operator_id: Number(userID) || null,
-            device_id: null,
-            log_source_id: _src
-          })
-      } catch (e) {
-        log.Error('退库归档/账本写入失败: %v', e.message)
+        });
+
+        // movement记录
+        const _src = _map?.[item.rfid] ? `inbound_and_return_detail&${_map[item.rfid]}` : null;
+        if (_src) {
+          logSourceIds.push(_src);
+        }
+        movementRecords.push({
+          rfid: item.rfid,
+          operation_type: 'ReturnSupplier',
+          status_from: item.status || 'inStock',
+          status_to: 'returnedToSupplier',
+          location_from_id: fromLoc,
+          location_to_id: toLoc,
+          operator_id: Number(userID) || null,
+          device_id: null,
+          log_source_id: _src
+        });
+
+        inventoryIdsToDelete.push(item.id);
+      });
+
+      // 2. 批量插入归档记录
+      if (archiveRecords.length > 0) {
+        const { columns: archiveCols, values: archiveVals } = Process('utils.arr.split', archiveRecords);
+        Process('models.hv3.stock.inventory_archive.Insert', archiveCols, archiveVals);
       }
-      // 删除库存记录
-      Process("models.hv3.stock.inventory.Destroy", item.id);
-    });
+
+      // 3. 批量查重movement（一次性获取所有已存在的log_source_id）
+      let existingLogSourceIds = new Set();
+      if (logSourceIds.length > 0) {
+        const existingMovements = Process('models.hv3.stock.stock_movement.Get', {
+          select: ['log_source_id'],
+          wheres: [{ column: 'log_source_id', value: logSourceIds, op: 'in' }]
+        }) || [];
+        existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
+      }
+
+      // 4. 过滤掉已存在的movement，批量插入新的
+      const newMovements = movementRecords.filter(m =>
+        !m.log_source_id || !existingLogSourceIds.has(m.log_source_id)
+      );
+      if (newMovements.length > 0) {
+        const { columns: moveCols, values: moveVals } = Process('utils.arr.split', newMovements);
+        Process('models.hv3.stock.stock_movement.Insert', moveCols, moveVals);
+      }
+
+      // 5. 批量删除库存记录
+      if (inventoryIdsToDelete.length > 0) {
+        Process('models.hv3.stock.inventory.DeleteWhere', {
+          wheres: [{ column: 'id', value: inventoryIdsToDelete, op: 'in' }]
+        });
+      }
+    } catch (e) {
+      log.Error('退库归档/账本批量写入失败: %v', e.message);
+    }
 
     //向spd提交无单退库记录（根据业务策略关闭）
     if (type != "hasOrder") {
@@ -522,24 +512,6 @@ function buildTakeOrderQuery(params) {
   }
 
   return query;
-}
-
-// 导出取用记录列表为 Excel
-function exportTakeOrder(params) {
-  try {
-    const query = buildTakeOrderQuery(params || {});
-
-    return exportTableExcel(
-      "hv3.log.take_and_return",
-      query,
-      "取用记录",
-      50000,
-      2000
-    );
-  } catch (e) {
-    log.Error("%v", "导出取用记录失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
-  }
 }
 
 /** 根据ID 获取取用详情

@@ -16,7 +16,17 @@
     { "label": "目标位置", "name": "location_to_id", "type": "integer", "nullable": true },
     { "label": "操作人", "name": "operator_id", "type": "integer", "index": true, "nullable": true },
     { "label": "设备ID", "name": "device_id", "type": "string", "length": 255, "nullable": true },
-    { "label": "来源日志ID", "name": "log_source_id", "type": "string", "length": 255, "nullable": true }
+    { "label": "来源日志ID", "name": "log_source_id", "type": "string", "length": 255, "nullable": true, "index": true }
+  ],
+  "indexes": [
+    {
+      "name": "idx_movement_created_at",
+      "columns": ["created_at"]
+    },
+    {
+      "name": "idx_movement_rfid_operation",
+      "columns": ["rfid", "operation_type"]
+    }
   ],
   "option": { "timestamps": true }
 }
