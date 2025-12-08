@@ -17,6 +17,27 @@ function generateTaskId() {
 }
 
 /**
+ * 统计盘点明细行数量。
+ * 说明：当前 Yao 版本未提供 models.count Handler，这里统一用 Get + rows.length 实现，
+ * 避免每处自己拼 Count 调用导致兼容性问题。
+ */
+function countInventoryTaskDetails(wheres) {
+  try {
+    const rows =
+      Process("models.hv3.stock.inventory_task_detail.Get", {
+        select: ["id"],
+        wheres: wheres || [],
+        // 单任务明细量有限，这里用较大上限兜底
+        limit: 1000000,
+      }) || [];
+    return rows.length;
+  } catch (e) {
+    log.Error("%v", "countInventoryTaskDetails 统计失败:" + e.message);
+    return 0;
+  }
+}
+
+/**
  * 创建盘点任务并生成明细快照
  * payload: {
  *   taskName: string,
@@ -411,7 +432,55 @@ function startTask(payload) {
 function toReviewTask(payload) {
   try {
     const { taskId } = payload || {};
+    if (!taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "taskId 不能为空"
+      );
+    }
+
+    // 状态切换：running -> review
     changeStatus(taskId, ["running"], "review");
+
+    const now = Process(
+      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
+    );
+
+    // 在结束采集进入复核时，将“未扫的计划内标签”统一标记为缺失(missingData)：
+    // 条件：
+    //  - 属于当前任务 taskId
+    //  - 有快照(snapshotStatus NOT NULL)，即计划内
+    //  - scanStatus != 'scanned'（包含 notScanned 或 NULL）
+    //  - 当前 checkStatus 为空，避免覆盖已手工标记
+    try {
+      Process(
+        "models.hv3.stock.inventory_task_detail.UpdateWhere",
+        {
+          wheres: [
+            { column: "taskId", value: taskId },
+            { column: "snapshotStatus", op: "notnull" },
+            { column: "scanStatus", value: "scanned", op: "ne" },
+            { column: "checkStatus", op: "null" },
+          ],
+        },
+        {
+          checkStatus: "missingData",
+          updated_at: now,
+        }
+      );
+    } catch (e) {
+      log.Error("%v", "标记未盘为缺失失败:" + e.message);
+    }
+
+    // 进入复核后，按最新明细重新统计一次任务汇总（保持头表与明细一致）
+    try {
+      Process("scripts.hv3.stock.inventory_task.rebuildStatsForTask", taskId);
+    } catch (e) {
+      log.Error("%v", "复核阶段重算任务统计失败:" + e.message);
+    }
+
     return Process(
       "scripts.return.Success",
       null,
@@ -762,13 +831,64 @@ function getTaskDetail(
       ps = total;
     }
 
-    // 简单汇总：使用任务头上的统计字段
+    // 汇总统计：
+    // 优先使用任务头上的统计字段；当头表字段缺失或为 0 时，回退到明细表实时统计，
+    // 避免出现“明细已盘但汇总始终为 0”的情况。
+    let plannedCount = Number(task.plannedCount || 0);
+    let scannedCount = Number(task.scannedCount || 0);
+    let normalCount = Number(task.normalCount || 0);
+    let missingCount = Number(task.missingCount || 0);
+    let surplusCount = Number(task.surplusCount || 0);
+
+    try {
+      const needRecalcPlanned = !plannedCount || plannedCount < 0;
+      const needRecalcScanned = !scannedCount || scannedCount < 0;
+      const needRecalcNormal = !normalCount || normalCount < 0;
+      const needRecalcSurplus = surplusCount < 0;
+
+      if (needRecalcPlanned) {
+        plannedCount = countInventoryTaskDetails([
+          { column: "taskId", value: taskId },
+          { column: "snapshotStatus", op: "notnull" },
+        ]);
+      }
+
+      if (needRecalcScanned) {
+        // Web 端期望“已盘数量” = 所有 scanStatus=scanned 的唯一码数量（含盈余）
+        scannedCount = countInventoryTaskDetails([
+          { column: "taskId", value: taskId },
+          { column: "scanStatus", value: "scanned" },
+        ]);
+      }
+
+      if (needRecalcNormal) {
+        normalCount = countInventoryTaskDetails([
+          { column: "taskId", value: taskId },
+          { column: "snapshotStatus", op: "notnull" },
+          { column: "checkStatus", value: "normal" },
+        ]);
+      }
+
+      if (needRecalcSurplus) {
+        surplusCount = countInventoryTaskDetails([
+          { column: "taskId", value: taskId },
+          { column: "snapshotStatus", op: "null" },
+          { column: "checkStatus", value: "overData" },
+        ]);
+      }
+    } catch (e) {
+      log.Error("%v", "重新统计盘点任务汇总失败:" + e.message);
+    }
+
+    // 缺失数量 = 计划内未正常的数量
+    missingCount = plannedCount > normalCount ? plannedCount - normalCount : 0;
+
     const summary = {
-      plannedCount: task.plannedCount || 0,
-      scannedCount: task.scannedCount || 0,
-      normalCount: task.normalCount || 0,
-      missingCount: task.missingCount || 0,
-      surplusCount: task.surplusCount || 0,
+      plannedCount,
+      scannedCount,
+      normalCount,
+      missingCount,
+      surplusCount,
     };
 
     return Process(
@@ -986,49 +1106,45 @@ function submitScanBatch(payload) {
 
     // 统计刷新：
     //  plannedCount：使用任务头上已有值（创建时确定，不含盈余行）
-    //  scannedCount：快照行(scanStatus=scanned)数量
-    //  normalCount：快照行(checkStatus=normal)数量
+    //                若头表异常(<=0)，则以快照行总数为准
+    //  scannedCount：所有 scanStatus=scanned 的唯一码总数（含盈余行）
+    //                ——与 PDA 累计提交的唯一码数量保持一致
+    //  normalCount：快照行(checkStatus=normal)数量（等价于“计划内已盘且正常”的数量）
     //  surplusCount：盈余行(snapshotStatus IS NULL AND checkStatus=overData)数量
-    //  missingCount：plannedCount - normalCount
+    //  missingCount：plannedCount - normalCount（计划内未正常的数量）
     let plannedCount = Number(task.plannedCount || 0);
     let scannedCount = 0;
     let normalCount = 0;
     let surplusCount = 0;
     try {
-      scannedCount =
-        Process("models.hv3.stock.inventory_task_detail.Count", {
-          wheres: [
-            { column: "taskId", value: taskId },
-            { column: "snapshotStatus", op: "notnull" },
-            { column: "scanStatus", value: "scanned" },
-          ],
-        }) || 0;
-      normalCount =
-        Process("models.hv3.stock.inventory_task_detail.Count", {
-          wheres: [
-            { column: "taskId", value: taskId },
-            { column: "snapshotStatus", op: "notnull" },
-            { column: "checkStatus", value: "normal" },
-          ],
-        }) || 0;
-      surplusCount =
-        Process("models.hv3.stock.inventory_task_detail.Count", {
-          wheres: [
-            { column: "taskId", value: taskId },
-            { column: "snapshotStatus", op: "null" },
-            { column: "checkStatus", value: "overData" },
-          ],
-        }) || 0;
+      // 计划内已扫描 + 正常数量：仅统计快照行
+      const scannedPlanned = countInventoryTaskDetails([
+        { column: "taskId", value: taskId },
+        { column: "snapshotStatus", op: "notnull" },
+        { column: "scanStatus", value: "scanned" },
+      ]);
+      normalCount = countInventoryTaskDetails([
+        { column: "taskId", value: taskId },
+        { column: "snapshotStatus", op: "notnull" },
+        { column: "checkStatus", value: "normal" },
+      ]);
+      surplusCount = countInventoryTaskDetails([
+        { column: "taskId", value: taskId },
+        { column: "snapshotStatus", op: "null" },
+        { column: "checkStatus", value: "overData" },
+      ]);
       if (!plannedCount || plannedCount < 0) {
         // 若任务头上 plannedCount 异常，则以快照行总数为准
-        plannedCount =
-          Process("models.hv3.stock.inventory_task_detail.Count", {
-            wheres: [
-              { column: "taskId", value: taskId },
-              { column: "snapshotStatus", op: "notnull" },
-            ],
-          }) || 0;
+        plannedCount = countInventoryTaskDetails([
+          { column: "taskId", value: taskId },
+          { column: "snapshotStatus", op: "notnull" },
+        ]);
       }
+      // 所有已扫描唯一码数量（含盈余）：与 PDA 提交记录保持一致
+      scannedCount = countInventoryTaskDetails([
+        { column: "taskId", value: taskId },
+        { column: "scanStatus", value: "scanned" },
+      ]) || scannedPlanned;
     } catch (e) {
       log.Error("%v", "统计盘点任务明细失败:" + e.message);
     }
@@ -1231,6 +1347,96 @@ function markDiff(payload) {
     );
   } catch (e) {
     log.Error("%v", "标记盘点差异失败:" + e.message);
+    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+  }
+}
+
+/**
+ * 工具函数：按明细重建单个盘点任务的统计字段。
+ * 用途：修复历史任务统计不一致问题，可通过
+ *   yao run scripts.hv3.stock.inventory_task.rebuildStatsForTask 'PD20251208131543'
+ * 的方式单任务执行。
+ */
+function rebuildStatsForTask(taskId) {
+  try {
+    if (!taskId) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        400,
+        "taskId 不能为空"
+      );
+    }
+
+    const tasks =
+      Process("models.hv3.stock.inventory_task.Get", {
+        wheres: [{ column: "taskId", value: taskId }],
+        limit: 1,
+      }) || [];
+    if (!tasks || tasks.length === 0) {
+      return Process(
+        "scripts.return.Error",
+        null,
+        404,
+        "盘点任务不存在"
+      );
+    }
+
+    const plannedCount = countInventoryTaskDetails([
+      { column: "taskId", value: taskId },
+      { column: "snapshotStatus", op: "notnull" },
+    ]);
+    const scannedCount = countInventoryTaskDetails([
+      { column: "taskId", value: taskId },
+      { column: "scanStatus", value: "scanned" },
+    ]);
+    const normalCount = countInventoryTaskDetails([
+      { column: "taskId", value: taskId },
+      { column: "snapshotStatus", op: "notnull" },
+      { column: "checkStatus", value: "normal" },
+    ]);
+    const surplusCount = countInventoryTaskDetails([
+      { column: "taskId", value: taskId },
+      { column: "snapshotStatus", op: "null" },
+      { column: "checkStatus", value: "overData" },
+    ]);
+    const missingCount =
+      plannedCount > normalCount ? plannedCount - normalCount : 0;
+
+    const now = Process(
+      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
+    );
+    try {
+      Process(
+        "models.hv3.stock.inventory_task.UpdateWhere",
+        { wheres: [{ column: "taskId", value: taskId }] },
+        {
+          plannedCount,
+          scannedCount,
+          normalCount,
+          missingCount,
+          surplusCount,
+          updated_at: now,
+        }
+      );
+    } catch (e) {
+      log.Error("%v", "重建盘点任务统计失败:" + e.message);
+    }
+
+    return Process(
+      "scripts.return.Success",
+      {
+        taskId,
+        plannedCount,
+        scannedCount,
+        normalCount,
+        missingCount,
+        surplusCount,
+      },
+      "重算盘点任务统计成功"
+    );
+  } catch (e) {
+    log.Error("%v", "重建盘点任务统计异常:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
