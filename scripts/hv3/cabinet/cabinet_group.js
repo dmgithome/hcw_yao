@@ -124,7 +124,7 @@ function getCabinetGroupAndDepartment() {
     ); // 假设ID为1，根据实际情况调整
 
     if (cabinetGroupInfo.length === 0) {
-      return Process("scripts.return.Success", "暂无货柜组信息", "请求成功"); // 返回空数组
+      return Process("scripts.return.Success", null, "暂无货柜组信息");
     }
 
     return Process("scripts.return.Success", cabinetGroupInfo[0], "请求成功");
@@ -143,7 +143,7 @@ function getCabinetGroupList() {
       {}
     );
     if (cabinetGroupInfo.length === 0) {
-      return Process("scripts.return.Success", "暂无货柜组信息", "请求成功"); // 返回空数组
+      return Process("scripts.return.Success", null, "暂无货柜组信息");
     }
 
     return Process("scripts.return.Success", cabinetGroupInfo[0], "请求成功");
