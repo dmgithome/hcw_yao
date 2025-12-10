@@ -13,8 +13,10 @@
  * 说明：
  * - 这里只负责补齐单条入库请求中的 items 字段，不做持久化；
  * - manufacturer / brand / unit 只能来自字典或 SPD，不允许用其它兜底逻辑。
+ * @param {Array} rawItems 入库明细
+ * @param {number|string} bindingId SmartCabinetBinding.id，表示选中的SPD仓库
  */
-function enrichInboundItemsWithDictAndSpd(rawItems) {
+function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new Error("请传入有效的耗材清单");
   }
@@ -87,7 +89,7 @@ function enrichInboundItemsWithDictAndSpd(rawItems) {
     const rfidsStr = rfids.join(",");
     let spdRes = null;
     try {
-      spdRes = Process("scripts.hv3.spd.spd.queryStock", rfidsStr);
+      spdRes = Process("scripts.hv3.spd.spd.queryStock", rfidsStr, bindingId || null);
     } catch (e) {
       throw new Error("SPD 查询失败:" + e.message);
     }
@@ -172,7 +174,7 @@ function ensureCenterLocation(target_location_id) {
  */
 function hasOrderAddStock(params) {
   try {
-    const { userID, type, items, target_location_id } = params;
+    const { userID, type, items, target_location_id, bindingId } = params;
 
     // 参数校验增强
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -198,6 +200,11 @@ function hasOrderAddStock(params) {
       ensureCenterLocation(target_location_id);
     } catch (e) {
       return Process("scripts.return.Error", null, 400, e.message);
+    }
+
+    // SPD仓库(bindingId)必填校验
+    if (!bindingId) {
+      return Process("scripts.return.Error", null, 400, "请选择SPD仓库(bindingId不能为空)");
     }
 
     let userName = "";
@@ -229,7 +236,7 @@ function hasOrderAddStock(params) {
     // 统一字段补齐：字典优先，其次 SPD，彻底丢弃前端传入的厂家/品牌/单位兜底
     let enrichedItems = [];
     try {
-      enrichedItems = enrichInboundItemsWithDictAndSpd(items);
+      enrichedItems = enrichInboundItemsWithDictAndSpd(items, bindingId);
     } catch (e) {
       return Process("scripts.return.Error", null, 400, e.message || "入库明细补齐失败");
     }
@@ -289,19 +296,19 @@ function hasOrderAddStock(params) {
           status: "inStock",
           current_location_id: Number(target_location_id),
           expiryStatus: "normal",
-          cabinetID: item.cabinetID,
+          cabinetID: Number(bindingId),  // 使用bindingId（SmartCabinetBinding.id）作为SPD仓标识
         });
         if (type === "hasOrder") {
           pendingOrderRfids.push(item.rfid);
         }
       }
 
-      // 统一处理成功项分类
-      if (successItems[item.cabinetID]) {
-        successItems[item.cabinetID].list.push(item);
+      // 统一处理成功项分类（按SPD仓bindingId分组）
+      if (successItems[bindingId]) {
+        successItems[bindingId].list.push(item);
       } else {
-        successItems[item.cabinetID] = {
-          cabinetID: item.cabinetID,
+        successItems[bindingId] = {
+          cabinetID: Number(bindingId),
           list: [item],
         };
       }
@@ -315,9 +322,8 @@ function hasOrderAddStock(params) {
     try {
       const classified = Object.values(successItems);
       const updateRfids = itemsToUpdate.map(item => item.rfid);
-      const firstCabinetID = (enrichedItems && enrichedItems[0] && enrichedItems[0].cabinetID)
-        ? enrichedItems[0].cabinetID
-        : null;
+      // 使用bindingId作为SPD仓标识
+      const firstCabinetID = Number(bindingId) || null;
 
       Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
         itemsToInsert,
@@ -499,7 +505,7 @@ function classifyByCabinet(items) {
 // 无单入库需要判断当前系统设置的入库方式是无单入库还是有单入库
 // 无单入库 - 参数是新入库的耗材信息 queryStock
 function noOrderAddStock(params) {
-  let { userID, type, items, target_location_id } = params;
+  let { userID, type, items, target_location_id, bindingId } = params;
   // 判断当前系统设置的入库方式是无单入库还是有单入库，是否与入参的type一致
   let systemConfig = Process("models.hv3.setting.business.Get", {
     select: ["onShelfInboundMethod"],
@@ -543,8 +549,8 @@ function noOrderAddStock(params) {
     // 将codeList拼接成逗号分隔字符串
     const rfids = item.codeList.join(",");
     try {
-      // 调用SPD接口查询库存信息
-      const result = Process("scripts.hv3.spd.spd.queryStock", rfids);
+      // 调用SPD接口查询库存信息（指定SPD仓库）
+      const result = Process("scripts.hv3.spd.spd.queryStock", rfids, bindingId || null);
       if (result.status === 200) {
         // 保存到库存表，添加货柜ID
         result.data.items.forEach((stock) => {
@@ -688,7 +694,7 @@ function noOrderAddStock(params) {
 // 需要盘点到一个标签，调用一次接口，从待上架订单中获取到这个标签的信息，然后返回给前端
 
 // 根据耗材唯一码获取耗材信息
-function getSingleStockByRfid(rfid) {
+function getSingleStockByRfid(rfid, bindingId) {
   try {
     if (!rfid) {
       return Process(
@@ -711,8 +717,8 @@ function getSingleStockByRfid(rfid) {
         "查询库存信息成功"
       );
     }
-    // 从spd 获取
-    const result = Process("scripts.hv3.spd.spd.queryStock", rfid);
+    // 从spd 获取：若传入bindingId则使用指定SPD仓库，否则兼容旧逻辑
+    const result = Process("scripts.hv3.spd.spd.queryStock", rfid, bindingId || null);
     if (result.status === 200) {
       return Process("scripts.return.Success", result.data, "查询库存信息成功");
     } else {

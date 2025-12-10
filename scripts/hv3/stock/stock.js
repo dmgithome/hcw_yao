@@ -1805,9 +1805,18 @@ function handleOverTakeBySpecifyCabinet(params) {
       const fromLoc = fromLocationMap.has(rfid) ? fromLocationMap.get(rfid) : null;
       let toLoc = null;
 
-      // 归还场景：目标地点严格按最近一次取用记录的来源地点反推
+      // 归还场景：目标地点优先按最近一次取用记录的来源地点反推
       if (suggestedReturnMap.has(rfid)) {
         toLoc = Number(suggestedReturnMap.get(rfid));
+      }
+
+      // 【Fallback】如果查不到 Take 记录，使用当前 current_location_id
+      // 适用场景：usedReturn 状态耗材可能没有 Take 记录（直接消耗后退回）
+      if (!Number.isFinite(toLoc) || toLoc <= 0) {
+        if (fromLoc != null && Number.isFinite(Number(fromLoc)) && Number(fromLoc) > 0) {
+          toLoc = Number(fromLoc);
+          log.Info("%v", "归还明细使用 fallback 位置: rfid=" + rfid + ", toLoc=" + toLoc);
+        }
       }
 
       if (!Number.isFinite(toLoc) || toLoc <= 0) {

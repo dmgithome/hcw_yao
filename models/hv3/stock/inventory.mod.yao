@@ -119,10 +119,10 @@
       "nullable": false
     },
     {
-      "label": "货柜ID",
+      "label": "SPD仓库ID",
       "name": "cabinetID",
       "type": "integer",
-      "comment": "*外键，关联货柜表",
+      "comment": "外键，关联SmartCabinetBinding表(SPD仓库绑定)",
       "index": true
     },
      {
@@ -153,15 +153,17 @@
     }
   ],
   "relations": {
-    "cabinet": {
+    "spdBinding": {
       "type": "hasOne",
-      "model": "hv3.cabinet.cabinet",
+      "model": "hv3.cabinet.smart_cabinet_bind",
       "foreign": "cabinetID",
       "key": "id",
       "query": {
         "select": [
           "id",
-          "name"
+          "rpId",
+          "rpName",
+          "groupType"
         ]
       }
     },

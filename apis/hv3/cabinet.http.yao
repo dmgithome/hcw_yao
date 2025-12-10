@@ -127,6 +127,33 @@
                 "type":"application/json"
             }
        },
-        
+       {
+            "label": "创建货柜组",
+            "method": "POST",
+            "path": "/createCabinetGroup",
+            "description": "创建新的货柜组",
+            "process": "scripts.hv3.cabinet.cabinet_group.createCabinetGroup",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "删除货柜组",
+            "method": "GET",
+            "path": "/deleteCabinetGroup",
+            "description": "根据ID删除货柜组",
+            "process": "scripts.hv3.cabinet.cabinet_group.deleteCabinetGroup",
+            "in": [
+                "$query.id"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
     ]
 }

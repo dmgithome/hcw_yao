@@ -152,7 +152,8 @@
       "description": "根据唯一码查询耗材信息",
       "process": "scripts.hv3.stock.inbound.getSingleStockByRfid",
       "in": [
-        "$query.rfid"
+        "$query.rfid",
+        "$query.bindingId"
       ],
       "out": {
         "status": 200,

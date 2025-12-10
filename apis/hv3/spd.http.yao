@@ -56,7 +56,34 @@
             "description": "根据唯一码查询耗材信息",
             "process": "scripts.hv3.spd.spd.queryStock",
             "in": [
-                "$payload.rfids"
+                "$payload.rfids",
+                "$payload.bindingId"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取耗材屋SPD仓库列表",
+            "method": "GET",
+            "path": "/repositories",
+            "description": "获取当前配置的SPD仓库（货柜组绑定信息）列表",
+            "process": "scripts.hv3.cabinet.cabinet_group.getSpdRepositories",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "强制解绑仓库",
+            "method": "POST",
+            "path": "/forceUnbindRepository",
+            "description": "强制解绑仓库（不依赖本地绑定记录），用于处理本地数据还原后SPD仍保持绑定状态的情况",
+            "process": "scripts.hv3.spd.spd.forceUnbindRepository",
+            "in": [
+                "$payload.rpId"
             ],
             "out": {
                 "status": 200,

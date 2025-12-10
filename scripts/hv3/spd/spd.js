@@ -186,12 +186,80 @@ function unbindRepository(sdCode) {
   }
 }
 
+/**
+ * 强制解绑仓库（不依赖本地绑定记录）
+ * 用于处理本地数据还原后，SPD系统仍保持绑定状态的情况
+ * @param {string|number} rpId - 仓库ID（同时作为sdCode）
+ * @returns
+ */
+function forceUnbindRepository(rpId) {
+  log.Info("开始强制解绑仓库, rpId:", rpId);
+
+  try {
+    const [type, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "解绑仓库");
+    if (!status) {
+      throw new Error("解绑仓库接口未配置或未启用");
+    }
+    if (url === "") {
+      return Process("scripts.return.Error", null, 400, "未找到spd地址,请检查是否添加spd服务器地址");
+    }
+
+    let unbindRs = null;
+    const sdCode = String(rpId);
+
+    if (type === 1) {
+      // 第三方接口
+      const payload = { sdCode, id: Number(rpId) };
+      unbindRs = SpdhttpPost2(payload, url);
+      log.Info("第三方强制解绑结果:", unbindRs);
+    } else {
+      unbindRs = SpdhttpGet(url + "?sdCode=" + sdCode);
+      log.Info("本地强制解绑结果:", unbindRs);
+    }
+
+    if ((unbindRs.code && unbindRs.code === 200) || unbindRs.success || (unbindRs.status && unbindRs.status === 200)) {
+      log.Info("强制解绑仓库成功");
+      return Process("scripts.return.Success", null, "强制解绑仓库成功");
+    } else {
+      log.Error("强制解绑仓库失败:" + unbindRs?.message);
+      return Process("scripts.return.Error", null, 400, "强制解绑仓库失败:" + (unbindRs?.message || "未知错误"));
+    }
+  } catch (error) {
+    log.Error("强制解绑仓库失败:%v", error);
+    return Process("scripts.return.Error", null, 400, "强制解绑仓库失败:" + error.message);
+  }
+}
+
+// 内部工具：根据 bindingId（SmartCabinetBinding.id）获取绑定信息，若未传则兼容旧逻辑取第一条
+function getBindingInfo(bindingId) {
+  let deviceInfo = null;
+  if (bindingId) {
+    try {
+      deviceInfo = Process("models.hv3.cabinet.smart_cabinet_bind.Find", Number(bindingId), {});
+    } catch (e) {
+      deviceInfo = null;
+    }
+    if (!deviceInfo) {
+      throw new Error("未找到指定的SPD仓库绑定配置，请检查货柜组维护");
+    }
+  } else {
+    // 兼容旧行为：未显式指定时，仍然取第一条绑定记录
+    const list = Process("models.hv3.cabinet.smart_cabinet_bind.Get", {}) || [];
+    deviceInfo = list[0];
+    if (!deviceInfo) {
+      throw new Error("请先在货柜组维护中绑定SPD仓库");
+    }
+  }
+  return deviceInfo;
+}
+
 // 根据院内码获取耗材信息
 /*
  * @param {*} rfids //院内码
+ * @param {*} bindingId // SmartCabinetBinding.id，表示选中的SPD仓库
  * @returns
  */
-function queryStock(rfids) {
+function queryStock(rfids, bindingId) {
   try {
     const [type, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "唯一码查询");
 
@@ -223,10 +291,10 @@ function queryStock(rfids) {
     let res = null;
     if (type == 0) {
       // 诺普
-      res = queryStockByNop(rfids, url);
+      res = queryStockByNop(rfids, url, bindingId);
     } else {
       // 第三方
-      res = queryStockByThird(rfids, url);
+      res = queryStockByThird(rfids, url, bindingId);
     }
     if (res.code === 200 || res.success) {
       log.Info("院内码获取耗材信息成功");
@@ -256,18 +324,13 @@ function queryStock(rfids) {
  * 
  * @param {string} rfids 院内码
  * @param {string} url 请求地址
+ * @param {number|string} bindingId SmartCabinetBinding.id
  * @returns 
  */
-function queryStockByNop(rfids, url) {
+function queryStockByNop(rfids, url, bindingId) {
   try {
-    // 获取设备唯一编码
-    const deviceInfo = Process(
-      "models.hv3.cabinet.smart_cabinet_bind.Get",
-      {}
-    )[0];
-    if (!deviceInfo) {
-      throw new Error("请先添加货柜组");
-    }
+    // 获取绑定的SPD仓库信息
+    const deviceInfo = getBindingInfo(bindingId);
     const sn = deviceInfo.rpId ? String(parseInt(deviceInfo.rpId, 10)) : ""; // sdCode统一使用rpId，转为整数字符串
     const groupType = deviceInfo.groupType || "";
     if (sn == "") {
@@ -303,17 +366,12 @@ function queryStockByNop(rfids, url) {
  *
  * @param {string} rfids 院内码
  * @param {string} url 请求地址
+ * @param {number|string} bindingId SmartCabinetBinding.id
  * @returns
  */
-function queryStockByThird(rfids, url) {
+function queryStockByThird(rfids, url, bindingId) {
   try {
-    const deviceInfo = Process(
-      "models.hv3.cabinet.smart_cabinet_bind.Get",
-      {}
-    )[0];
-    if (!deviceInfo) {
-      throw new Error("请先添加货柜组");
-    }
+    const deviceInfo = getBindingInfo(bindingId);
     const sdCode = deviceInfo.rpId ? String(parseInt(deviceInfo.rpId, 10)) : ""; // sdCode统一使用rpId，转为整数字符串
     if (sdCode == "") {
       throw new Error("请先绑定仓库，并设置设备唯一码(rpId)");
