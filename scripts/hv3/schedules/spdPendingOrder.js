@@ -161,7 +161,9 @@ function TxApplyPendingInbound(payload) {
         productionDate: row.productionDate || null,
         expiryDate: row.expiryDate || null,
         type: "pending",
-        consumePermission: row.consumePermission || null
+        consumePermission: row.consumePermission || null,
+        rpNameTo: row.rpNameTo || null,
+        rpCodeTo: row.rpCodeTo || null
       };
       Process("models.hv3.stock.pending_inbound_order.Create", data);
     } catch (e) {
