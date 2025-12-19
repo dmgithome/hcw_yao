@@ -119,7 +119,23 @@
       "type": "json",
       "comment": "保存用户ID，以逗号做间隔",
       "nullable": true
-  }
+    },
+    {
+      "label": "SPD仓库名称",
+      "name": "rpNameTo",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "comment": "SPD目标仓库名称（如：手术室、麻醉等）"
+    },
+    {
+      "label": "SPD仓库编码",
+      "name": "rpCodeTo",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "comment": "SPD目标仓库编码"
+    }
   ],
   "indexes": [
     {

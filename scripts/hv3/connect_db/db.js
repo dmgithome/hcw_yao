@@ -7,7 +7,7 @@ function getPendingInboundOrder(beginDate) {
     const _data = query.Get({
       sql: {
         // 返回事件时间，统一下游处理
-        stmt: "SELECT CODE AS code,NAME AS name,rfid,BATCH AS batch,EXPIRY_DATE AS  expiryDate, PRODUCTION_DATE AS productionDate, ORDER_CODE AS orderNo, NUM AS quantity,UNIT AS unit,SPEC AS  spec, CREATE_DATE as eventTime FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ?",
+        stmt: "SELECT CODE AS code,NAME AS name,rfid,BATCH AS batch,EXPIRY_DATE AS  expiryDate, PRODUCTION_DATE AS productionDate, ORDER_CODE AS orderNo, NUM AS quantity,UNIT AS unit,SPEC AS  spec, CREATE_DATE as eventTime, RP_NAME_TO AS rpNameTo, RP_CODE_TO AS rpCodeTo FROM spd_view_in_order_forhcw WHERE CREATE_DATE > ?",
         args: [beginDate],
       },
     });

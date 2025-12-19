@@ -342,7 +342,9 @@ function processItemData(item) {
     productionDate: formatDate(item.productionDate),
     expiryDate: formatDate(item.expiryDate),
     type: "pending",
-    consumePermission: item.consumePermission || null
+    consumePermission: item.consumePermission || null,
+    rpNameTo: item.rpNameTo || null,
+    rpCodeTo: item.rpCodeTo || null
   };
 }
 
@@ -482,6 +484,8 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
         orderNo: orderNo,
         number: summary.total || 0,
         shelfedNumber: summary.completed || 0,
+        rpNameTo: item.rpNameTo || null,  // SPD仓库名称（同一订单内相同）
+        rpCodeTo: item.rpCodeTo || null,  // SPD仓库编码（同一订单内相同）
         children: new Map()
       });
     }
@@ -532,6 +536,8 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
       orderNo: order.orderNo,
       number: order.number,
       shelfedNumber: order.shelfedNumber,
+      rpNameTo: order.rpNameTo,  // SPD仓库名称
+      rpCodeTo: order.rpCodeTo,  // SPD仓库编码
       children: childrenArray
     });
   }
