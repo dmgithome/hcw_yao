@@ -28,7 +28,7 @@ async function main() {
       switch (name) {
         case 'models.hv3.setting.system.Get': return [{ consumeRecord: 1 }]
         case 'models.hv3.setting.sysconfig.Get': return [{ id: 1, value: '2025-11-06 08:00:00' }]
-        case 'scripts.hv3.interface.getSpdUrlByName': return [0, true, '']
+        case 'scripts.hv3.interface.getSpdUrlByName': return [true, '']
         case 'scripts.hv3.connect_db.db.getConsumableLog': return logs
         case 'models.hv3.log.consumable_log.Get': return []
         case 'models.hv3.stock.inventory.Get': return inventories

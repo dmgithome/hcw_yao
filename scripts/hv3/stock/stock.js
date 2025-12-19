@@ -1016,10 +1016,16 @@ function stockCheck(params) {
  * 获取出入台账：按 RFID + 时间范围，来源 stock_movement
  * 入参：
  *  - rfid: string (可选)
- *  - startTime: string (YYYY-MM-DD HH:mm:ss) (必填)
- *  - endTime: string (YYYY-MM-DD HH:mm:ss) (必填)
+ *  - code: string (可选：耗材子编码，模糊匹配)
+ *  - name: string (可选：耗材名称，模糊匹配)
+ *  - startTime: string (YYYY-MM-DD HH:mm:ss) (可选：未传时默认最近7天)
+ *  - endTime: string (YYYY-MM-DD HH:mm:ss) (可选：未传时默认最近7天)
  *  - statusList?: string[] (可选：按 status_to in (...) 过滤)
- *  - operationTypes?: string[] (可选)
+ *  - statusFromList?: string[] (可选：按 status_from in (...) 过滤)
+ *  - operationTypes?: string[] (可选：操作类型)
+ *  - locationFromIds?: number[] (可选：来源位置ID列表)
+ *  - locationToIds?: number[] (可选：目标位置ID列表)
+ *  - operatorIds?: number[] (可选：操作人ID列表)
  *  - page?: number (默认 1)
  *  - pagesize?: number (默认 50, 最大 100)
  * 返回：{ page, pagesize, total, items }
@@ -1027,11 +1033,19 @@ function stockCheck(params) {
 function getStockMovementList(params) {
   try {
     const rfid = params?.rfid;
+    const code = params?.code;
+    const name = params?.name;
     let { startTime, endTime } = params || {};
     const statusList = Array.isArray(params?.statusList)
       ? params.statusList.filter((s) => !!s)
       : null; // 按目标状态过滤（status_to in ...）
+    const statusFromList = Array.isArray(params?.statusFromList)
+      ? params.statusFromList.filter((s) => !!s)
+      : null; // 按原状态过滤（status_from in ...）
     const types = Array.isArray(params?.operationTypes) ? params.operationTypes : null;
+    const locationFromIds = Array.isArray(params?.locationFromIds) ? params.locationFromIds : null;
+    const locationToIds = Array.isArray(params?.locationToIds) ? params.locationToIds : null;
+    const operatorIds = Array.isArray(params?.operatorIds) ? params.operatorIds : null;
     let page = parseInt(params?.page || 1, 10);
     let pagesize = parseInt(params?.pagesize || 50, 10);
 
@@ -1070,6 +1084,18 @@ function getStockMovementList(params) {
     if (statusList && statusList.length > 0) {
       wheres.push({ column: 'status_to', op: 'in', value: statusList });
     }
+    if (statusFromList && statusFromList.length > 0) {
+      wheres.push({ column: 'status_from', op: 'in', value: statusFromList });
+    }
+    if (locationFromIds && locationFromIds.length > 0) {
+      wheres.push({ column: 'location_from_id', op: 'in', value: locationFromIds });
+    }
+    if (locationToIds && locationToIds.length > 0) {
+      wheres.push({ column: 'location_to_id', op: 'in', value: locationToIds });
+    }
+    if (operatorIds && operatorIds.length > 0) {
+      wheres.push({ column: 'operator_id', op: 'in', value: operatorIds });
+    }
 
     const query = {
       wheres,
@@ -1080,11 +1106,51 @@ function getStockMovementList(params) {
     };
 
     // 按页查询：Yao 模型 Paginate 入参为 (query, page, pagesize)
-    const pageData = Process('models.hv3.stock.stock_movement.Paginate', query, page, pagesize);
+    let pageData = Process('models.hv3.stock.stock_movement.Paginate', query, page, pagesize);
 
     // 为当前页记录补充耗材基础信息（来自 inventory）
-    const rawItems = Array.isArray(pageData?.data) ? pageData.data : [];
+    let rawItems = Array.isArray(pageData?.data) ? pageData.data : [];
     let items = rawItems;
+
+    // 如果有 code 或 name 筛选，需要先查询符合条件的 rfid 列表
+    if ((code && code.trim()) || (name && name.trim())) {
+      // 查询符合条件的库存记录获取 rfid 列表
+      const invWheres = [];
+      if (code && code.trim()) {
+        invWheres.push({ column: 'code', op: 'match', value: code.trim() });
+      }
+      if (name && name.trim()) {
+        invWheres.push({ column: 'name', op: 'match', value: name.trim() });
+      }
+      const matchedInventory = Process('models.hv3.stock.inventory.Get', {
+        select: ['rfid'],
+        wheres: invWheres,
+        limit: 100000
+      }) || [];
+      const matchedRfids = matchedInventory.map(inv => inv.rfid).filter(r => !!r);
+
+      if (matchedRfids.length === 0) {
+        // 没有匹配的耗材，直接返回空结果
+        return {
+          "code": 0,
+          "message": "ok",
+          "data": {
+            page,
+            pagesize,
+            total: 0,
+            items: []
+          }
+        };
+      }
+
+      // 添加 rfid in 条件重新查询
+      wheres.push({ column: 'rfid', op: 'in', value: matchedRfids });
+      query.wheres = wheres;
+      pageData = Process('models.hv3.stock.stock_movement.Paginate', query, page, pagesize);
+      rawItems = Array.isArray(pageData?.data) ? pageData.data : [];
+      items = rawItems;
+    }
+
     if (rawItems.length > 0) {
       const seen = {};
       const rfids = [];
@@ -1912,10 +1978,19 @@ function handleOverTakeBySpecifyCabinet(params) {
       // 2. 批量查重（一次性获取所有已存在的 log_source_id）
       let existingLogSourceIds = new Set();
       if (logSourceIds.length > 0) {
-        const existingMovements = Process('models.hv3.stock.stock_movement.Get', {
-          select: ['log_source_id'],
-          wheres: [{ column: 'log_source_id', value: logSourceIds, op: 'in' }]
-        }) || [];
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        const existingMovements = [];
+        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
+          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
+          const part = Process('models.hv3.stock.stock_movement.Get', {
+            select: ['log_source_id'],
+            wheres: [{ column: 'log_source_id', value: chunk, op: 'in' }]
+          }) || [];
+          part.forEach((m) => existingMovements.push(m));
+        }
         existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
       }
 
@@ -1925,7 +2000,14 @@ function handleOverTakeBySpecifyCabinet(params) {
       );
       if (newMovements.length > 0) {
         const { columns, values } = Process('utils.arr.split', newMovements);
-        Process('models.hv3.stock.stock_movement.Insert', columns, values);
+        let BATCH_SIZE = 1800;
+        try {
+          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', columns.length, BATCH_SIZE);
+        } catch (e) { }
+        for (let i = 0; i < values.length; i += BATCH_SIZE) {
+          const chunk = values.slice(i, i + BATCH_SIZE);
+          Process('models.hv3.stock.stock_movement.Insert', columns, chunk);
+        }
       }
     } catch (e) {
       log.Error('%v', '取用/归还 movement 写入失败:' + e.message);
@@ -2079,14 +2161,17 @@ function getOvertakeHandle(params) {
     }
     if (params.date && params.date.length === 2) {
       if (params.date[0] && params.date[1]) {
+        // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+        const startTime = params.date[0].includes(' ') ? params.date[0] : `${params.date[0]} 00:00:00`;
+        const endTime = params.date[1].includes(' ') ? params.date[1] : `${params.date[1]} 23:59:59`;
         wheres.push({
           column: "created_at",
-          value: `${params.date[0]} 00:00:00`,
+          value: startTime,
           op: "gt",
         });
         wheres.push({
           column: "created_at",
-          value: `${params.date[1]} 23:59:59`,
+          value: endTime,
           op: "lt",
         });
       }
@@ -2193,15 +2278,18 @@ function getCallInventoryErrorHandle(params) {
     }
     if (params.date && params.date.length === 2) {
       if (params.date[0] && params.date[1]) {
+        // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+        const startTime = params.date[0].includes(' ') ? params.date[0] : `${params.date[0]} 00:00:00`;
+        const endTime = params.date[1].includes(' ') ? params.date[1] : `${params.date[1]} 23:59:59`;
         wheres.push({
           column: "created_at",
-          value: params.date[0] + " 00:00:00",
+          value: startTime,
 
           op: "gt",
         });
         wheres.push({
           column: "created_at",
-          value: params.date[1] + " 23:59:59",
+          value: endTime,
           op: "lt",
         });
       }
@@ -2319,15 +2407,11 @@ function getTakeOrReturnConfirm(params) {
       wheres.push({ column: "confirmTime", op: "notnull" });
     }
     if (params.date?.length === 2) {
-
-      //验证日期格式是否是yyyy-MM-dd,不是则抛出错误
-      if (!isValidDate(params.date[0]) || !isValidDate(params.date[1])) {
-        throw new Error("日期格式错误，请使用 yyyy-MM-dd 格式");
-      }
-      const start = `${params.date[0]} 00:00:00`;
-      const end = `${params.date[1]} 23:59:59`;
-      wheres.push({ column: "confirmTime", value: start, op: "gt" });
-      wheres.push({ column: "confirmTime", value: end, op: "lt" });
+      // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+      const startTime = params.date[0].includes(' ') ? params.date[0] : `${params.date[0]} 00:00:00`;
+      const endTime = params.date[1].includes(' ') ? params.date[1] : `${params.date[1]} 23:59:59`;
+      wheres.push({ column: "confirmTime", value: startTime, op: "gt" });
+      wheres.push({ column: "confirmTime", value: endTime, op: "lt" });
 
     }
     //console.log("wheres:", wheres);

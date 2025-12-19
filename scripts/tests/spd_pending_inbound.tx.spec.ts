@@ -3,9 +3,29 @@ import vm from 'vm'
 
 type AnyObj = Record<string, any>
 
+// utils mock
+const utilsMock = {
+  normalizeTimeString: (s: string) => s ? String(s).substring(0, 19).replace('T', ' ') : s,
+  tsCmp: (a: string, b: string) => a === b ? 0 : (a < b ? -1 : 1),
+  subtractMinutes: (ts: string) => ts,
+  getQueryBegin: (ts: string) => ts,
+  getCursorConfig: () => ({ id: 1, value: '2025-11-06 00:00:00' }),
+  advanceCursor: () => {},
+  getViewBeginTime: () => null,
+}
+
 function loadSpdPendingModule(stubs: AnyObj) {
   const code = readFileSync('scripts/hv3/schedules/spdPendingOrder.js', 'utf8')
-  const sandbox: AnyObj = { console, ...stubs }
+  const originalProcess = stubs.Process
+  const wrappedProcess = (name: string, ...args: any[]) => {
+    if (name === 'scripts.hv3.spd.utils') return utilsMock
+    return originalProcess(name, ...args)
+  }
+  const sandbox: AnyObj = {
+    console,
+    ...stubs,
+    Process: wrappedProcess,
+  }
   vm.createContext(sandbox)
   vm.runInContext(code, sandbox, { filename: 'spdPendingOrder.js' })
   return sandbox
@@ -56,4 +76,3 @@ describe('TxApplyPendingInbound 幂等插入', () => {
     expect(createdKeys.size).toBe(2)
   })
 })
-

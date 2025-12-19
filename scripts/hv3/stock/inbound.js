@@ -253,9 +253,18 @@ function hasOrderAddStock(params) {
     let existingInventoryMap = {};
 
     if (allRfids.length > 0) {
-      const existingInventories = Process("models.hv3.stock.inventory.Get", {
-        wheres: [{ column: "rfid", value: allRfids, op: "in" }]
-      });
+      let IN_BATCH_SIZE = 50000;
+      try {
+        IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+      } catch (e) { IN_BATCH_SIZE = 900; }
+      const existingInventories = [];
+      for (let i = 0; i < allRfids.length; i += IN_BATCH_SIZE) {
+        const chunk = allRfids.slice(i, i + IN_BATCH_SIZE);
+        const part = Process("models.hv3.stock.inventory.Get", {
+          wheres: [{ column: "rfid", value: chunk, op: "in" }]
+        }) || [];
+        part.forEach((inv) => existingInventories.push(inv));
+      }
 
       existingInventories.forEach(inventory => {
         existingInventoryMap[inventory.rfid] = inventory;
@@ -325,6 +334,7 @@ function hasOrderAddStock(params) {
       // 使用bindingId作为SPD仓标识
       const firstCabinetID = Number(bindingId) || null;
 
+      // 事务内只做核心数据操作（inventory + pending_inbound_order）
       Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
         itemsToInsert,
         updateRfids,
@@ -332,9 +342,21 @@ function hasOrderAddStock(params) {
         target_location_id: Number(target_location_id),
         userID,
         type,
-        classified,
         firstCabinetID
       });
+
+      // 事务成功后，在事务外记录日志和 movement（日志失败不影响入库结果）
+      try {
+        _recordInboundLogs({
+          classified,
+          userID,
+          type,
+          target_location_id: Number(target_location_id)
+        });
+      } catch (logError) {
+        log.Error('入库日志记录失败（入库已成功）: %v', logError.message);
+        console.error('入库日志记录失败（入库已成功）:', logError.message);
+      }
     } catch (batchError) {
       console.error("批量操作失败:", batchError.message);
       log.Error("批量操作失败: %v", batchError.message);
@@ -355,7 +377,8 @@ function hasOrderAddStock(params) {
   }
 }
 
-// 事务封装：有单入库核心写入（插入/更新库存 → 更新待上架状态 → 记录主/明细与movement）
+// 事务封装：有单入库核心写入（仅做 inventory + pending_inbound_order 操作）
+// 日志和 movement 记录已移至事务外，避免日志失败导致入库回滚
 function TxHasOrderInbound(payload) {
   const {
     itemsToInsert = [],
@@ -364,14 +387,16 @@ function TxHasOrderInbound(payload) {
     target_location_id,
     userID,
     type,
-    classified = [],
     firstCabinetID = null
   } = payload || {};
 
   // 批量插入新的库存记录
   if (Array.isArray(itemsToInsert) && itemsToInsert.length > 0) {
     const insertColumns = ['rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand', 'manufacturer', 'dictionaryID', 'cabinetID', 'status', 'current_location_id', 'expiryStatus', 'batch', 'expiryDate', 'productionDate'];
-    const BATCH_SIZE = 1800;
+    let BATCH_SIZE = 1800;
+    try {
+      BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', insertColumns.length, BATCH_SIZE);
+    } catch (e) { }
     let totalInserted = 0;
     for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
       const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
@@ -403,33 +428,53 @@ function TxHasOrderInbound(payload) {
 
   // 批量更新现有库存记录
   if (Array.isArray(updateRfids) && updateRfids.length > 0) {
-    Process('models.hv3.stock.inventory.updatewhere',
-      {
-        wheres: [{ column: 'rfid', value: updateRfids, op: 'in' }]
-      },
-      {
-        status: 'inStock',
-        current_location_id: Number(target_location_id)
-      }
-    );
+    let IN_BATCH_SIZE = 50000;
+    try {
+      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+    } catch (e) { IN_BATCH_SIZE = 900; }
+    for (let i = 0; i < updateRfids.length; i += IN_BATCH_SIZE) {
+      const chunk = updateRfids.slice(i, i + IN_BATCH_SIZE);
+      Process('models.hv3.stock.inventory.updatewhere',
+        {
+          wheres: [{ column: 'rfid', value: chunk, op: 'in' }]
+        },
+        {
+          status: 'inStock',
+          current_location_id: Number(target_location_id)
+        }
+      );
+    }
     console.log(`(Tx) 批量更新 ${updateRfids.length} 条库存记录成功`);
   }
 
   // 批量更新 pending_inbound_order 状态（仅 hasOrder）
   if (type === 'hasOrder' && Array.isArray(pendingOrderRfids) && pendingOrderRfids.length > 0) {
-    Process('models.hv3.stock.pending_inbound_order.updatewhere',
-      {
-        wheres: [{ column: 'rfid', value: pendingOrderRfids, op: 'in' }]
-      },
-      {
-        type: 'completed',
-        cabinetID: firstCabinetID
-      }
-    );
+    let IN_BATCH_SIZE = 50000;
+    try {
+      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+    } catch (e) { IN_BATCH_SIZE = 900; }
+    for (let i = 0; i < pendingOrderRfids.length; i += IN_BATCH_SIZE) {
+      const chunk = pendingOrderRfids.slice(i, i + IN_BATCH_SIZE);
+      Process('models.hv3.stock.pending_inbound_order.updatewhere',
+        {
+          wheres: [{ column: 'rfid', value: chunk, op: 'in' }]
+        },
+        {
+          type: 'completed',
+          cabinetID: firstCabinetID
+        }
+      );
+    }
     console.log(`(Tx) 批量更新 ${pendingOrderRfids.length} 条待入库订单状态成功`);
   }
 
-  // 记录主/明细 + movement（按货柜分组）
+  return true;
+}
+
+// 事务外记录入库日志和 movement（优化：movement批量写入）
+function _recordInboundLogs(logData) {
+  const { classified, userID, type, target_location_id } = logData;
+
   classified.forEach((group) => {
     const _ret = Process('scripts.hv3.log.operation.addInBoundAndReturnLog', {
       userID,
@@ -439,27 +484,104 @@ function TxHasOrderInbound(payload) {
       operationType: 'inbound'
     });
     const _map = (_ret && _ret.data && _ret.data.detailIdsByRfid) ? _ret.data.detailIdsByRfid : {};
+
+    // 收集所有待写入的movement记录
+    const movementRecords = [];
+    const logSourceIds = [];
+
     group.list.forEach(it => {
       const _src = _map?.[it.rfid] ? `inbound_and_return_detail&${_map[it.rfid]}` : null;
       if (_src) {
-        const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-        if (existed) return;
+        logSourceIds.push(_src);
       }
-      Process('models.hv3.stock.stock_movement.Create', {
+      movementRecords.push({
         rfid: it.rfid,
-        operation_type: 'Inbound',
-        status_from: null,
-        status_to: 'inStock',
-        location_from_id: null,
-        location_to_id: Number(target_location_id),
-        operator_id: Number(userID) || null,
-        device_id: null,
         log_source_id: _src
       });
     });
-  });
 
-  return true;
+    // 批量查询已存在的movement记录（幂等检查）
+    let existingSourceIds = new Set();
+    if (logSourceIds.length > 0) {
+      try {
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        const existingRecords = [];
+        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
+          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
+          const part = Process('models.hv3.stock.stock_movement.Get', {
+            select: ['log_source_id'],
+            wheres: [{ column: 'log_source_id', value: chunk, op: 'in' }]
+          }) || [];
+          part.forEach((r) => existingRecords.push(r));
+        }
+        existingRecords.forEach(r => {
+          if (r.log_source_id) existingSourceIds.add(r.log_source_id);
+        });
+      } catch (e) {
+        log.Error('批量查询movement失败，回退到逐条写入: %v', e.message);
+        // 查询失败时回退到原有逐条写入逻辑
+        group.list.forEach(it => {
+          const _src = _map?.[it.rfid] ? `inbound_and_return_detail&${_map[it.rfid]}` : null;
+          if (_src) {
+            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
+            if (existed) return;
+          }
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid: it.rfid,
+            operation_type: 'Inbound',
+            status_from: null,
+            status_to: 'inStock',
+            location_from_id: null,
+            location_to_id: Number(target_location_id),
+            operator_id: Number(userID) || null,
+            device_id: null,
+            log_source_id: _src
+          });
+        });
+        return;
+      }
+    }
+
+    // 过滤掉已存在的记录，收集待插入的数据
+    const toInsert = movementRecords.filter(r => {
+      if (r.log_source_id && existingSourceIds.has(r.log_source_id)) {
+        return false; // 已存在，跳过
+      }
+      return true;
+    });
+
+    // 批量插入movement记录
+    if (toInsert.length > 0) {
+      const insertColumns = ['rfid', 'operation_type', 'status_from', 'status_to', 'location_from_id', 'location_to_id', 'operator_id', 'device_id', 'log_source_id'];
+      const insertValues = toInsert.map(r => [
+        r.rfid,
+        'Inbound',
+        null,
+        'inStock',
+        null,
+        Number(target_location_id),
+        Number(userID) || null,
+        null,
+        r.log_source_id
+      ]);
+      try {
+        let BATCH_SIZE = 1800;
+        try {
+          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', insertColumns.length, BATCH_SIZE);
+        } catch (e) { }
+        for (let i = 0; i < insertValues.length; i += BATCH_SIZE) {
+          const chunk = insertValues.slice(i, i + BATCH_SIZE);
+          Process('models.hv3.stock.stock_movement.insert', insertColumns, chunk);
+        }
+        console.log(`批量插入 ${toInsert.length} 条movement记录成功`);
+      } catch (e) {
+        log.Error('批量插入movement失败: %v', e.message);
+      }
+    }
+  });
 }
 
 // 注意：原有的 createInventoryRecord 和 updatePendingOrderStatus 辅助函数已被批量操作替代
@@ -541,118 +663,57 @@ function noOrderAddStock(params) {
   // 失败记录
   let errorItems = [];
   let successCount = 0; //入库成功数量
-  let failCount = 0; //入库失败数量 yao run scripts.hv3.utils.time.testCurrentTimeInTimezone
+  let failCount = 0; //入库失败数量
   const created_at = params?.timestamp || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
 
-  // 遍历每个货柜的codeList
+  // 第一阶段：收集所有SPD查询结果（事务外）
+  let allItemsToInsert = [];  // 待入库的所有耗材
+  let itemsByCabinet = [];    // 按货柜分组，用于日志记录
+
   items.forEach((item) => {
-    // 将codeList拼接成逗号分隔字符串
     const rfids = item.codeList.join(",");
     try {
-      // 调用SPD接口查询库存信息（指定SPD仓库）
       const result = Process("scripts.hv3.spd.spd.queryStock", rfids, bindingId || null);
       if (result.status === 200) {
-        // 保存到库存表，添加货柜ID
+        // 收集待入库数据
+        const cabinetItems = [];
         result.data.items.forEach((stock) => {
-          // 更新后的解构赋值
-          try {
-            let {
-              name,
-              code,
-              unit,
-              quantity,
-              supplier,
-              price,
-              expiryDate,
-              batch,
-              brand,
-              manufacturer,
-              num,
-              productionDate,
-              rfid,
-              serialNumber,
-              sn,
-              spec,
-              sphCode,
-              sphId,
-              spsId,
-            } = stock;
-
-            Process("models.hv3.stock.inventory.Create", {
-              // 保留原有字段
-              name,
-              code,
-              unit,
-              quantity,
-              supplier,
-              price,
-              expiryDate,
-              // 新增业务字段
-              batch,
-              brand,
-              manufacturer,
-              num,
-              productionDate,
-              rfid,
-              serialNumber,
-              sn,
-              spec,
-              sphCode,
-              sphId,
-              spsId,
-              // 系统字段
-              cabinetID: item.cabinetID,
-              status: "inStock",
-              current_location_id: String(target_location_id),
-              expiryStatus: "normal",
-            });
-            successCount++;
-          } catch (error) {
-            failCount++;
-            errorItems.push({
-              ...stock,
-              type,
-              reason: error.message.includes("UNIQUE constraint failed")
-                ? "耗材信息已存在"
-                : error.message,
-            });
-          }
+          const itemData = {
+            name: stock.name,
+            code: stock.code,
+            unit: stock.unit,
+            quantity: stock.quantity,
+            supplier: stock.supplier,
+            price: stock.price,
+            expiryDate: stock.expiryDate,
+            batch: stock.batch,
+            brand: stock.brand,
+            manufacturer: stock.manufacturer,
+            num: stock.num,
+            productionDate: stock.productionDate,
+            rfid: stock.rfid,
+            serialNumber: stock.serialNumber,
+            sn: stock.sn,
+            spec: stock.spec,
+            sphCode: stock.sphCode,
+            sphId: stock.sphId,
+            spsId: stock.spsId,
+            cabinetID: item.cabinetID,
+            status: "inStock",
+            current_location_id: String(target_location_id),
+            expiryStatus: "normal",
+          };
+          allItemsToInsert.push(itemData);
+          cabinetItems.push(itemData);
         });
-        // 操作记录，更新耗材表
-        let recordParams = {
-          userID,
-          orderType: 2,
-          items: result.data.items,
-          operationType: "inbound",
-          cabinetID: item.cabinetID,
-          created_at
-        };
-        const _ret2 = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", recordParams);
-        const _map2 = (_ret2 && _ret2.data && _ret2.data.detailIdsByRfid) ? _ret2.data.detailIdsByRfid : {};
-        // 写 movement：Inbound
-        result.data.items.forEach((s) => {
-          try {
-            const _src = _map2?.[s.rfid] ? `inbound_and_return_detail&${_map2[s.rfid]}` : null;
-            if (_src) {
-              const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-              if (existed) return;
-            }
-            Process('models.hv3.stock.stock_movement.Create', {
-              rfid: s.rfid,
-              operation_type: 'Inbound',
-              status_from: null,
-              status_to: 'inStock',
-              location_from_id: null,
-              location_to_id: Number(target_location_id),
-              operator_id: Number(userID) || null,
-              device_id: null,
-              log_source_id: _src
-            })
-          } catch (e) { log.Error('无单入库movement失败:%v', e.message) }
-        })
-        // 更新耗材表所有信息
-        Process("scripts.hv3.stock.stock.checkDictionaryID");
-        Process("scripts.hv3.stock.stock.updateExpiryStatus"); // 更新耗材状态
+        // 按货柜分组保存，用于后续日志记录
+        if (cabinetItems.length > 0) {
+          itemsByCabinet.push({
+            cabinetID: item.cabinetID,
+            items: cabinetItems,
+            originalSpdItems: result.data.items
+          });
+        }
       } else {
         Process("scripts.hv3.log.error.addErrorLog", {
           cabinetID: item.cabinetID,
@@ -661,19 +722,102 @@ function noOrderAddStock(params) {
           type: "spdException",
           position: "spd 根据院内码获取耗材信息接口",
         });
-        throw new Error(`查询失败: ${result.message}`);
+        errorItems.push({
+          cabinetID: item.cabinetID,
+          codeList: item.codeList,
+          reason: `SPD查询失败: ${result.message}`,
+        });
       }
     } catch (error) {
-      let reason;
-
-      //    记录失败的内容到日志表中，方便后续处理
       errorItems.push({
         cabinetID: item.cabinetID,
         codeList: item.codeList,
-        reason,
+        reason: error.message,
       });
     }
   });
+
+  // 如果没有有效数据，直接返回
+  if (allItemsToInsert.length === 0) {
+    if (errorItems.length > 0) {
+      return Process(
+        "scripts.return.Success",
+        `0 个耗材入库成功，入库失败耗材具体详情：${JSON.stringify(errorItems)}`,
+        "请求成功"
+      );
+    }
+    return Process("scripts.return.Success", "0 个耗材入库成功", "请求成功");
+  }
+
+  // 第二阶段：事务内批量入库
+  try {
+    Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxNoOrderInbound', {
+      itemsToInsert: allItemsToInsert,
+      target_location_id: Number(target_location_id)
+    });
+    successCount = allItemsToInsert.length;
+  } catch (txError) {
+    // 事务失败，检查是哪些RFID导致的（可能是唯一约束冲突）
+    log.Error("无单入库事务失败: %v", txError.message);
+    // 回退到逐条处理以识别具体失败项
+    allItemsToInsert.forEach((itemData) => {
+      try {
+        Process("models.hv3.stock.inventory.Create", itemData);
+        successCount++;
+      } catch (error) {
+        failCount++;
+        errorItems.push({
+          ...itemData,
+          type,
+          reason: error.message.includes("UNIQUE constraint failed")
+            ? "耗材信息已存在"
+            : error.message,
+        });
+      }
+    });
+  }
+
+  // 第三阶段：事务外记录日志和movement（日志失败不影响入库结果）
+  try {
+    itemsByCabinet.forEach((group) => {
+      let recordParams = {
+        userID,
+        orderType: 2,
+        items: group.originalSpdItems,
+        operationType: "inbound",
+        cabinetID: group.cabinetID,
+        created_at
+      };
+      const _ret2 = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", recordParams);
+      const _map2 = (_ret2 && _ret2.data && _ret2.data.detailIdsByRfid) ? _ret2.data.detailIdsByRfid : {};
+      // 写 movement：Inbound
+      group.originalSpdItems.forEach((s) => {
+        try {
+          const _src = _map2?.[s.rfid] ? `inbound_and_return_detail&${_map2[s.rfid]}` : null;
+          if (_src) {
+            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
+            if (existed) return;
+          }
+          Process('models.hv3.stock.stock_movement.Create', {
+            rfid: s.rfid,
+            operation_type: 'Inbound',
+            status_from: null,
+            status_to: 'inStock',
+            location_from_id: null,
+            location_to_id: Number(target_location_id),
+            operator_id: Number(userID) || null,
+            device_id: null,
+            log_source_id: _src
+          });
+        } catch (e) { log.Error('无单入库movement失败:%v', e.message); }
+      });
+    });
+    // 更新耗材表所有信息
+    Process("scripts.hv3.stock.stock.checkDictionaryID");
+    Process("scripts.hv3.stock.stock.updateExpiryStatus");
+  } catch (logError) {
+    log.Error('无单入库日志记录失败（入库已成功）: %v', logError.message);
+  }
 
   if (failCount > 0) {
     return Process(
@@ -689,6 +833,54 @@ function noOrderAddStock(params) {
     `${successCount} 个耗材入库成功`,
     "请求成功"
   );
+}
+
+// 无单入库事务函数：批量插入库存记录
+// 注意：只使用 inventory 表实际存在的字段
+function TxNoOrderInbound(payload) {
+  const { itemsToInsert = [], target_location_id } = payload || {};
+
+  if (!Array.isArray(itemsToInsert) || itemsToInsert.length === 0) {
+    return true;
+  }
+
+  // inventory 表实际存在的字段（参考 inventory.mod.yao）
+  const insertColumns = [
+    'rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand',
+    'manufacturer', 'cabinetID', 'status', 'current_location_id', 'expiryStatus',
+    'batch', 'expiryDate', 'productionDate', 'dictionaryID'
+  ];
+
+  let BATCH_SIZE = 1800;
+  try {
+    BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', insertColumns.length, BATCH_SIZE);
+  } catch (e) { }
+  for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
+    const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
+    const insertValues = chunk.map(item => [
+      item.rfid || '',
+      item.name || '',
+      item.code || '',
+      item.unit || '',
+      item.num || item.number || item.quantity || 1,  // SPD返回的可能是num或quantity
+      item.price || 0,
+      item.spec || '',
+      item.brand || '',
+      item.manufacturer || '',
+      item.cabinetID || 0,  // 这里是传入的cabinetID，来自item.cabinetID
+      'inStock',
+      Number(target_location_id),
+      'normal',
+      item.batch || '',
+      item.expiryDate || null,
+      item.productionDate || null,
+      item.dictionaryID || 0
+    ]);
+    Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
+    console.log(`(Tx-NoOrder) 批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
+  }
+
+  return true;
 }
 
 // 需要盘点到一个标签，调用一次接口，从待上架订单中获取到这个标签的信息，然后返回给前端
@@ -866,8 +1058,10 @@ function getTakeReturnList(params) {
       sql += ` and a.cabinetId = ${Number(cabinetId)}`;
     }
     if (date && date.length === 2) {
-      const [startDate, endDate] = date.sort();
-      sql += ` and a.openDoorTime between '${startDate} 00:00:00' and '${endDate} 23:59:59'`;
+      // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+      const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+      const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
+      sql += ` and a.openDoorTime between '${startTime}' and '${endTime}'`;
     }
     if (recordOrderNumber) {
       sql += ` and a.id = ${recordOrderNumber}`;
@@ -959,10 +1153,12 @@ function getReturnOrder(params) {
       });
     }
     if (date && date.length === 2) {
-      const [startDate, endDate] = date.sort();
+      // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+      const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+      const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
       query.wheres.push(
-        { column: "openDoorTime", value: `${startDate} 00:00:00`, op: "gt" },
-        { column: "openDoorTime", value: `${endDate} 23:59:59`, op: "lt" }
+        { column: "openDoorTime", value: startTime, op: "gt" },
+        { column: "openDoorTime", value: endTime, op: "lt" }
       );
     }
     if (recordOrderNumber) {
@@ -1059,13 +1255,22 @@ function getReturnOrderDetail(ID, type) {
       if (detailIds.length > 0) {
         // 1. 查询与明细关联的库存流转记录（归还）
         const logSourceIds = detailIds.map((id) => `take_and_return_detail&${id}`);
-        const movements =
-          Process("models.hv3.stock.stock_movement.Get", {
-            wheres: [
-              { column: "operation_type", value: "ReturnUnused" },
-              { column: "log_source_id", value: logSourceIds, op: "in" }
-            ]
-          }) || [];
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        const movements = [];
+        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
+          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
+          const part =
+            Process("models.hv3.stock.stock_movement.Get", {
+              wheres: [
+                { column: "operation_type", value: "ReturnUnused" },
+                { column: "log_source_id", value: chunk, op: "in" }
+              ]
+            }) || [];
+          part.forEach((m) => movements.push(m));
+        }
         const movementMap = {};
         movements.forEach((m) => {
           if (m.log_source_id && movementMap[m.log_source_id] == null) {
@@ -1083,15 +1288,21 @@ function getReturnOrderDetail(ID, type) {
         );
         const locationMap = {};
         if (locationIds.length > 0) {
-          const locations =
-            Process("models.hv3.stock.locations.Get", {
-              select: ["id", "name"],
-              wheres: [{ column: "id", value: locationIds, op: "in" }]
-            }) || [];
-          locations.forEach((loc) => {
-            if (loc.id != null) {
-              locationMap[loc.id] = loc.name;
-            }
+          const idChunks = [];
+          for (let i = 0; i < locationIds.length; i += IN_BATCH_SIZE) {
+            idChunks.push(locationIds.slice(i, i + IN_BATCH_SIZE));
+          }
+          idChunks.forEach((chunk) => {
+            const locations =
+              Process("models.hv3.stock.locations.Get", {
+                select: ["id", "name"],
+                wheres: [{ column: "id", value: chunk, op: "in" }]
+              }) || [];
+            locations.forEach((loc) => {
+              if (loc.id != null) {
+                locationMap[loc.id] = loc.name;
+              }
+            });
           });
         }
 

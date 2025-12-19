@@ -159,71 +159,54 @@ function getInterfaceList() {
     );
   }
 }
-function test(){
-  getSpdUrlByName("所有仓库");
-}
-//按接口名称来获取系统设定的类型和spd接口对应的status和url地址
-//返回结果：[spdType,status,path]
+// 按接口名称获取SPD接口的启用状态和URL地址（仅诺浦模式）
+// 返回结果：[status, url]  status: 是否启用, url: 完整地址
 function getSpdUrlByName(name) {
   try {
-    if(!name){
-      throw new Exception("接口名称不能为空");
+    if (!name) {
+      throw new Error("接口名称不能为空");
     }
-    let status=true;
-    let data = Process("models.hv3.interface.interface.Get", {
-      wheres: [
-        {
-          column: "interfaceName",
-          value: "spd地址",
-        },
-      ],
-    })[0];
-    if (!data) {
-      throw new Exception("未找到对应的spd主地址");
-    }
-    let path=data.value;
-if(data.status!=="enable"){
-  status=false;
-}
-    data = Process("models.hv3.interface.interface.Get", {
-      wheres: [
-        {
-          column: "interfaceName",
-          value: name,
-        },
-      ],
-    })[0];
-    if (!data) {
-      throw new Exception("未找到接口名称对应的地址");
-    }
-    //判断是否以/结尾，如果不是则加上/
-    if(path.slice(-1)!=="/"&&data.value.slice(0,1)!=="/"){
-      path+="/";
-    }
-    if(path.slice(-1)=="/"&&data.value.slice(0,1)=="/"){
-      path=path.slice(0,-1);
-    }
-    path+=data.value;
-    console.warn("url",path);
 
-    if(data.status!=="enable"){
-      status=false;
-    }
-    data = Process("models.hv3.setting.system.Get", {
+    // 获取SPD主地址
+    var spdAddr = Process("models.hv3.interface.interface.Get", {
+      wheres: [{ column: "interfaceName", value: "spd地址" }]
     })[0];
-    let spdtype=0;
-    if(!data){
-      spdtype=0;
-    }else if(data.spdinterfaceType==1){
-      spdtype=1;
-    }else {
-      spdtype=0;
+
+    if (!spdAddr) {
+      throw new Error("未找到SPD主地址");
     }
-    return [spdtype,status,path];
-  }
-  catch (e) {
-    log.Error("%v", "获取spd 地址接口失败:" + e.message);
-    throw new Exception(`获取spd 地址接口失败:${e.message}`);
+
+    var enabled = spdAddr.status === "enable";
+    var path = spdAddr.value;
+
+    // 获取具体接口路径
+    var api = Process("models.hv3.interface.interface.Get", {
+      wheres: [{ column: "interfaceName", value: name }]
+    })[0];
+
+    if (!api) {
+      throw new Error("未找到接口:" + name);
+    }
+
+    // 拼接URL
+    if (path.slice(-1) !== "/" && api.value.slice(0, 1) !== "/") {
+      path += "/";
+    }
+    if (path.slice(-1) === "/" && api.value.slice(0, 1) === "/") {
+      path = path.slice(0, -1);
+    }
+    path += api.value;
+
+    // 接口本身也要启用
+    if (api.status !== "enable") {
+      enabled = false;
+    }
+
+    return [enabled, path];
+
+  } catch (e) {
+    log.Error("%v", "获取SPD地址失败:" + e.message);
+    throw new Error("获取SPD地址失败:" + e.message);
   }
 }
 // 获取spd 服务器地址接口

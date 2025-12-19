@@ -58,7 +58,10 @@ function addInBoundAndReturnLog(params) {
         'expiryDate', 'productionDate', 'created_at'
       ];
 
-      const BATCH_SIZE = 1800; // 每批次插入的最大数量
+      let BATCH_SIZE = 1800; // 每批次插入的最大数量
+      try {
+        BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', detailColumns.length, BATCH_SIZE);
+      } catch (e) { }
       let totalInserted = 0;
 
       // 分块处理大批量数据
@@ -235,7 +238,10 @@ function generateOrderNo(operationType) {
 
     // 批量插入明细记录（分块处理，每次最多1800条）
     if (allDetailItems.length > 0) {
-      const BATCH_SIZE = 1800; // 每批次插入的最大数量
+      let BATCH_SIZE = 1800; // 每批次插入的最大数量
+      try {
+        BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', detailColumns.length, BATCH_SIZE);
+      } catch (e) { }
       let totalInserted = 0;
 
       // 分块处理大批量数据
@@ -293,13 +299,24 @@ function generateOrderNo(operationType) {
 }
 // 更新库存状态
 function updateInventoryStatus(ids, status, operatingRoomID = null) {
-  Process(
-    "models.hv3.stock.inventory.updatewhere",
-    {
-      wheres: [{ column: "rfid", value: ids, op: "in" }],
-    },
-    { status: status, operatingRoomID }
-  );
+  const list = Array.isArray(ids) ? ids : [];
+  if (list.length === 0) return;
+
+  let IN_BATCH_SIZE = 50000;
+  try {
+    IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+  } catch (e) { IN_BATCH_SIZE = 900; }
+
+  for (let i = 0; i < list.length; i += IN_BATCH_SIZE) {
+    const chunk = list.slice(i, i + IN_BATCH_SIZE);
+    Process(
+      "models.hv3.stock.inventory.updatewhere",
+      {
+        wheres: [{ column: "rfid", value: chunk, op: "in" }],
+      },
+      { status: status, operatingRoomID }
+    );
+  }
 }
 
 function testAddTakeAndReturnLog() {

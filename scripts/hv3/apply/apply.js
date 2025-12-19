@@ -23,7 +23,7 @@ function createApplyOrder(params) {
       userNname = user.name;
     }
     //获取科室申领接口信息
-    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "科室申领");
+    const [status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "科室申领");
     if (!status) {
       throw new Error("科室申领未配置或未启用");
     }
@@ -79,33 +79,21 @@ function createApplyOrder(params) {
     let spdSccess = false;
     let spdResponseMsg = "";
     try {
-      // 调用spd接口
-      if (spdtype == 0) {
-        spdParams.rpId = Number(rpId);
-        //调用诺诺接口
-        console.log("调用诺浦接口");
-        spdParams.rpId = Number(rpId);
-        const spdResponse = Process(
-          "scripts.hv3.spd.spd.sentApplyOrderToSpd",
-          spdParams
-        );
-        spdSccess = spdResponse.success;
-        spdResponseMsg = spdResponse.message;
-        if (spdSccess) {
-          log.Info("spd申领成功");
-          console.log("spd申领成功");
-        } else {
-          log.Error("spd申领失败", spdParams.message);
-          console.log("spd申领失败");
-        }
+      // 调用诺浦接口
+      console.log("调用诺浦接口");
+      spdParams.rpId = Number(rpId);
+      const spdResponse = Process(
+        "scripts.hv3.spd.spd.sentApplyOrderToSpd",
+        spdParams
+      );
+      spdSccess = spdResponse.success;
+      spdResponseMsg = spdResponse.message;
+      if (spdSccess) {
+        log.Info("spd申领成功");
+        console.log("spd申领成功");
       } else {
-        //调用第三方spd接口
-        console.log("调用第三方spd接口");
-       
-        console.log("spdParams", spdParams);
-        const response = Process("scripts.hv3.spd.spd.SpdhttpPost2", spdParams, url);
-        spdSccess = response.code == 200;
-        spdResponseMsg = response.message;
+        log.Error("spd申领失败", spdParams.message);
+        console.log("spd申领失败");
       }
     } catch (e) {
       spdSccess = false;
@@ -341,17 +329,19 @@ function getApplicationOrder(params) {
     if (params.type)
       conditions.wheres.push({ column: "type", value: params.type });
 
-    // 日期过滤调整（使用单个条件）
+    // 日期过滤调整 - 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
     if (Array.isArray(params.date) && params.date.length === 2) {
+      const startTime = params.date[0].includes(' ') ? params.date[0] : `${params.date[0]} 00:00:00`;
+      const endTime = params.date[1].includes(' ') ? params.date[1] : `${params.date[1]} 23:59:59`;
       conditions.wheres.push({
         column: "created_at",
         op: "gt",
-        value: params.date[0] + ` 00:00:00`,
+        value: startTime,
       });
       conditions.wheres.push({
         column: "created_at",
         op: "lt",
-        value: params.date[1] + ` 23:59:59`,
+        value: endTime,
       });
     }
 

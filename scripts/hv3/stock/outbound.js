@@ -29,12 +29,21 @@ function createReturnOrder(params) {
     const rfids = arrRfids.join(",");
     console.log("rfids", rfids);
     // 【性能优化】批量获取所有耗材库存信息，替代逐条查询
-    const inventoryItems = Process("models.hv3.stock.inventory.Get", {
-      wheres: [
-        { column: "rfid", value: arrRfids, op: "in" },
-        { column: "status", value: ["inStock", "usedReturn"], op: "in" }
-      ],
-    }) || [];
+    let IN_BATCH_SIZE = 50000;
+    try {
+      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+    } catch (e) { IN_BATCH_SIZE = 900; }
+    const inventoryItems = [];
+    for (let i = 0; i < arrRfids.length; i += IN_BATCH_SIZE) {
+      const chunk = arrRfids.slice(i, i + IN_BATCH_SIZE);
+      const part = Process("models.hv3.stock.inventory.Get", {
+        wheres: [
+          { column: "rfid", value: chunk, op: "in" },
+          { column: "status", value: ["inStock", "usedReturn"], op: "in" }
+        ],
+      }) || [];
+      part.forEach((row) => inventoryItems.push(row));
+    }
     // 构建 rfid -> inventory 映射，用于检查每个RFID是否存在
     const inventoryMap = new Map(inventoryItems.map(item => [item.rfid, item]));
     // 检查是否所有RFID都有对应的库存记录
@@ -131,16 +140,32 @@ function createReturnOrder(params) {
       // 2. 批量插入归档记录
       if (archiveRecords.length > 0) {
         const { columns: archiveCols, values: archiveVals } = Process('utils.arr.split', archiveRecords);
-        Process('models.hv3.stock.inventory_archive.Insert', archiveCols, archiveVals);
+        let BATCH_SIZE = 1800;
+        try {
+          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', archiveCols.length, BATCH_SIZE);
+        } catch (e) { }
+        for (let i = 0; i < archiveVals.length; i += BATCH_SIZE) {
+          const chunk = archiveVals.slice(i, i + BATCH_SIZE);
+          Process('models.hv3.stock.inventory_archive.Insert', archiveCols, chunk);
+        }
       }
 
       // 3. 批量查重movement（一次性获取所有已存在的log_source_id）
       let existingLogSourceIds = new Set();
       if (logSourceIds.length > 0) {
-        const existingMovements = Process('models.hv3.stock.stock_movement.Get', {
-          select: ['log_source_id'],
-          wheres: [{ column: 'log_source_id', value: logSourceIds, op: 'in' }]
-        }) || [];
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        const existingMovements = [];
+        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
+          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
+          const part = Process('models.hv3.stock.stock_movement.Get', {
+            select: ['log_source_id'],
+            wheres: [{ column: 'log_source_id', value: chunk, op: 'in' }]
+          }) || [];
+          part.forEach((m) => existingMovements.push(m));
+        }
         existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
       }
 
@@ -150,14 +175,28 @@ function createReturnOrder(params) {
       );
       if (newMovements.length > 0) {
         const { columns: moveCols, values: moveVals } = Process('utils.arr.split', newMovements);
-        Process('models.hv3.stock.stock_movement.Insert', moveCols, moveVals);
+        let BATCH_SIZE = 1800;
+        try {
+          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', moveCols.length, BATCH_SIZE);
+        } catch (e) { }
+        for (let i = 0; i < moveVals.length; i += BATCH_SIZE) {
+          const chunk = moveVals.slice(i, i + BATCH_SIZE);
+          Process('models.hv3.stock.stock_movement.Insert', moveCols, chunk);
+        }
       }
 
       // 5. 批量删除库存记录
       if (inventoryIdsToDelete.length > 0) {
-        Process('models.hv3.stock.inventory.DeleteWhere', {
-          wheres: [{ column: 'id', value: inventoryIdsToDelete, op: 'in' }]
-        });
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        for (let i = 0; i < inventoryIdsToDelete.length; i += IN_BATCH_SIZE) {
+          const chunk = inventoryIdsToDelete.slice(i, i + IN_BATCH_SIZE);
+          Process('models.hv3.stock.inventory.DeleteWhere', {
+            wheres: [{ column: 'id', value: chunk, op: 'in' }]
+          });
+        }
       }
     } catch (e) {
       log.Error('退库归档/账本批量写入失败: %v', e.message);
@@ -244,16 +283,17 @@ function getInboundOrReturnOrder(params) {
     if (date && date.length === 2) {
       // 确保日期数组中的日期是有效的
       if (isNaN(Date.parse(date[0])) || isNaN(Date.parse(date[1]))) {
-        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
+        throw new Error("日期参数异常,格式应为 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss");
       }
-      //确保格式正确
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(date[0]) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(date[1])
-      ) {
-        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
+      // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+      const datePattern = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/;
+      if (!datePattern.test(date[0]) || !datePattern.test(date[1])) {
+        throw new Error("日期参数异常,格式应为 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss");
       }
-      wheres += ` AND a.created_at BETWEEN '${date[0]} 00:00:00' AND '${date[1]} 23:59:59'`;
+      // 如果只有日期没有时间，补充默认时间
+      const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+      const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
+      wheres += ` AND a.created_at BETWEEN '${startTime}' AND '${endTime}'`;
     }
 
     let sql = `select a.id,b.orderNo,b.userID,u.name as userName,c.name as cabName,b.cabinetID,b.orderType,b.reason,a.created_at from inboundAndReturnDetail a 
@@ -497,10 +537,12 @@ function buildTakeOrderQuery(params) {
     });
   }
   if (date && date.length === 2) {
-    const [startDate, endDate] = date.sort();
+    // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+    const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+    const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
     query.wheres.push(
-      { column: "openDoorTime", value: `${startDate} 00:00:00`, op: "gt" },
-      { column: "openDoorTime", value: `${endDate} 23:59:59`, op: "lt" }
+      { column: "openDoorTime", value: startTime, op: "gt" },
+      { column: "openDoorTime", value: endTime, op: "lt" }
     );
   }
   if (recordOrderNumber) {
@@ -569,13 +611,22 @@ function getTakeOrderDetail(ID, type) {
       if (detailIds.length > 0) {
         // 1. 查询与明细关联的库存流转记录（取用）
         const logSourceIds = detailIds.map((id) => `take_and_return_detail&${id}`);
-        const movements =
-          Process("models.hv3.stock.stock_movement.Get", {
-            wheres: [
-              { column: "operation_type", value: "Take" },
-              { column: "log_source_id", value: logSourceIds, op: "in" }
-            ]
-          }) || [];
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        const movements = [];
+        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
+          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
+          const part =
+            Process("models.hv3.stock.stock_movement.Get", {
+              wheres: [
+                { column: "operation_type", value: "Take" },
+                { column: "log_source_id", value: chunk, op: "in" }
+              ]
+            }) || [];
+          part.forEach((m) => movements.push(m));
+        }
         const movementMap = {};
         movements.forEach((m) => {
           if (m.log_source_id && movementMap[m.log_source_id] == null) {
@@ -593,15 +644,21 @@ function getTakeOrderDetail(ID, type) {
         );
         const locationMap = {};
         if (locationIds.length > 0) {
-          const locations =
-            Process("models.hv3.stock.locations.Get", {
-              select: ["id", "name"],
-              wheres: [{ column: "id", value: locationIds, op: "in" }]
-            }) || [];
-          locations.forEach((loc) => {
-            if (loc.id != null) {
-              locationMap[loc.id] = loc.name;
-            }
+          const idChunks = [];
+          for (let i = 0; i < locationIds.length; i += IN_BATCH_SIZE) {
+            idChunks.push(locationIds.slice(i, i + IN_BATCH_SIZE));
+          }
+          idChunks.forEach((chunk) => {
+            const locations =
+              Process("models.hv3.stock.locations.Get", {
+                select: ["id", "name"],
+                wheres: [{ column: "id", value: chunk, op: "in" }]
+              }) || [];
+            locations.forEach((loc) => {
+              if (loc.id != null) {
+                locationMap[loc.id] = loc.name;
+              }
+            });
           });
         }
 
@@ -656,12 +713,13 @@ function buildBaseQuery(operationType, params) {
     if (param !== undefined && param !== "") query.wheres.push(clause);
   });
 
-  // 处理日期范围
+  // 处理日期范围 - 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
   if (date?.length === 2) {
-    const [start, end] = date.sort();
+    const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+    const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
     query.wheres.push(
-      { column: "created_at", value: `${start} 00:00:00`, op: "gt" },
-      { column: "created_at", value: `${end} 23:59:59`, op: "lt" }
+      { column: "created_at", value: startTime, op: "gt" },
+      { column: "created_at", value: endTime, op: "lt" }
     );
   }
 

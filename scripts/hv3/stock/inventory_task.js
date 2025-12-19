@@ -38,6 +38,101 @@ function countInventoryTaskDetails(wheres) {
 }
 
 /**
+ * SQLite `too many SQL variables` 兼容处理
+ * - SQLite 在不同编译参数下变量上限不同（常见 999 / 32766）
+ * - 这里采取保守策略：对 `IN (...)` 与批量 Insert 按安全阈值分批执行
+ */
+let __cachedDbDriver = null;
+function getDbDriver() {
+  if (__cachedDbDriver !== null) return __cachedDbDriver;
+  try {
+    __cachedDbDriver = String(Process("utils.env.Get", "YAO_DB_DRIVER") || "");
+  } catch (e) {
+    __cachedDbDriver = "";
+  }
+  return __cachedDbDriver;
+}
+
+function isSqliteDriver() {
+  return /sqlite/i.test(getDbDriver());
+}
+
+function splitToChunks(list, chunkSize) {
+  const size = Math.max(1, Number(chunkSize) || 1);
+  const arr = Array.isArray(list) ? list : [];
+  const chunks = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function getSafeSqlVarLimit() {
+  // 留出余量，避免不同 handler 额外占位符导致临界失败
+  return isSqliteDriver() ? 900 : 50000;
+}
+
+function getSafeInBatchSize() {
+  // `IN (...)` 单次批量大小（SQLite 用保守阈值）
+  return getSafeSqlVarLimit();
+}
+
+function getSafeInsertBatchSize(columnCount) {
+  // 单次 insert 的行数上限 = floor(变量上限 / 列数)
+  if (!isSqliteDriver()) return 1000;
+  const cols = Math.max(1, Number(columnCount) || 1);
+  return Math.max(1, Math.floor(getSafeSqlVarLimit() / cols));
+}
+
+function batchInsert(processName, columns, values) {
+  const cols = Array.isArray(columns) ? columns : [];
+  const rows = Array.isArray(values) ? values : [];
+  if (cols.length === 0 || rows.length === 0) return;
+
+  const batchSize = getSafeInsertBatchSize(cols.length);
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const chunk = rows.slice(i, i + batchSize);
+    Process(processName, cols, chunk);
+  }
+}
+
+function buildOperatingRoomNames(roomIds, roomNameMap, maxLength) {
+  const ids = Array.isArray(roomIds) ? roomIds : [];
+  const map = roomNameMap instanceof Map ? roomNameMap : new Map();
+  const maxLen = Math.max(0, Number(maxLength) || 0);
+  if (ids.length === 0) return "";
+
+  const names = ids
+    .map((id) => map.get(String(id)) || "")
+    .filter((n) => !!n);
+  if (names.length === 0) return "";
+
+  const joined = names.join(",");
+  if (maxLen === 0 || joined.length <= maxLen) {
+    return joined;
+  }
+
+  const suffix = `...(共${names.length}个地点)`;
+  const keepMax = Math.max(0, maxLen - suffix.length);
+  if (keepMax === 0) {
+    return suffix.substring(0, maxLen);
+  }
+
+  let kept = "";
+  for (let i = 0; i < names.length; i++) {
+    const next = kept ? kept + "," + names[i] : names[i];
+    if (next.length > keepMax) break;
+    kept = next;
+  }
+
+  if (!kept) {
+    kept = String(names[0]).substring(0, keepMax);
+  }
+
+  return kept + suffix;
+}
+
+/**
  * 创建盘点任务并生成明细快照
  * payload: {
  *   taskName: string,
@@ -47,6 +142,8 @@ function countInventoryTaskDetails(wheres) {
  * }
  */
 function createTask(payload) {
+  let taskId = null;
+  let now = null;
   try {
     const {
       taskName,
@@ -101,12 +198,17 @@ function createTask(payload) {
     }
 
     // 获取地点名称（统一地点模型 locations）
-    const rooms =
-      Process("models.hv3.stock.locations.Get", {
-        select: ["id", "name"],
-        wheres: [{ column: "id", value: roomIds, op: "in" }],
-        limit: roomIds.length,
-      }) || [];
+    const rooms = [];
+    const roomIdChunks = splitToChunks(roomIds, getSafeInBatchSize());
+    roomIdChunks.forEach((chunk) => {
+      const part =
+        Process("models.hv3.stock.locations.Get", {
+          select: ["id", "name"],
+          wheres: [{ column: "id", value: chunk, op: "in" }],
+          limit: chunk.length,
+        }) || [];
+      part.forEach((r) => rooms.push(r));
+    });
     if (!rooms || rooms.length === 0) {
       return Process(
         "scripts.return.Error",
@@ -116,10 +218,8 @@ function createTask(payload) {
       );
     }
     const roomNameMap = new Map(rooms.map((r) => [String(r.id), r.name || ""]));
-    const operatingRoomNames = roomIds
-      .map((id) => roomNameMap.get(id) || "")
-      .filter((n) => n)
-      .join(",");
+    // operatingRoomNames 字段长度为 1000，支持全选地点时需做摘要避免溢出
+    const operatingRoomNames = buildOperatingRoomNames(roomIds, roomNameMap, 1000);
 
     // 获取创建人信息（可选）
     let createdById = null;
@@ -151,107 +251,16 @@ function createTask(payload) {
       statusList = ["inStock", "taken", "usedReturn"];
     }
 
-    // 【性能优化】限制单次盘点任务的范围，避免一次性加载全量数据
-    const MAX_LOCATIONS_PER_TASK = 20; // 单次盘点最多20个地点
-    const MAX_ITEMS_PER_TASK = 50000; // 单次盘点最多5万条库存
-
-    if (roomIds.length > MAX_LOCATIONS_PER_TASK) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        400,
-        `单次盘点任务最多支持 ${MAX_LOCATIONS_PER_TASK} 个地点，当前选择了 ${roomIds.length} 个`
-      );
-    }
-
-    // 分批查询库存快照：按地点分批拉取，避免单次查询过大
-    let inventoryItems = [];
-    const BATCH_SIZE = 10000;
-    let lastId = 0;
-    let batchCount = 0;
-
-    while (inventoryItems.length < MAX_ITEMS_PER_TASK) {
-      const batch = Process("models.hv3.stock.inventory.Get", {
-        wheres: [
-          { column: "current_location_id", value: roomIds, op: "in" },
-          { column: "status", value: statusList, op: "in" },
-          { column: "id", value: lastId, op: "gt" }
-        ],
-        orders: [{ column: "id", option: "asc" }],
-        limit: BATCH_SIZE,
-      }) || [];
-
-      if (batch.length === 0) break;
-
-      inventoryItems = inventoryItems.concat(batch);
-      lastId = batch[batch.length - 1].id;
-      batchCount++;
-
-      console.log(`盘点库存加载第 ${batchCount} 批，累计 ${inventoryItems.length} 条`);
-
-      if (batch.length < BATCH_SIZE) break;
-      if (inventoryItems.length >= MAX_ITEMS_PER_TASK) {
-        console.log(`已达到单次盘点上限 ${MAX_ITEMS_PER_TASK} 条，停止加载`);
-        break;
-      }
-    }
-
-    if (!inventoryItems || inventoryItems.length === 0) {
-      // 允许创建"空盘点任务"，但提醒无在库数据
-      inventoryItems = [];
-    }
-
-    // 依据字典子码 participateInventory 过滤参与盘点的库存
-    let filteredItems = inventoryItems;
-    try {
-      const codes = Array.from(
-        new Set(
-          inventoryItems
-            .map((it) => it.code)
-            .filter((c) => c !== null && c !== undefined && c !== "")
-        )
-      );
-      let dictMap = {};
-      if (codes.length > 0) {
-        const dicts =
-          Process("models.hv3.dictionary.all.Get", {
-            select: ["subCode", "participateInventory"],
-            wheres: [{ column: "subCode", value: codes, op: "in" }],
-            limit: codes.length,
-          }) || [];
-        dicts.forEach((d) => {
-          if (d.subCode) {
-            // 未显式为 false 时默认参与盘点
-            dictMap[d.subCode] =
-              d.participateInventory === false ? false : true;
-          }
-        });
-      }
-      filteredItems = inventoryItems.filter((it) => {
-        if (!it.code) return true; // 无 code 的记录默认参与
-        const flag = dictMap[it.code];
-        return flag !== false;
-      });
-    } catch (e) {
-      // 字典查询异常时，退化为全部参与盘点
-      log.Error("%v", "按 participateInventory 过滤失败:" + e.message);
-      filteredItems = inventoryItems;
-    }
-
-    const plannedCount = filteredItems.length;
-
     // 创建任务头
-    const taskId = generateTaskId();
-    const now = Process(
-      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
-    );
+    taskId = generateTaskId();
+    now = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
     Process("models.hv3.stock.inventory_task.Create", {
       taskId,
       taskName: taskName ? String(taskName).trim() : "",
       status: "draft",
       operatingRoomIDs: roomIds,
       operatingRoomNames,
-      plannedCount,
+      plannedCount: 0,
       scannedCount: 0,
       normalCount: 0,
       missingCount: 0,
@@ -265,82 +274,175 @@ function createTask(payload) {
       updated_at: now,
     });
 
-    // 写入明细快照（使用批量 Insert 替代逐条 Create，降低任务创建耗时）
-    if (filteredItems && filteredItems.length > 0) {
-      const columns = [
-        "taskId",
-        "rfid",
-        "code",
-        "name",
-        "spec",
-        "brand",
-        "manufacturer",
-        "batch",
-        "expiryDate",
-        "unit",
-        "price",
-        "operatingRoomID",
-        "operatingRoomName",
-        "participateInventory",
-        "snapshotStatus",
-        "scanStatus",
-        "checkStatus",
-        "firstScannedAt",
-        "lastScannedAt",
-        "lastScanOperatingRoomID",
-        "diffMark",
-        "diffRemark",
-        "created_at",
-        "updated_at",
-      ];
+    // 写入明细快照：
+    // - 支持“全选所有地点”
+    // - 通过“地点分片 + 游标分页 + 分批 Insert”避免 SQLite 变量上限/内存爆炸
+    const detailColumns = [
+      "taskId",
+      "rfid",
+      "code",
+      "name",
+      "spec",
+      "brand",
+      "manufacturer",
+      "batch",
+      "expiryDate",
+      "unit",
+      "price",
+      "operatingRoomID",
+      "operatingRoomName",
+      "participateInventory",
+      "snapshotStatus",
+      "scanStatus",
+      "checkStatus",
+      "firstScannedAt",
+      "lastScannedAt",
+      "lastScanOperatingRoomID",
+      "diffMark",
+      "diffRemark",
+      "created_at",
+      "updated_at",
+    ];
 
-      const values = [];
-      filteredItems.forEach((item) => {
-        const roomId =
-          item.current_location_id != null
-            ? String(item.current_location_id)
-            : null;
-        const roomName =
-          (roomId && roomNameMap.get(String(roomId))) ||
-          item.operatingRoomName ||
-          "";
+    const INVENTORY_PAGE_SIZE = 10000;
+    const locationChunkSize = Math.max(1, getSafeInBatchSize() - 50);
+    const locationChunks = splitToChunks(roomIds, locationChunkSize);
 
-        values.push([
-          taskId,
-          item.rfid || "",
-          item.code || "",
-          item.name || "",
-          item.spec || "",
-          item.brand || "",
-          item.manufacturer || "",
-          item.batch || "",
-          item.expiryDate || "",
-          item.unit || "",
-          item.price || "",
-          roomId,
-          roomName,
-          true, // 过滤后保留下来的记录默认参与盘点
-          item.status || "inStock",
-          "notScanned",
-          null,
-          null,
-          null,
-          null,
-          "none",
-          "",
-          now,
-          now,
-        ]);
-      });
+    let plannedCount = 0;
+    const dictCache = {};
+    let disableDictFilter = false;
 
-      if (values.length > 0) {
-        Process(
-          "models.hv3.stock.inventory_task_detail.Insert",
-          columns,
-          values
+    for (let locIdx = 0; locIdx < locationChunks.length; locIdx++) {
+      const locChunk = locationChunks[locIdx];
+      let lastId = 0;
+      let pageNo = 0;
+
+      while (true) {
+        const batch =
+          Process("models.hv3.stock.inventory.Get", {
+            wheres: [
+              { column: "current_location_id", value: locChunk, op: "in" },
+              { column: "status", value: statusList, op: "in" },
+              { column: "id", value: lastId, op: "gt" }
+            ],
+            orders: [{ column: "id", option: "asc" }],
+            limit: INVENTORY_PAGE_SIZE,
+          }) || [];
+
+        if (batch.length === 0) break;
+
+        lastId = batch[batch.length - 1].id;
+        pageNo++;
+
+        // 依据字典子码 participateInventory 过滤参与盘点的库存（失败则退化为全部参与）
+        if (!disableDictFilter) {
+          try {
+            const needLoad = [];
+            const seen = {};
+            batch.forEach((it) => {
+              const c = it && it.code;
+              if (!c) return;
+              const code = String(c);
+              if (seen[code]) return;
+              seen[code] = true;
+              if (dictCache.hasOwnProperty(code)) return;
+              needLoad.push(code);
+            });
+
+            if (needLoad.length > 0) {
+              const codeChunks = splitToChunks(needLoad, getSafeInBatchSize());
+              codeChunks.forEach((chunk) => {
+                const dicts =
+                  Process("models.hv3.dictionary.all.Get", {
+                    select: ["subCode", "participateInventory"],
+                    wheres: [{ column: "subCode", value: chunk, op: "in" }],
+                    limit: chunk.length,
+                  }) || [];
+                dicts.forEach((d) => {
+                  if (!d || !d.subCode) return;
+                  // 未显式为 false 时默认参与盘点
+                  dictCache[String(d.subCode)] =
+                    d.participateInventory === false ? false : true;
+                });
+              });
+            }
+          } catch (e) {
+            disableDictFilter = true;
+            log.Error("%v", "按 participateInventory 过滤失败(退化为全量参与):" + e.message);
+          }
+        }
+
+        const values = [];
+        batch.forEach((item) => {
+          if (!item) return;
+
+          const code = item.code ? String(item.code) : "";
+          if (!disableDictFilter && code) {
+            if (dictCache.hasOwnProperty(code) && dictCache[code] === false) {
+              return;
+            }
+          }
+
+          const roomId =
+            item.current_location_id != null
+              ? String(item.current_location_id)
+              : null;
+          const roomName =
+            (roomId && roomNameMap.get(String(roomId))) ||
+            item.operatingRoomName ||
+            "";
+
+          values.push([
+            taskId,
+            item.rfid || "",
+            code,
+            item.name || "",
+            item.spec || "",
+            item.brand || "",
+            item.manufacturer || "",
+            item.batch || "",
+            item.expiryDate || "",
+            item.unit || "",
+            item.price || "",
+            roomId,
+            roomName,
+            true,
+            item.status || "inStock",
+            "notScanned",
+            null,
+            null,
+            null,
+            null,
+            "none",
+            "",
+            now,
+            now,
+          ]);
+        });
+
+        if (values.length > 0) {
+          batchInsert(
+            "models.hv3.stock.inventory_task_detail.Insert",
+            detailColumns,
+            values
+          );
+          plannedCount += values.length;
+        }
+
+        console.log(
+          `盘点明细生成：地点块 ${locIdx + 1}/${locationChunks.length}，第 ${pageNo} 批，本批 ${batch.length} 条，累计生成 ${plannedCount} 条`
         );
+
+        if (batch.length < INVENTORY_PAGE_SIZE) break;
       }
     }
+
+    // 回写 plannedCount（创建时需先落头表）
+    Process(
+      "models.hv3.stock.inventory_task.UpdateWhere",
+      { wheres: [{ column: "taskId", value: taskId }] },
+      { plannedCount, updated_at: now }
+    );
 
     return Process(
       "scripts.return.Success",
@@ -355,6 +457,20 @@ function createTask(payload) {
     );
   } catch (e) {
     log.Error("%v", "创建盘点任务失败:" + e.message);
+    // 避免创建头表后明细失败导致“永远有未完成任务”
+    if (taskId) {
+      try {
+        const safeNow =
+          now || Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+        Process(
+          "models.hv3.stock.inventory_task.UpdateWhere",
+          { wheres: [{ column: "taskId", value: taskId }] },
+          { status: "canceled", updated_at: safeNow }
+        );
+      } catch (_e) {
+        // ignore
+      }
+    }
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
@@ -1006,16 +1122,20 @@ function submitScanBatch(payload) {
     // 批量查找已存在的明细（按 rfid）
     let detailMap = {};
     if (codes.length > 0) {
-      const details =
-        Process("models.hv3.stock.inventory_task_detail.Get", {
-          wheres: [
-            { column: "taskId", value: taskId },
-            { column: "rfid", value: codes, op: "in" },
-          ],
-          limit: codes.length,
-        }) || [];
-      details.forEach((d) => {
-        if (d.rfid) detailMap[d.rfid] = d;
+      const inBatchSize = getSafeInBatchSize();
+      const codeChunks = splitToChunks(codes, inBatchSize);
+      codeChunks.forEach((chunk) => {
+        const details =
+          Process("models.hv3.stock.inventory_task_detail.Get", {
+            wheres: [
+              { column: "taskId", value: taskId },
+              { column: "rfid", value: chunk, op: "in" },
+            ],
+            limit: chunk.length,
+          }) || [];
+        details.forEach((d) => {
+          if (d.rfid) detailMap[d.rfid] = d;
+        });
       });
     }
 
@@ -1027,20 +1147,24 @@ function submitScanBatch(payload) {
       scannedRfidsInSnapshot.push(rfid);
     });
     if (scannedRfidsInSnapshot.length > 0) {
-      Process(
-        "models.hv3.stock.inventory_task_detail.UpdateWhere",
-        {
-          wheres: [
-            { column: "taskId", value: taskId },
-            { column: "rfid", value: scannedRfidsInSnapshot, op: "in" },
-          ],
-        },
-        {
-          scanStatus: "scanned",
-          checkStatus: "normal",
-          lastScannedAt: now,
-        }
-      );
+      const inBatchSize = getSafeInBatchSize();
+      const chunks = splitToChunks(scannedRfidsInSnapshot, inBatchSize);
+      chunks.forEach((chunk) => {
+        Process(
+          "models.hv3.stock.inventory_task_detail.UpdateWhere",
+          {
+            wheres: [
+              { column: "taskId", value: taskId },
+              { column: "rfid", value: chunk, op: "in" },
+            ],
+          },
+          {
+            scanStatus: "scanned",
+            checkStatus: "normal",
+            lastScannedAt: now,
+          }
+        );
+      });
       // 【性能优化】首次扫描时间批量更新：收集需要更新的RFID，一次性更新
       const rfidsNeedFirstScan = scannedRfidsInSnapshot.filter((rfid) => {
         const row = detailMap[rfid];
@@ -1048,16 +1172,19 @@ function submitScanBatch(payload) {
       });
       if (rfidsNeedFirstScan.length > 0) {
         try {
-          Process(
-            "models.hv3.stock.inventory_task_detail.UpdateWhere",
-            {
-              wheres: [
-                { column: "taskId", value: taskId },
-                { column: "rfid", value: rfidsNeedFirstScan, op: "in" },
-              ],
-            },
-            { firstScannedAt: now }
-          );
+          const firstScanChunks = splitToChunks(rfidsNeedFirstScan, inBatchSize);
+          firstScanChunks.forEach((chunk) => {
+            Process(
+              "models.hv3.stock.inventory_task_detail.UpdateWhere",
+              {
+                wheres: [
+                  { column: "taskId", value: taskId },
+                  { column: "rfid", value: chunk, op: "in" },
+                ],
+              },
+              { firstScannedAt: now }
+            );
+          });
         } catch (e) {
           log.Error("%v", "批量更新首次扫描时间失败:" + e.message);
         }
@@ -1096,7 +1223,8 @@ function submitScanBatch(payload) {
       // 批量插入
       try {
         const { columns, values } = Process('utils.arr.split', overDataRecords);
-        Process('models.hv3.stock.inventory_task_detail.Insert', columns, values);
+        // SQLite 兼容：分批 Insert，避免 `too many SQL variables`
+        batchInsert('models.hv3.stock.inventory_task_detail.Insert', columns, values);
       } catch (e) {
         log.Error("%v", "批量插入盈余行失败:" + e.message);
       }

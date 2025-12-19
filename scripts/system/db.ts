@@ -1,5 +1,5 @@
 import { Query } from '@yaoapps/client';
-import { IsMysql, IsPg } from '@scripts/system/lib';
+import { IsMysql, IsPg, IsSqlite } from '@scripts/system/lib';
 
 /**
  * Run db transaction
@@ -16,38 +16,29 @@ export function RunTransaction(
   const t = new Query();
   const ismysql = IsMysql();
   const ispg = IsPg();
+  const issqlite = IsSqlite();
+
+  // 开启事务
   if (ismysql) {
-    t.Run({
-      sql: {
-        stmt: 'START TRANSACTION;'
-      }
-    });
+    t.Run({ sql: { stmt: 'START TRANSACTION;' } });
   } else if (ispg) {
-    t.Run({
-      sql: {
-        stmt: 'BEGIN;'
-      }
-    });
+    t.Run({ sql: { stmt: 'BEGIN;' } });
+  } else if (issqlite) {
+    t.Run({ sql: { stmt: 'BEGIN TRANSACTION;' } });
   }
+
   try {
-    // var firstParam = Array.prototype.shift.call(arguments);
     const ret = fun(...args);
 
-    if (ismysql || ispg) {
-      t.Run({
-        sql: {
-          stmt: 'COMMIT;'
-        }
-      });
+    // 提交事务
+    if (ismysql || ispg || issqlite) {
+      t.Run({ sql: { stmt: 'COMMIT;' } });
     }
     return ret;
   } catch (error) {
-    if (ismysql || ispg) {
-      t.Run({
-        sql: {
-          stmt: 'ROLLBACK;'
-        }
-      });
+    // 回滚事务
+    if (ismysql || ispg || issqlite) {
+      t.Run({ sql: { stmt: 'ROLLBACK;' } });
     }
     throw error;
   }

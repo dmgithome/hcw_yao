@@ -24,11 +24,20 @@ function syncFromInventory(params) {
     }
 
     // 2) 批量查询 All 字典，按 subCode 命中
-    const allDict = Process("models.hv3.dictionary.all.Get", {
-      wheres: [{ column: "subCode", value: codes, op: "in" }],
-      select: ["id", "subCode"],
-      limit: 500000
-    }) || [];
+    let IN_BATCH_SIZE = 50000;
+    try {
+      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+    } catch (e) { IN_BATCH_SIZE = 900; }
+    const allDict = [];
+    for (let i = 0; i < codes.length; i += IN_BATCH_SIZE) {
+      const chunk = codes.slice(i, i + IN_BATCH_SIZE);
+      const part = Process("models.hv3.dictionary.all.Get", {
+        wheres: [{ column: "subCode", value: chunk, op: "in" }],
+        select: ["id", "subCode"],
+        limit: 500000
+      }) || [];
+      part.forEach((row) => allDict.push(row));
+    }
 
     if (allDict.length === 0) {
       return Process("scripts.return.Success", { added: 0, skipped: 0, notMatched: codes.length, samples: codes.slice(0, 20) }, "库存中的code未在所有耗材字典中命中");

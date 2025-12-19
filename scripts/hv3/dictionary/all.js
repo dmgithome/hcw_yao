@@ -35,22 +35,30 @@ function ensureDictionaryByCodes(codes) {
     // 查询本地已有字典
     let existing = [];
     try {
-      existing =
-        Process("models.hv3.dictionary.all.Get", {
-          select: [
-            "id",
-            "subCode",
-            "name",
-            "specifiacation",
-            "brand",
-            "manufacturer",
-            "unit",
-            "salePrice",
-            "dictionaryStatus",
-          ],
-          wheres: [{ column: "subCode", value: uniqueCodes, op: "in" }],
-          limit: uniqueCodes.length,
-        }) || [];
+      let IN_BATCH_SIZE = 50000;
+      try {
+        IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+      } catch (e) { IN_BATCH_SIZE = 900; }
+      for (let i = 0; i < uniqueCodes.length; i += IN_BATCH_SIZE) {
+        const chunk = uniqueCodes.slice(i, i + IN_BATCH_SIZE);
+        const part =
+          Process("models.hv3.dictionary.all.Get", {
+            select: [
+              "id",
+              "subCode",
+              "name",
+              "specifiacation",
+              "brand",
+              "manufacturer",
+              "unit",
+              "salePrice",
+              "dictionaryStatus",
+            ],
+            wheres: [{ column: "subCode", value: chunk, op: "in" }],
+            limit: chunk.length,
+          }) || [];
+        part.forEach((row) => existing.push(row));
+      }
     } catch (e) {
       log.Error("%v", "ensureDictionaryByCodes 查询本地字典失败:" + e.message);
       existing = [];
@@ -88,22 +96,30 @@ function ensureDictionaryByCodes(codes) {
       // 同步后再次查询缺失子码
       let refreshed = [];
       try {
-        refreshed =
-          Process("models.hv3.dictionary.all.Get", {
-            select: [
-              "id",
-              "subCode",
-              "name",
-              "specifiacation",
-              "brand",
-              "manufacturer",
-              "unit",
-              "salePrice",
-              "dictionaryStatus",
-            ],
-            wheres: [{ column: "subCode", value: missingCodes, op: "in" }],
-            limit: missingCodes.length,
-          }) || [];
+        let IN_BATCH_SIZE = 50000;
+        try {
+          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+        } catch (e) { IN_BATCH_SIZE = 900; }
+        for (let i = 0; i < missingCodes.length; i += IN_BATCH_SIZE) {
+          const chunk = missingCodes.slice(i, i + IN_BATCH_SIZE);
+          const part =
+            Process("models.hv3.dictionary.all.Get", {
+              select: [
+                "id",
+                "subCode",
+                "name",
+                "specifiacation",
+                "brand",
+                "manufacturer",
+                "unit",
+                "salePrice",
+                "dictionaryStatus",
+              ],
+              wheres: [{ column: "subCode", value: chunk, op: "in" }],
+              limit: chunk.length,
+            }) || [];
+          part.forEach((row) => refreshed.push(row));
+        }
       } catch (e3) {
         log.Error(
           "%v",
@@ -139,12 +155,23 @@ function updateParticipateInventory(params) {
     }
     // 默认参与盘点，仅当显式传入 false 时设置为 false
     const value = participateInventory === false ? false : true;
-    const updated = Process(
-      "models.hv3.dictionary.all.UpdateWhere",
-      { wheres: [{ column: "subCode", value: subCodes, op: "in" }] },
-      { participateInventory: value }
-    );
-    return Process("scripts.return.Success", { updated }, "更新参与盘点标记成功");
+    let IN_BATCH_SIZE = 50000;
+    try {
+      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
+    } catch (e) { IN_BATCH_SIZE = 900; }
+    let updatedTotal = 0;
+    for (let i = 0; i < subCodes.length; i += IN_BATCH_SIZE) {
+      const chunk = subCodes.slice(i, i + IN_BATCH_SIZE);
+      const updated = Process(
+        "models.hv3.dictionary.all.UpdateWhere",
+        { wheres: [{ column: "subCode", value: chunk, op: "in" }] },
+        { participateInventory: value }
+      );
+      if (typeof updated === "number") {
+        updatedTotal += updated;
+      }
+    }
+    return Process("scripts.return.Success", { updated: updatedTotal }, "更新参与盘点标记成功");
   } catch (e) {
     log.Error("%v", "更新参与盘点标记失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -154,8 +181,7 @@ function updateParticipateInventory(params) {
 function syncGoodsFromSpd(startDate = null) {
   log.Info("开始同步更新spd 耗材字典信息");
   console.log("开始同步更新spd 耗材字典信息,参数："+startDate);
-  const [spdtype,status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
-  console.warn("spdtype", spdtype);
+  const [status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
   console.warn("status", status);
   console.warn("url", url);
   if (!url) {
@@ -182,14 +208,8 @@ function syncGoodsFromSpd(startDate = null) {
         );
       }
     }
-    let response = null;
-    if (spdtype == 0) {
-      //诺浦接口
-      response= getGoodsDictionaryMethod1(url, startDate);
-    } else {
-      //第三方spd接口
-      response= getGoodsDictionaryMethod2(url, startDate);
-    }
+    // 调用诺浦接口
+    let response = getGoodsDictionaryMethod1(url, startDate);
     console.warn("response:::", response);
     const errorMsgList = [];
     if (response?.code && response.code === 200) {

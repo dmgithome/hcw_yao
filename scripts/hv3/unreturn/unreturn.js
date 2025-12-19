@@ -1,32 +1,22 @@
 //获取取用未归还预警列表
 function getTimeoutUnreturnedConsumables(params) {
   try {
-    const { page, pagesize, date } = params;
+    const { page, pagesize } = params;
     if (!page || page < 1 || !pagesize || pagesize < 1) {
       throw new Error("分页参数异常");
     }
-    if (date && date.length === 2) {
-      // 确保日期数组中的日期是有效的
-      if (isNaN(Date.parse(date[0])) || isNaN(Date.parse(date[1]))) {
-        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
-      }
-      //确保格式正确
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(date[0]) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(date[1])
-      ) {
-        throw new Error("日期参数异常,格式应为 YYYY-MM-DD");
-      }
-    }
-    const list = getTimeoutUnreturnedConsumablesByCondition(params);
-    if (list.length === 0) {
-      return { status: 200, message: "暂无未归还数据", data: null };
-    }
+
+    const result = getTimeoutUnreturnedConsumablesByCondition(params);
+    const list = result.list || [];
+
     const paginate = paginateResults(list, page, pagesize);
     const data = {
       page: paginate.page,
       pagesize: paginate.pagesize,
       total: paginate.total,
+      maxDurationMinutes: result.maxDurationMinutes,
+      locationAgg: result.locationAgg,
+      userAgg: result.userAgg,
       items: paginate.items.map((item) => {
         return {
           id: item.id,
@@ -36,14 +26,16 @@ function getTimeoutUnreturnedConsumables(params) {
           manufacturer: item.manufacturer,
           rfid: item.rfid,
           batch: item.batch,
-          time: item.created_at,
-          cabinetName: item.cabinetName,
+          time: item.takeTime,
+          durationMinutes: item.durationMinutes,
+          location: {
+            id: item.current_location_id,
+            name: item.locationName,
+          },
           number: item.number,
           user: {
+            id: item.userID,
             name: item.userName,
-          },
-          cabinet: {
-            name: item.cabinetName,
           },
         };
       }),
@@ -56,54 +48,75 @@ function getTimeoutUnreturnedConsumables(params) {
 }
 //按条件查询取用未归还的记录
 function getTimeoutUnreturnedConsumablesByCondition(params) {
-  const { userID, cabinetID, name, code, rfid, date } = params;
+  const {
+    userID,
+    userIds,
+    name,
+    code,
+    rfid,
+    keyword,
+    date,
+    locationIds,
+    durationType,
+  } = params;
   console.log("获取取用未归还的记录");
 
   let wheres = `where a.status = 'taken'`;
   if (rfid) {
     wheres += ` AND a.rfid LIKE '%${rfid}%'`;
   }
-
-  if (cabinetID) {
-    wheres += ` AND a.cabinetID = ${cabinetID}`;
+  if (keyword) {
+    wheres += ` AND (a.rfid LIKE '%${keyword}%' OR a.name LIKE '%${keyword}%' OR a.code LIKE '%${keyword}%')`;
+  }
+  if (locationIds && Array.isArray(locationIds) && locationIds.length > 0) {
+    const locStr = locationIds.map((id) => `'${id}'`).join(",");
+    wheres += ` AND a.current_location_id IN (${locStr})`;
   }
   if (name) {
     wheres += ` AND a.name LIKE '%${name}%'`;
   }
   if (code) {
-    wheres += ` AND a.code = '%${code}%'`;
+    wheres += ` AND a.code LIKE '%${code}%'`;
   }
-  if (date && date.length === 2) {
-    wheres += ` AND a.created_at BETWEEN '${date[0]} 00:00:00' AND '${date[1]} 23:59:59'`;
-  }
-  //console.log("wheres:", wheres);
   const query = new Query("default");
-  const sql = `select a.*,c.name as cabinetName from inventory a left join cabinet c on a.cabinetID=c.id ${wheres} order by a.created_at desc`;
-  //tod
+  const sql = `select a.* from inventory a ${wheres} order by a.created_at desc`;
   const list = query.Get({
     sql: {
       stmt: sql,
       args: [],
     },
   });
-  //上面拿到的是未归还的记录，但不包括拿出的人，所以需要再查一下
-  //根据未归还的记录的rfid去查询
-  //拿到rfid后，再去查询
-  if (list.length == 0) return [];
+  if (list.length == 0) {
+    return {
+      list: [],
+      maxDurationMinutes: 0,
+      locationAgg: [],
+      userAgg: [],
+    };
+  }
   console.log("list:", list.length);
   console.log("查找未归还的人");
 
   // 批量查询所有RFID的最新取用记录
   const rfids = list.map((item) => "'" + item.rfid + "'");
   const rfidsStr = rfids.join(",");
+
+  // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+  let dateFilter = "";
+  if (date && date.length === 2) {
+    const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
+    const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
+    dateFilter = ` AND a.created_at BETWEEN '${startTime}' AND '${endTime}'`;
+  }
+
   const batchSql = `
     WITH latest_take AS (
-      SELECT a.rfid,b.operatorId as userID, u.name as userName,
+      SELECT a.rfid,b.operatorId as userID, u.name as userName, a.created_at as takeTime,
         ROW_NUMBER() OVER(PARTITION BY a.rfid ORDER BY a.created_at DESC) as rn
       FROM TakeAndReturnLogDetail a
       LEFT JOIN TakeAndReturnLog b ON a.operationRecordId = b.id
       LEFT JOIN admin_user u ON b.operatorId = u.id
-      WHERE a.rfid IN (${rfidsStr})  AND a.type = 'take'
+      WHERE a.rfid IN (${rfidsStr})  AND a.type = 'take'${dateFilter}
     )
     SELECT * FROM latest_take WHERE rn = 1
   `;
@@ -122,21 +135,119 @@ function getTimeoutUnreturnedConsumablesByCondition(params) {
   userMap.forEach((value, key) => {
     console.log(`key: ${key}, value: ${value.userName} ,${value.userID}`);
   });
-  // 打印userMap
-  // 合并用户名称到原列表
-  const resData = list.map((item) => ({
+
+  let resData = list.map((item) => ({
     ...item,
     userName: userMap.get(item.rfid)?.userName || "未知用户",
     userID: userMap.get(item.rfid)?.userID || null,
+    takeTime: userMap.get(item.rfid)?.takeTime || null,
   }));
-  if (userID) {
-    //过滤
-    let res = resData.filter((item) => item.userID == userID);
-    //console.log("res:", res.length);
-    return res;
+
+  // 地点名称映射
+  try {
+    const locIds = Array.from(
+      new Set((resData || []).map((it) => it.current_location_id).filter(Boolean))
+    );
+    if (locIds.length) {
+      const locations = Process("models.hv3.stock.locations.Get", {
+        select: ["id", "name"],
+        wheres: [{ column: "id", value: locIds, op: "in" }],
+        limit: locIds.length,
+      });
+      const locMap = new Map(
+        (locations || []).map((l) => [String(l.id), l.name])
+      );
+      resData = resData.map((it) => ({
+        ...it,
+        locationName: locMap.get(String(it.current_location_id)) || "",
+      }));
+    } else {
+      resData = resData.map((it) => ({ ...it, locationName: "" }));
+    }
+  } catch (_) {
+    resData = resData.map((it) => ({ ...it, locationName: it.locationName || "" }));
   }
 
-  return resData;
+  // 仅允许取用时间存在的记录参与时间计算和筛选
+  const now = new Date();
+  resData = resData.map((item) => {
+    const durationMinutes =
+      item.takeTime != null ? Math.floor((now - new Date(item.takeTime)) / 60000) : null;
+    return { ...item, durationMinutes };
+  });
+
+  if (date && date.length === 2) {
+    // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
+    const startTime = date[0].includes(' ') ? date[0] : `${date[0]}T00:00:00`;
+    const endTime = date[1].includes(' ') ? date[1].replace(' ', 'T') : `${date[1]}T23:59:59`;
+    const start = new Date(startTime.replace(' ', 'T'));
+    const end = new Date(endTime);
+    resData = resData.filter(
+      (item) =>
+        item.takeTime &&
+        new Date(item.takeTime) >= start &&
+        new Date(item.takeTime) <= end
+    );
+  }
+
+  const durationMap = {
+    ge6h: 360,
+    ge12h: 720,
+    ge24h: 1440,
+  };
+  if (durationType && durationMap[durationType]) {
+    const threshold = durationMap[durationType];
+    resData = resData.filter(
+      (item) => item.durationMinutes != null && item.durationMinutes >= threshold
+    );
+  }
+
+  const userFilterIds =
+    (userIds && Array.isArray(userIds) && userIds.length > 0
+      ? userIds
+      : userID
+      ? [userID]
+      : []);
+  if (userFilterIds.length) {
+    resData = resData.filter((item) => userFilterIds.includes(item.userID));
+  }
+
+  const maxDurationMinutes = resData
+    .filter((it) => it.durationMinutes != null)
+    .reduce((max, it) => Math.max(max, it.durationMinutes), 0);
+
+  const locationAggMap = new Map();
+  resData.forEach((it) => {
+    const key = String(it.current_location_id || "");
+    if (!locationAggMap.has(key)) {
+      locationAggMap.set(key, {
+        id: it.current_location_id,
+        name: it.locationName || "",
+        count: 0,
+      });
+    }
+    locationAggMap.get(key).count += 1;
+  });
+
+  const userAggMap = new Map();
+  resData.forEach((it) => {
+    const key = String(it.userID || "");
+    if (!userAggMap.has(key)) {
+      userAggMap.set(key, {
+        id: it.userID,
+        name: it.userName || "",
+        count: 0,
+      });
+    }
+    userAggMap.get(key).count += 1;
+  });
+
+  return {
+    list: resData,
+    maxDurationMinutes,
+    locationAgg: Array.from(locationAggMap.values()),
+    userAgg: Array.from(userAggMap.values()),
+  };
 }
 //根据用户ID获取超时未归还耗材数量
 function getOverTimeUnreturnNumberByID(ID) {
@@ -152,14 +263,14 @@ function getOverTimeUnreturnNumberByID(ID) {
     //2、按照用户ID查询取用未归还的记录
     const param = {
       userID: ID,
-      cabinetID: null,
       name: null,
       code: null,
       date: null,
+      durationType: null,
     };
     console.log("param: %s", param);
-    const list = getTimeoutUnreturnedConsumablesByCondition(param);
-    const data = { number: list.length };
+    const result = getTimeoutUnreturnedConsumablesByCondition(param);
+    const data = { number: (result.list || []).length };
     return Process("scripts.return.Success", data, "操作成功");
   } catch (e) {
     log.Error(

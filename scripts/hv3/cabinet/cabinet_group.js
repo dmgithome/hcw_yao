@@ -200,24 +200,9 @@ function getBindSdCode() {
   return normalizeRpId(group.rpId);
 }
 
-// 从SPD获取科室信息
+// 从SPD获取科室信息（诺浦模式不支持，仅保留接口兼容）
 function getDepartmentInfoFromSpd() {
-  try {
-    const [spdtype, status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "获取科室信息");
-    if (!status) {
-      throw new Error("所有仓库未配置或未启用");
-    }
-
-    if (spdtype !== 1) {
-      return Process("scripts.return.Error", null, 404, "不支持当前从spd获取科室信息，请检查系统配置");
-    }
-
-    const sdCode = getBindSdCode();
-    const rs = Process("scripts.hv3.spd.spd.SpdhttpPost2", { sdCode }, url);
-    return Process("scripts.return.Success", rs.data, "请求成功");
-  } catch (e) {
-    return Process("scripts.return.Error", null, 500, `异常: ${e.message}`);
-  }
+  return Process("scripts.return.Error", null, 501, "诺浦模式不支持从SPD获取科室信息");
 }
 
 // ============ 数据导入 ============
