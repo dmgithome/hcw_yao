@@ -254,31 +254,48 @@ function getInboundOrReturnOrder(params) {
       name,
       operationType,
     } = params;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.max(1, parseInt(pagesize, 10) || 10);
+    const offset = (pageNum - 1) * pageSize;
+
     const query = new Query("default");
-    let wheres = "";
+
+    const orderWhere = [];
+    const orderArgs = [];
+    const detailWhere = [];
+    const detailArgs = [];
+
     if (userID) {
-      wheres += ` AND b.userID = ${userID}`;
+      orderWhere.push(" AND o.userID = ?");
+      orderArgs.push(Number(userID));
     }
     if (operationType) {
-      wheres += ` AND b.operationType = '${operationType}'`;
+      orderWhere.push(" AND o.operationType = ?");
+      orderArgs.push(String(operationType));
     }
     if (orderNo) {
-      wheres += ` AND b.orderNo LIKE '%${orderNo}%'`;
+      orderWhere.push(" AND o.orderNo LIKE ?");
+      orderArgs.push(`%${orderNo}%`);
     }
     if (type) {
-      wheres += ` AND b.orderType = '${type}'`;
+      orderWhere.push(" AND o.orderType = ?");
+      orderArgs.push(String(type));
     }
     if (cabinetID) {
-      wheres += ` AND b.cabinetID = ${cabinetID}`;
+      orderWhere.push(" AND o.cabinetID = ?");
+      orderArgs.push(Number(cabinetID));
     }
     if (returnReason) {
-      wheres += ` AND b.reason like '%${returnReason}%'`;
+      orderWhere.push(" AND o.reason LIKE ?");
+      orderArgs.push(`%${returnReason}%`);
     }
     if (name) {
-      wheres += ` AND a.name LIKE '%${name}%'`;
+      detailWhere.push(" AND d.name LIKE ?");
+      detailArgs.push(`%${name}%`);
     }
     if (code) {
-      wheres += ` AND a.code = '${code}'`;
+      detailWhere.push(" AND d.code = ?");
+      detailArgs.push(String(code));
     }
     if (date && date.length === 2) {
       // 确保日期数组中的日期是有效的
@@ -291,59 +308,62 @@ function getInboundOrReturnOrder(params) {
         throw new Error("日期参数异常,格式应为 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss");
       }
       // 如果只有日期没有时间，补充默认时间
-      const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
-      const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
-      wheres += ` AND a.created_at BETWEEN '${startTime}' AND '${endTime}'`;
+      const startTime = date[0].includes(" ") ? date[0] : `${date[0]} 00:00:00`;
+      const endTime = date[1].includes(" ") ? date[1] : `${date[1]} 23:59:59`;
+      detailWhere.push(" AND d.created_at BETWEEN ? AND ?");
+      detailArgs.push(startTime, endTime);
     }
 
-    let sql = `select a.id,b.orderNo,b.userID,u.name as userName,c.name as cabName,b.cabinetID,b.orderType,b.reason,a.created_at from inboundAndReturnDetail a 
-    left join inboundAndReturnOrder b on a.inboundOutboundOrderID = b.id 
-    left join admin_user u on b.userID = u.id 
-    left join Cabinet c on b.cabinetID = c.id 
-    where 1=1 ${wheres} order by a.created_at desc `;
-    console.log("sql:", sql);
-    const list = query.Get({
-      sql: { stmt: sql, args: [] },
-    });
-    if (list.length === 0) {
+    const baseCte = `WITH filtered AS (
+      SELECT o.id
+      FROM inboundAndReturnOrder o
+      WHERE 1=1${orderWhere.join("")}
+        AND EXISTS (
+          SELECT 1
+          FROM inboundAndReturnDetail d
+          WHERE d.inboundOutboundOrderID = o.id${detailWhere.join("")}
+        )
+    )`;
+
+    const baseArgs = [...orderArgs, ...detailArgs];
+
+    // total
+    const totalRow = query.Get({
+      sql: {
+        stmt: `${baseCte} SELECT COUNT(*) as total FROM filtered`,
+        args: baseArgs
+      }
+    })?.[0];
+    const total = Number(totalRow?.total || 0);
+
+    if (total === 0) {
       return Process(
         "scripts.return.Success",
-        { page, pagesize, total: 0, items: [] },
+        { page: pageNum, pagesize: pageSize, total: 0, items: [] },
         "查询成功"
       );
     }
-    if (list.length == 0) {
-      return Process(
-        "scripts.return.Success",
-        { page, pagesize, total: 0, items: [] },
-        "查询成功"
-      );
-    }
-    const orderNoSet = new Set(list.map((item) => item.orderNo + ""));
-    console.log("orderNoSet:", orderNoSet);
-    if (orderNoSet.size === 0) {
-      return Process("scripts.return.Success", data, "查询成功");
-    }
-    const orderNumbers = Array.from(orderNoSet)
-      .map((v) => `'${v}'`)
-      .join(",");
-    sql = `select a.*,u.name as userName,c.name as cabName from inboundAndReturnOrder a 
-    left join admin_user u on a.userID = u.id 
-    left join Cabinet c on a.cabinetID = c.id 
-    where a.orderNo in (${orderNumbers})  
-    order by a.created_at desc `;
 
+    // page items
     const orderData = query.Get({
-      sql: { stmt: sql, args: [] },
-    });
-
-    const paginate = paginateResults(orderData, page, pagesize);
+      sql: {
+        stmt: `${baseCte}
+          SELECT o.*, u.name as userName, c.name as cabName
+          FROM inboundAndReturnOrder o
+          JOIN filtered f ON f.id = o.id
+          LEFT JOIN admin_user u ON o.userID = u.id
+          LEFT JOIN Cabinet c ON o.cabinetID = c.id
+          ORDER BY o.created_at DESC
+          LIMIT ? OFFSET ?`,
+        args: [...baseArgs, pageSize, offset]
+      }
+    }) || [];
 
     const data = {
-      page: paginate.page,
-      pagesize: paginate.pagesize,
-      total: paginate.total,
-      items: paginate.items.map((item) => {
+      page: pageNum,
+      pagesize: pageSize,
+      total: total,
+      items: orderData.map((item) => {
         return {
           id: item.id,
           orderNo: item.orderNo || "",

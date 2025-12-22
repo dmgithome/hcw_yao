@@ -1,6 +1,19 @@
 // 待上架单的相关操作（仅诺浦视图模式）
 // 数据来源：SPD MySQL 视图 spd_view_in_order_forhcw，通过 db.js 直连查询
 
+function spdUtilsCall(fnName) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  try {
+    var utils = Process("scripts.hv3.spd.utils");
+    if (utils && typeof utils[fnName] === "function") {
+      return utils[fnName].apply(utils, args);
+    }
+  } catch (e) {
+    // ignore
+  }
+  return Process.apply(null, ["scripts.hv3.spd.utils." + fnName].concat(args));
+}
+
 // ============================================================
 // 查询接口
 // ============================================================
@@ -53,7 +66,7 @@ function getPendingInboundOrderFromView(startDate) {
 
 function updatePendingInboundOrder(startDate) {
   try {
-    var cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdatependingorderdate");
+    var cursor = spdUtilsCall("getCursorConfig", "lastupdatependingorderdate") || { id: null, value: null };
 
     // 从视图获取
     var resp = getPendingInboundOrderFromView(startDate);
@@ -67,7 +80,7 @@ function updatePendingInboundOrder(startDate) {
 
     for (var i = 0; i < resp.data.length; i++) {
       var it = resp.data[i];
-      it.eventTime = Process("scripts.hv3.spd.utils.normalizeTimeString", it.eventTime || it.createTime);
+      it.eventTime = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
 
       if (!it.rfid || !String(it.rfid).trim()) continue;
       if (!it.orderNo || !it.rfid) continue;
@@ -83,114 +96,45 @@ function updatePendingInboundOrder(startDate) {
       return Process("scripts.return.Success", { inserted: 0 }, "待上架单无有效条目");
     }
 
-    // 事务写入
-    var payload = {
-      rows: rows,
-      sysconfigId: cursor.id,
-      sysconfigName: "lastupdatependingorderdate"
-    };
-    Process("scripts.hv3.tx.tx.RunInTx", "scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound", payload);
+    // 写库阶段：加全局互斥，避免与其他定时任务并发写 SQLite
+    var lockKey = "sqlite_write";
+    var acquired = false;
+    try {
+      var r = Process("scripts.hv3.utils.lock.tryAcquire", lockKey, 600000);
+      acquired = (r === false) ? false : true;
+    } catch (e) {
+      acquired = true; // 若锁脚本不可用，则不阻塞主流程
+    }
+    if (!acquired) {
+      console.warn("updatePendingInboundOrder: SQLite 写锁忙，跳过本次执行");
+      return Process("scripts.return.Success", { inserted: 0 }, "SQLite写锁忙，跳过本次执行");
+    }
+
+    // 事务写入（分批短事务提交，避免长时间占用写锁）
+    rows.sort(function (a, b) {
+      var at = a && a.eventTime ? String(a.eventTime) : "";
+      var bt = b && b.eventTime ? String(b.eventTime) : "";
+      return at === bt ? 0 : at < bt ? -1 : 1;
+    });
+
+    try {
+      var MAX_TX_ROWS = 500;
+      for (var x = 0; x < rows.length; x += MAX_TX_ROWS) {
+        var chunk = rows.slice(x, x + MAX_TX_ROWS);
+        var payload = {
+          rows: chunk,
+          sysconfigId: cursor.id,
+          sysconfigName: "lastupdatependingorderdate"
+        };
+        Process("scripts.hv3.tx.tx.RunInTx", "scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound", payload);
+      }
+    } finally {
+      try { Process("scripts.hv3.utils.lock.release", lockKey); } catch (e) {}
+    }
 
     return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);
-    return Process("scripts.return.Error", null, 500, "异常:" + e.message);
-  }
-}
-
-// ============================================================
-// 创建待上架单记录（批量）
-// ============================================================
-
-function createPendingInboundOrder(params) {
-  try {
-    if (!params) {
-      return Process("scripts.return.Error", null, 400, "参数不能为空");
-    }
-
-    if (!Array.isArray(params)) {
-      return Process("scripts.return.Error", null, 400, "参数必须是数组");
-    }
-
-    if (params.length === 0) {
-      return Process("scripts.return.Success", "0 个耗材添加成功， 0 个耗材添加失败", "创建待上架单记录成功");
-    }
-
-    // 去重
-    var uniqueMap = new Map();
-    for (var i = 0; i < params.length; i++) {
-      var item = params[i];
-      var key = item.orderNo + "_" + item.rfid;
-      if (!uniqueMap.has(key)) {
-        uniqueMap.set(key, item);
-      }
-    }
-    var uniqueParams = Array.from(uniqueMap.values());
-
-    // 批量查询现有记录
-    var existingRecords = getExistingRecords(uniqueParams);
-    var existingKeys = new Set();
-    for (var j = 0; j < existingRecords.length; j++) {
-      var rec = existingRecords[j];
-      existingKeys.add(rec.orderNo + "_" + rec.rfid);
-    }
-
-    var errorItems = [];
-    var successCount = 0;
-    var failCount = 0;
-
-    for (var k = 0; k < uniqueParams.length; k++) {
-      var uItem = uniqueParams[k];
-      try {
-        var itemKey = uItem.orderNo + "_" + uItem.rfid;
-
-        if (existingKeys.has(itemKey)) {
-          failCount++;
-          errorItems.push({ orderNo: uItem.orderNo, rfid: uItem.rfid, reason: "耗材信息已存在" });
-          continue;
-        }
-
-        var processedItem = processItemData(uItem);
-        Process("models.hv3.stock.pending_inbound_order.Create", processedItem);
-        successCount++;
-
-      } catch (e) {
-        failCount++;
-        var reason = e.message.indexOf("UNIQUE constraint failed") >= 0 ? "耗材信息已存在" : e.message;
-        errorItems.push({ orderNo: uItem.orderNo, rfid: uItem.rfid, reason: reason });
-        log.Error("%v", "创建待上架单记录失败 - RFID: " + uItem.rfid + ", 错误: " + e.message);
-      }
-    }
-
-    // 更新最后记录ID
-    if (params.length > 0 && params[params.length - 1].id) {
-      try {
-        Process("models.hv3.setting.business.Update", 1, {
-          pendingInboundOrderLastRecordID: params[params.length - 1].id
-        });
-      } catch (e) {
-        log.Error("%v", "更新最后记录ID失败: " + e.message);
-      }
-    }
-
-    // 更新游标时间
-    var cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdatependingorderdate");
-    var lastUpdateTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    Process("scripts.hv3.spd.utils.advanceCursor", "lastupdatependingorderdate", lastUpdateTime, cursor.id);
-
-    var resultMessage = successCount + " 个耗材添加成功， " + failCount + " 个耗材添加失败";
-    var resultData = {
-      successCount: successCount,
-      failCount: failCount,
-      totalCount: uniqueParams.length,
-      duplicateCount: params.length - uniqueParams.length,
-      errorItems: errorItems.length > 0 ? errorItems : undefined
-    };
-
-    return Process("scripts.return.Success", resultData, resultMessage);
-
-  } catch (e) {
-    log.Error("%v", "创建待上架单记录异常:" + e.message);
     return Process("scripts.return.Error", null, 500, "异常:" + e.message);
   }
 }
@@ -205,11 +149,11 @@ function getPendingInboundOrder(type) {
   try {
     // 获取待上架单前需要更新待上架单
     if (type === "Update") {
-      var cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdatependingorderdate");
+      var cursor = spdUtilsCall("getCursorConfig", "lastupdatependingorderdate") || { id: null, value: null };
       var lastTime = cursor.value;
 
       if (!lastTime) {
-        lastTime = Process("scripts.hv3.spd.utils.getViewBeginTime");
+        lastTime = spdUtilsCall("getViewBeginTime");
         if (!lastTime) {
           lastTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
         }
@@ -272,81 +216,6 @@ function getPendingInboundOrder(type) {
 // ============================================================
 // 辅助函数
 // ============================================================
-
-function getExistingRecords(uniqueParams) {
-  try {
-    if (uniqueParams.length === 0) return [];
-
-    var existingRecords = [];
-
-    if (uniqueParams.length <= 50) {
-      for (var i = 0; i < uniqueParams.length; i++) {
-        var item = uniqueParams[i];
-        try {
-          var records = Process("models.hv3.stock.pending_inbound_order.Get", {
-            wheres: [
-              { column: "rfid", value: item.rfid },
-              { column: "orderNo", value: item.orderNo }
-            ],
-            select: ["rfid", "orderNo"],
-            limit: 1
-          });
-          if (records && records.length > 0) {
-            existingRecords.push(records[0]);
-          }
-        } catch (e) {
-          log.Error("%v", "查询单个记录失败 - RFID: " + item.rfid + ", 错误: " + e.message);
-        }
-      }
-      return existingRecords;
-    } else {
-      var batchSize = 50;
-      for (var j = 0; j < uniqueParams.length; j += batchSize) {
-        var batch = uniqueParams.slice(j, j + batchSize);
-        var batchResults = getExistingRecords(batch);
-        existingRecords = existingRecords.concat(batchResults);
-      }
-      return existingRecords;
-    }
-  } catch (e) {
-    log.Error("%v", "批量查询现有记录失败: " + e.message);
-    return [];
-  }
-}
-
-function processItemData(item) {
-  if (!item.orderNo || !item.name || !item.rfid) {
-    throw new Error("订单号、名称和RFID不能为空");
-  }
-
-  var formatDate = function(dateValue) {
-    if (!dateValue) return null;
-    try {
-      return new Date(dateValue).toISOString().split("T")[0];
-    } catch (e) {
-      throw new Error("日期格式错误: " + dateValue);
-    }
-  };
-
-  return {
-    orderNo: item.orderNo,
-    name: item.name,
-    rfid: item.rfid,
-    spec: item.spec || "",
-    batch: item.batch || "",
-    code: item.code || "",
-    quantity: item.quantity || 1,
-    unit: item.unit || "",
-    manufacturer: item.manufacturer || "",
-    brand: item.brand || "",
-    productionDate: formatDate(item.productionDate),
-    expiryDate: formatDate(item.expiryDate),
-    type: "pending",
-    consumePermission: item.consumePermission || null,
-    rpNameTo: item.rpNameTo || null,
-    rpCodeTo: item.rpCodeTo || null
-  };
-}
 
 function isExcluded(orderNo, code, rfid, exclusions) {
   if (!exclusions) return false;

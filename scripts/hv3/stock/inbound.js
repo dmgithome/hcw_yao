@@ -328,24 +328,66 @@ function hasOrderAddStock(params) {
     successList.length = successCount;
 
     // 第二阶段：批量数据库操作（事务内执行）
-    try {
-      const classified = Object.values(successItems);
-      const updateRfids = itemsToUpdate.map(item => item.rfid);
-      // 使用bindingId作为SPD仓标识
-      const firstCabinetID = Number(bindingId) || null;
+    const updateRfids = itemsToUpdate.map(item => item.rfid);
+    // 使用bindingId作为SPD仓标识
+    const firstCabinetID = Number(bindingId) || null;
 
-      // 事务内只做核心数据操作（inventory + pending_inbound_order）
-      Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
-        itemsToInsert,
-        updateRfids,
-        pendingOrderRfids,
-        target_location_id: Number(target_location_id),
-        userID,
-        type,
-        firstCabinetID
+    // 大批量场景：拆分短事务提交，避免长时间占用写锁
+    const MAX_TX_ITEMS = 500;
+    const successByRfid = new Map();
+    successList.forEach((it) => { if (it && it.rfid) successByRfid.set(it.rfid, it); });
+    const rfidsToProcess = Array.from(successByRfid.keys());
+
+    const insertByRfid = new Map();
+    itemsToInsert.forEach((it) => { if (it && it.rfid) insertByRfid.set(it.rfid, it); });
+    const updateSet = new Set((updateRfids || []).filter(Boolean));
+    const pendingSet = new Set((pendingOrderRfids || []).filter(Boolean));
+
+    const committedRfidSet = new Set();
+
+    for (let i = 0; i < rfidsToProcess.length; i += MAX_TX_ITEMS) {
+      const rfidChunk = rfidsToProcess.slice(i, i + MAX_TX_ITEMS);
+      const insertChunk = [];
+      const updateChunk = [];
+      const pendingChunk = [];
+
+      rfidChunk.forEach((rf) => {
+        if (insertByRfid.has(rf)) insertChunk.push(insertByRfid.get(rf));
+        if (updateSet.has(rf)) updateChunk.push(rf);
+        if (pendingSet.has(rf)) pendingChunk.push(rf);
       });
 
-      // 事务成功后，在事务外记录日志和 movement（日志失败不影响入库结果）
+      try {
+        Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxHasOrderInbound', {
+          itemsToInsert: insertChunk,
+          updateRfids: updateChunk,
+          pendingOrderRfids: pendingChunk,
+          target_location_id: Number(target_location_id),
+          userID,
+          type,
+          firstCabinetID
+        });
+        rfidChunk.forEach((rf) => committedRfidSet.add(rf));
+      } catch (batchError) {
+        console.error("批量操作失败:", batchError.message);
+        log.Error("批量操作失败: %v", batchError.message);
+        rfidChunk.forEach((rf) => {
+          const item = successByRfid.get(rf);
+          if (item) errorItems.push({ item, reason: `批量操作失败: ${batchError.message}` });
+        });
+      }
+    }
+
+    // 仅对成功提交的数据写入日志/movement（事务外）
+    successList = successList.filter((it) => it && it.rfid && committedRfidSet.has(it.rfid));
+    const classified = Object.values(successItems)
+      .map((g) => ({
+        ...g,
+        list: (g.list || []).filter((it) => it && it.rfid && committedRfidSet.has(it.rfid))
+      }))
+      .filter((g) => Array.isArray(g.list) && g.list.length > 0);
+
+    if (classified.length > 0) {
       try {
         _recordInboundLogs({
           classified,
@@ -357,15 +399,6 @@ function hasOrderAddStock(params) {
         log.Error('入库日志记录失败（入库已成功）: %v', logError.message);
         console.error('入库日志记录失败（入库已成功）:', logError.message);
       }
-    } catch (batchError) {
-      console.error("批量操作失败:", batchError.message);
-      log.Error("批量操作失败: %v", batchError.message);
-      // 如果批量操作失败，将所有成功项移到错误项中
-      successList.forEach(item => {
-        errorItems.push({ item, reason: `批量操作失败: ${batchError.message}` });
-      });
-      successList = [];
-      successItems = {};
     }
 
     // 返回结果
@@ -750,31 +783,35 @@ function noOrderAddStock(params) {
   }
 
   // 第二阶段：事务内批量入库
-  try {
-    Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxNoOrderInbound', {
-      itemsToInsert: allItemsToInsert,
-      target_location_id: Number(target_location_id)
-    });
-    successCount = allItemsToInsert.length;
-  } catch (txError) {
-    // 事务失败，检查是哪些RFID导致的（可能是唯一约束冲突）
-    log.Error("无单入库事务失败: %v", txError.message);
-    // 回退到逐条处理以识别具体失败项
-    allItemsToInsert.forEach((itemData) => {
-      try {
-        Process("models.hv3.stock.inventory.Create", itemData);
-        successCount++;
-      } catch (error) {
-        failCount++;
-        errorItems.push({
-          ...itemData,
-          type,
-          reason: error.message.includes("UNIQUE constraint failed")
-            ? "耗材信息已存在"
-            : error.message,
-        });
-      }
-    });
+  const MAX_TX_ITEMS = 500;
+  for (let i = 0; i < allItemsToInsert.length; i += MAX_TX_ITEMS) {
+    const chunk = allItemsToInsert.slice(i, i + MAX_TX_ITEMS);
+    try {
+      Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.inbound.TxNoOrderInbound', {
+        itemsToInsert: chunk,
+        target_location_id: Number(target_location_id)
+      });
+      successCount += chunk.length;
+    } catch (txError) {
+      // 事务失败，检查是哪些RFID导致的（可能是唯一约束冲突）
+      log.Error("无单入库事务失败: %v", txError.message);
+      // 回退到逐条处理以识别具体失败项
+      chunk.forEach((itemData) => {
+        try {
+          Process("models.hv3.stock.inventory.Create", itemData);
+          successCount++;
+        } catch (error) {
+          failCount++;
+          errorItems.push({
+            ...itemData,
+            type,
+            reason: error.message.includes("UNIQUE constraint failed")
+              ? "耗材信息已存在"
+              : error.message,
+          });
+        }
+      });
+    }
   }
 
   // 第三阶段：事务外记录日志和movement（日志失败不影响入库结果）
@@ -1042,42 +1079,65 @@ function getTakeReturnList(params) {
       cabinetId,
       type,
     } = params;
-    let sql = `select a.*,u.name as userName,c.name as cabName from TakeAndReturnLog a 
-    left join TakeAndReturnLogDetail b on b.operationRecordId=a.id 
-    left join admin_user u on a.operatorId=u.id 
-    left join Cabinet c on a.cabinetID=c.id
-    where 1=1 `;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.max(1, parseInt(pagesize, 10) || 10);
+    const offset = (pageNum - 1) * pageSize;
+
+    const whereParts = [];
+    const args = [];
+
     if (type) {
-      sql += ` and b.type = '${type}'`;
+      whereParts.push(' AND b.type = ?');
+      args.push(String(type));
     }
-    // 处理过滤条件
     if (userID) {
-      sql += ` and a.operatorId = ${userID}`;
+      whereParts.push(' AND a.operatorId = ?');
+      args.push(Number(userID));
     }
     if (cabinetId) {
-      sql += ` and a.cabinetId = ${Number(cabinetId)}`;
+      whereParts.push(' AND a.cabinetID = ?');
+      args.push(Number(cabinetId));
     }
     if (date && date.length === 2) {
       // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
       const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
       const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
-      sql += ` and a.openDoorTime between '${startTime}' and '${endTime}'`;
+      whereParts.push(' AND a.openDoorTime BETWEEN ? AND ?');
+      args.push(startTime, endTime);
     }
     if (recordOrderNumber) {
-      sql += ` and a.id = ${recordOrderNumber}`;
+      whereParts.push(' AND a.id = ?');
+      args.push(Number(recordOrderNumber));
     }
-    sql += ` GROUP BY a.id order by a.created_at desc `;
-    console.log("sql", sql);
-    const query = new Query("default");
-    //use statement
-    const list = query.Get({
-      sql: { stmt: sql, args: [] },
-    });
-    console.log(list.length);
 
-    let paginateObj = paginateResults(list, page, pagesize);
+    const fromSql = `FROM TakeAndReturnLog a
+      LEFT JOIN TakeAndReturnLogDetail b ON b.operationRecordId = a.id
+      LEFT JOIN admin_user u ON a.operatorId = u.id
+      LEFT JOIN Cabinet c ON a.cabinetID = c.id
+      WHERE 1=1${whereParts.join('')}`;
+
+    const query = new Query('default');
+
+    // total
+    const totalRow = query.Get({
+      sql: { stmt: `SELECT COUNT(DISTINCT a.id) as total ${fromSql}`, args }
+    })?.[0];
+    const total = Number(totalRow?.total || 0);
+
+    // page items
+    const list = query.Get({
+      sql: {
+        stmt: `SELECT a.*, u.name as userName, c.name as cabName
+          ${fromSql}
+          GROUP BY a.id
+          ORDER BY a.created_at DESC
+          LIMIT ? OFFSET ?`,
+        args: [...args, pageSize, offset]
+      }
+    }) || [];
+
     // 转换字段格式
-    const items = paginateObj.items.map((item) => ({
+    const items = list.map((item) => ({
       ...item,
       isTake: item.isTake > 0 ? true : false,
       isReturn: item.isReturn > 0 ? true : false,
@@ -1087,9 +1147,9 @@ function getTakeReturnList(params) {
       user: { name: item.userName || "" },
     }));
     const data = {
-      page: paginateObj.page,
-      pagesize: paginateObj.pagesize,
-      total: paginateObj.total,
+      page: pageNum,
+      pagesize: pageSize,
+      total: total,
       items: items,
     };
     return Process("scripts.return.Success", data, "请求成功");

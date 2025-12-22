@@ -169,10 +169,60 @@ function generateTransferOrderNo() {
   return prefix + now.toISOString().replace(/[-:T]/g, '').slice(0, 14);
 }
 
+function splitToChunks<T>(list: T[], chunkSize: number) {
+  const arr = Array.isArray(list) ? list : [];
+  const size = Math.max(1, Number(chunkSize) || 1);
+  const chunks: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
 /** 提交 PDA 移库：包装为事务执行 */
 export function submitFromPda(payload: SubmitFromPdaPayload) {
   try {
-    return Process('scripts.hv3.tx.tx.RunInTx', 'scripts.hv3.stock.transfer.TxSubmitFromPda', payload);
+    const rfids = Array.isArray(payload?.rfid_list) ? payload.rfid_list : [];
+    const MAX_TX_ITEMS = 200;
+    if (rfids.length <= MAX_TX_ITEMS) {
+      return Process(
+        'scripts.hv3.tx.tx.RunInTx',
+        'scripts.hv3.stock.transfer.TxSubmitFromPda',
+        payload
+      );
+    }
+
+    // 大批量移库：拆分短事务提交，避免长时间占用写锁
+    const chunks = splitToChunks(rfids, MAX_TX_ITEMS);
+    const allOrderNos: string[] = [];
+    let successCount = 0;
+
+    for (const chunk of chunks) {
+      const ret = Process(
+        'scripts.hv3.tx.tx.RunInTx',
+        'scripts.hv3.stock.transfer.TxSubmitFromPda',
+        { ...payload, rfid_list: chunk }
+      ) as any;
+
+      if (!ret || ret.status !== 200) {
+        return ret;
+      }
+
+      const data = ret?.data || {};
+      const ids = Array.isArray(data.transfer_order_ids) ? data.transfer_order_ids : [];
+      allOrderNos.push(...ids);
+      successCount += Number(data.success_count || 0) || 0;
+    }
+
+    return Process(
+      'scripts.return.Success',
+      {
+        transfer_order_ids: allOrderNos,
+        order_count: allOrderNos.length,
+        success_count: successCount
+      },
+      '移库执行完成'
+    );
   } catch (e: any) {
     log.Error('%v', 'submitFromPda 异常:' + e.message);
     return Process('scripts.return.Error', null, 500, `异常:${e.message}`);

@@ -1,6 +1,6 @@
 {
-  "name": "每1分钟执行一次检查，按设定的间隔时间从spd获取商品消耗记录",
+  "name": "每2分钟执行一次检查（错峰），按设定的间隔时间从spd获取商品消耗记录",
   "process": "scripts.hv3.schedules.consume.Get",
-  "schedule": "*/1 * * * *",
+  "schedule": "*/2 * * * *",
   "args": []
 }

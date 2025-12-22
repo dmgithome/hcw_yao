@@ -6,18 +6,24 @@ function getTimeoutUnreturnedConsumables(params) {
       throw new Error("分页参数异常");
     }
 
-    const result = getTimeoutUnreturnedConsumablesByCondition(params);
-    const list = result.list || [];
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.max(1, parseInt(pagesize, 10) || 10);
+    const now = new Date();
 
-    const paginate = paginateResults(list, page, pagesize);
+    const result = queryTimeoutUnreturnedConsumablesByCondition(params, pageNum, pageSize, now);
+
     const data = {
-      page: paginate.page,
-      pagesize: paginate.pagesize,
-      total: paginate.total,
+      page: pageNum,
+      pagesize: pageSize,
+      total: result.total,
       maxDurationMinutes: result.maxDurationMinutes,
       locationAgg: result.locationAgg,
       userAgg: result.userAgg,
-      items: paginate.items.map((item) => {
+      items: (result.rows || []).map((item) => {
+        const durationMinutes =
+          item.takeTime != null
+            ? Math.floor((now - new Date(item.takeTime)) / 60000)
+            : null;
         return {
           id: item.id,
           name: item.name,
@@ -27,7 +33,7 @@ function getTimeoutUnreturnedConsumables(params) {
           rfid: item.rfid,
           batch: item.batch,
           time: item.takeTime,
-          durationMinutes: item.durationMinutes,
+          durationMinutes,
           location: {
             id: item.current_location_id,
             name: item.locationName,
@@ -46,8 +52,34 @@ function getTimeoutUnreturnedConsumables(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
-//按条件查询取用未归还的记录
-function getTimeoutUnreturnedConsumablesByCondition(params) {
+
+function pad2(n) {
+  return n < 10 ? "0" + n : "" + n;
+}
+
+function formatDateTime(d) {
+  const dt = d instanceof Date ? d : new Date(d);
+  return (
+    dt.getFullYear() +
+    "-" +
+    pad2(dt.getMonth() + 1) +
+    "-" +
+    pad2(dt.getDate()) +
+    " " +
+    pad2(dt.getHours()) +
+    ":" +
+    pad2(dt.getMinutes()) +
+    ":" +
+    pad2(dt.getSeconds())
+  );
+}
+
+function buildInPlaceholders(values) {
+  const arr = Array.isArray(values) ? values : [];
+  return arr.map(() => "?").join(",");
+}
+
+function buildTimeoutUnreturnedCte(params, now) {
   const {
     userID,
     userIds,
@@ -58,195 +90,174 @@ function getTimeoutUnreturnedConsumablesByCondition(params) {
     date,
     locationIds,
     durationType,
-  } = params;
-  console.log("获取取用未归还的记录");
+  } = params || {};
 
-  let wheres = `where a.status = 'taken'`;
+  // inventory filters
+  const invWhere = ["a.status = 'taken'"];
+  const invArgs = [];
   if (rfid) {
-    wheres += ` AND a.rfid LIKE '%${rfid}%'`;
+    invWhere.push("a.rfid LIKE ?");
+    invArgs.push(`%${rfid}%`);
   }
   if (keyword) {
-    wheres += ` AND (a.rfid LIKE '%${keyword}%' OR a.name LIKE '%${keyword}%' OR a.code LIKE '%${keyword}%')`;
+    invWhere.push("(a.rfid LIKE ? OR a.name LIKE ? OR a.code LIKE ?)");
+    invArgs.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
   }
   if (locationIds && Array.isArray(locationIds) && locationIds.length > 0) {
-    const locStr = locationIds.map((id) => `'${id}'`).join(",");
-    wheres += ` AND a.current_location_id IN (${locStr})`;
+    const locs = locationIds.map((id) => String(id));
+    invWhere.push(`a.current_location_id IN (${buildInPlaceholders(locs)})`);
+    invArgs.push(...locs);
   }
   if (name) {
-    wheres += ` AND a.name LIKE '%${name}%'`;
+    invWhere.push("a.name LIKE ?");
+    invArgs.push(`%${name}%`);
   }
   if (code) {
-    wheres += ` AND a.code LIKE '%${code}%'`;
-  }
-  const query = new Query("default");
-  const sql = `select a.* from inventory a ${wheres} order by a.created_at desc`;
-  const list = query.Get({
-    sql: {
-      stmt: sql,
-      args: [],
-    },
-  });
-  if (list.length == 0) {
-    return {
-      list: [],
-      maxDurationMinutes: 0,
-      locationAgg: [],
-      userAgg: [],
-    };
-  }
-  console.log("list:", list.length);
-  console.log("查找未归还的人");
-
-  // 批量查询所有RFID的最新取用记录
-  const rfids = list.map((item) => "'" + item.rfid + "'");
-  const rfidsStr = rfids.join(",");
-
-  // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
-  let dateFilter = "";
-  if (date && date.length === 2) {
-    const startTime = date[0].includes(' ') ? date[0] : `${date[0]} 00:00:00`;
-    const endTime = date[1].includes(' ') ? date[1] : `${date[1]} 23:59:59`;
-    dateFilter = ` AND a.created_at BETWEEN '${startTime}' AND '${endTime}'`;
+    invWhere.push("a.code LIKE ?");
+    invArgs.push(`%${code}%`);
   }
 
-  const batchSql = `
-    WITH latest_take AS (
-      SELECT a.rfid,b.operatorId as userID, u.name as userName, a.created_at as takeTime,
-        ROW_NUMBER() OVER(PARTITION BY a.rfid ORDER BY a.created_at DESC) as rn
-      FROM TakeAndReturnLogDetail a
-      LEFT JOIN TakeAndReturnLog b ON a.operationRecordId = b.id
-      LEFT JOIN admin_user u ON b.operatorId = u.id
-      WHERE a.rfid IN (${rfidsStr})  AND a.type = 'take'${dateFilter}
-    )
-    SELECT * FROM latest_take WHERE rn = 1
-  `;
-
-  const userMap = new Map(
-    query
-      .Get({
-        sql: {
-          stmt: batchSql,
-          args: [],
-        },
-      })
-      .map((record) => [record.rfid, record])
-  );
-  console.log("userMap:", userMap.size);
-  userMap.forEach((value, key) => {
-    console.log(`key: ${key}, value: ${value.userName} ,${value.userID}`);
-  });
-
-  let resData = list.map((item) => ({
-    ...item,
-    userName: userMap.get(item.rfid)?.userName || "未知用户",
-    userID: userMap.get(item.rfid)?.userID || null,
-    takeTime: userMap.get(item.rfid)?.takeTime || null,
-  }));
-
-  // 地点名称映射
-  try {
-    const locIds = Array.from(
-      new Set((resData || []).map((it) => it.current_location_id).filter(Boolean))
-    );
-    if (locIds.length) {
-      const locations = Process("models.hv3.stock.locations.Get", {
-        select: ["id", "name"],
-        wheres: [{ column: "id", value: locIds, op: "in" }],
-        limit: locIds.length,
-      });
-      const locMap = new Map(
-        (locations || []).map((l) => [String(l.id), l.name])
-      );
-      resData = resData.map((it) => ({
-        ...it,
-        locationName: locMap.get(String(it.current_location_id)) || "",
-      }));
-    } else {
-      resData = resData.map((it) => ({ ...it, locationName: "" }));
-    }
-  } catch (_) {
-    resData = resData.map((it) => ({ ...it, locationName: it.locationName || "" }));
+  // take log filters
+  const takeWhere = ["d.type = 'take'"];
+  const takeArgs = [];
+  const hasDate = date && Array.isArray(date) && date.length === 2;
+  if (hasDate) {
+    const startTime = date[0].includes(" ") ? date[0] : `${date[0]} 00:00:00`;
+    const endTime = date[1].includes(" ") ? date[1] : `${date[1]} 23:59:59`;
+    takeWhere.push("d.created_at BETWEEN ? AND ?");
+    takeArgs.push(startTime, endTime);
   }
 
-  // 仅允许取用时间存在的记录参与时间计算和筛选
-  const now = new Date();
-  resData = resData.map((item) => {
-    const durationMinutes =
-      item.takeTime != null ? Math.floor((now - new Date(item.takeTime)) / 60000) : null;
-    return { ...item, durationMinutes };
-  });
+  // final filters (depend on takeTime/userID)
+  const finalWhere = [];
+  const finalArgs = [];
 
-  if (date && date.length === 2) {
-    // 支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss 格式
-    const startTime = date[0].includes(' ') ? date[0] : `${date[0]}T00:00:00`;
-    const endTime = date[1].includes(' ') ? date[1].replace(' ', 'T') : `${date[1]}T23:59:59`;
-    const start = new Date(startTime.replace(' ', 'T'));
-    const end = new Date(endTime);
-    resData = resData.filter(
-      (item) =>
-        item.takeTime &&
-        new Date(item.takeTime) >= start &&
-        new Date(item.takeTime) <= end
-    );
+  if (hasDate) {
+    finalWhere.push("t.takeTime IS NOT NULL");
   }
 
-  const durationMap = {
-    ge6h: 360,
-    ge12h: 720,
-    ge24h: 1440,
-  };
-  if (durationType && durationMap[durationType]) {
-    const threshold = durationMap[durationType];
-    resData = resData.filter(
-      (item) => item.durationMinutes != null && item.durationMinutes >= threshold
-    );
+  const durationMap = { ge6h: 360, ge12h: 720, ge24h: 1440 };
+  const threshold = durationType && durationMap[durationType] ? durationMap[durationType] : null;
+  if (threshold) {
+    const cutoff = formatDateTime(new Date(now.getTime() - threshold * 60000));
+    finalWhere.push("t.takeTime IS NOT NULL AND t.takeTime <= ?");
+    finalArgs.push(cutoff);
   }
 
   const userFilterIds =
-    (userIds && Array.isArray(userIds) && userIds.length > 0
+    userIds && Array.isArray(userIds) && userIds.length > 0
       ? userIds
       : userID
       ? [userID]
-      : []);
+      : [];
   if (userFilterIds.length) {
-    resData = resData.filter((item) => userFilterIds.includes(item.userID));
+    const ids = userFilterIds.map((x) => Number(x)).filter((x) => !isNaN(x));
+    if (ids.length) {
+      finalWhere.push(`t.userID IN (${buildInPlaceholders(ids)})`);
+      finalArgs.push(...ids);
+    }
   }
 
-  const maxDurationMinutes = resData
-    .filter((it) => it.durationMinutes != null)
-    .reduce((max, it) => Math.max(max, it.durationMinutes), 0);
+  const cte = `WITH inv AS (
+    SELECT a.*
+    FROM inventory a
+    WHERE ${invWhere.join(" AND ")}
+  ),
+  latest_take AS (
+    SELECT
+      d.rfid,
+      o.operatorId as userID,
+      u.name as userName,
+      d.created_at as takeTime,
+      ROW_NUMBER() OVER(PARTITION BY d.rfid ORDER BY d.created_at DESC) as rn
+    FROM TakeAndReturnLogDetail d
+    LEFT JOIN TakeAndReturnLog o ON d.operationRecordId = o.id
+    LEFT JOIN admin_user u ON o.operatorId = u.id
+    JOIN inv i ON i.rfid = d.rfid
+    WHERE ${takeWhere.join(" AND ")}
+  ),
+  take1 AS (
+    SELECT rfid, userID, userName, takeTime
+    FROM latest_take
+    WHERE rn = 1
+  ),
+  filtered AS (
+    SELECT
+      i.*,
+      t.userID as userID,
+      COALESCE(t.userName, '未知用户') as userName,
+      t.takeTime as takeTime,
+      COALESCE(loc.name, '') as locationName
+    FROM inv i
+    LEFT JOIN take1 t ON t.rfid = i.rfid
+    LEFT JOIN locations loc ON loc.id = i.current_location_id
+    WHERE 1=1${finalWhere.length ? " AND " + finalWhere.join(" AND ") : ""}
+  )`;
 
-  const locationAggMap = new Map();
-  resData.forEach((it) => {
-    const key = String(it.current_location_id || "");
-    if (!locationAggMap.has(key)) {
-      locationAggMap.set(key, {
-        id: it.current_location_id,
-        name: it.locationName || "",
-        count: 0,
-      });
-    }
-    locationAggMap.get(key).count += 1;
-  });
+  const args = [...invArgs, ...takeArgs, ...finalArgs];
+  return { cte, args };
+}
 
-  const userAggMap = new Map();
-  resData.forEach((it) => {
-    const key = String(it.userID || "");
-    if (!userAggMap.has(key)) {
-      userAggMap.set(key, {
-        id: it.userID,
-        name: it.userName || "",
-        count: 0,
-      });
+function queryTimeoutUnreturnedConsumablesByCondition(params, pageNum, pageSize, now) {
+  const query = new Query("default");
+  const { cte, args } = buildTimeoutUnreturnedCte(params, now);
+  const offset = (pageNum - 1) * pageSize;
+
+  const totalRow = query.Get({
+    sql: { stmt: `${cte} SELECT COUNT(*) as total FROM filtered`, args }
+  })?.[0];
+  const total = Number(totalRow?.total || 0);
+
+  if (total === 0) {
+    return { total: 0, rows: [], maxDurationMinutes: 0, locationAgg: [], userAgg: [] };
+  }
+
+  const rows = query.Get({
+    sql: {
+      stmt: `${cte}
+        SELECT *
+        FROM filtered
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?`,
+      args: [...args, pageSize, offset]
     }
-    userAggMap.get(key).count += 1;
-  });
+  }) || [];
+
+  const minRow = query.Get({
+    sql: { stmt: `${cte} SELECT MIN(takeTime) as minTakeTime FROM filtered WHERE takeTime IS NOT NULL`, args }
+  })?.[0];
+  const minTakeTime = minRow?.minTakeTime || null;
+  const maxDurationMinutes =
+    minTakeTime != null ? Math.floor((now - new Date(minTakeTime)) / 60000) : 0;
+
+  const locationAgg = query.Get({
+    sql: {
+      stmt: `${cte}
+        SELECT current_location_id as id, locationName as name, COUNT(*) as count, MAX(created_at) as sort_key
+        FROM filtered
+        GROUP BY current_location_id, locationName
+        ORDER BY sort_key DESC`,
+      args
+    }
+  }) || [];
+
+  const userAgg = query.Get({
+    sql: {
+      stmt: `${cte}
+        SELECT userID as id, userName as name, COUNT(*) as count, MAX(created_at) as sort_key
+        FROM filtered
+        GROUP BY userID, userName
+        ORDER BY sort_key DESC`,
+      args
+    }
+  }) || [];
 
   return {
-    list: resData,
+    total,
+    rows,
     maxDurationMinutes,
-    locationAgg: Array.from(locationAggMap.values()),
-    userAgg: Array.from(userAggMap.values()),
+    locationAgg: locationAgg.map((x) => ({ id: x.id, name: x.name, count: x.count })),
+    userAgg: userAgg.map((x) => ({ id: x.id, name: x.name, count: x.count })),
   };
 }
 //根据用户ID获取超时未归还耗材数量
@@ -269,8 +280,13 @@ function getOverTimeUnreturnNumberByID(ID) {
       durationType: null,
     };
     console.log("param: %s", param);
-    const result = getTimeoutUnreturnedConsumablesByCondition(param);
-    const data = { number: (result.list || []).length };
+    const now = new Date();
+    const { cte, args } = buildTimeoutUnreturnedCte(param, now);
+    const query = new Query("default");
+    const totalRow = query.Get({
+      sql: { stmt: `${cte} SELECT COUNT(*) as total FROM filtered`, args }
+    })?.[0];
+    const data = { number: Number(totalRow?.total || 0) };
     return Process("scripts.return.Success", data, "操作成功");
   } catch (e) {
     log.Error(
@@ -279,16 +295,4 @@ function getOverTimeUnreturnNumberByID(ID) {
     );
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
-}
-
-// 新增公共分页处理函数
-function paginateResults(dataArray, page, pagesize) {
-  const start = (page - 1) * pagesize;
-  const end = start + pagesize;
-  return {
-    page,
-    pagesize,
-    total: dataArray.length,
-    items: dataArray.slice(start, end),
-  };
 }

@@ -2,12 +2,33 @@
 // 数据来源：SPD MySQL 视图，通过 db.js 直连查询
 
 
+// 防重入：避免定时任务重叠导致 SQLite 写锁竞争
+var __pendingOrderUpdateRunning = false;
+
+function spdUtilsCall(fnName) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  try {
+    var utils = Process("scripts.hv3.spd.utils");
+    if (utils && typeof utils[fnName] === "function") {
+      return utils[fnName].apply(utils, args);
+    }
+  } catch (e) {
+    // ignore
+  }
+  return Process.apply(null, ["scripts.hv3.spd.utils." + fnName].concat(args));
+}
 
 // ============================================================
 // 定时任务入口
 // ============================================================
 
 function update() {
+  if (__pendingOrderUpdateRunning) {
+    console.warn("spdPendingOrder.update: 上一次任务未结束，跳过本次执行");
+    return false;
+  }
+
+  __pendingOrderUpdateRunning = true;
   try {
     const systemSetting = Process("models.hv3.setting.system.Get", { limit: 1 })[0];
     if (!systemSetting) return;
@@ -16,9 +37,10 @@ function update() {
     if (!interval) return;
 
     // 获取游标
-    let lastTime = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdatependingorderdate").value;
+    var cursor = spdUtilsCall("getCursorConfig", "lastupdatependingorderdate");
+    let lastTime = cursor ? cursor.value : null;
     if (!lastTime) {
-      lastTime = Process("scripts.hv3.spd.utils.getViewBeginTime");
+      lastTime = spdUtilsCall("getViewBeginTime");
     }
     if (!lastTime) {
       console.log("未初始化视图开始时间，跳过上架/退库更新");
@@ -26,7 +48,7 @@ function update() {
     }
 
     // 判断是否到更新时间
-    if (!Process("scripts.hv3.spd.utils.shouldUpdate", lastTime, interval)) {
+    if (!spdUtilsCall("shouldUpdate", lastTime, interval)) {
       console.log("没有到更新时间");
       return false;
     }
@@ -34,7 +56,7 @@ function update() {
     log.Info("更新上架单和退库单时间到，开始更新");
 
     // 带回看窗口的查询起点
-    const queryBegin = Process("scripts.hv3.spd.utils.getQueryBegin", lastTime, 5);
+    const queryBegin = spdUtilsCall("getQueryBegin", lastTime, 5);
 
     // 更新上架单
     Process("scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder", queryBegin);
@@ -48,6 +70,8 @@ function update() {
   } catch (e) {
     console.warn("上架单和退库单更新时报错:" + e.message);
     log.Error("上架单和退库单更新时报错:" + e.message);
+  } finally {
+    __pendingOrderUpdateRunning = false;
   }
 }
 
@@ -57,7 +81,7 @@ function update() {
 
 function updateReturnOrder(startDate) {
   try {
-    const cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "last_update_pending_return_order_date");
+    const cursor = spdUtilsCall("getCursorConfig", "last_update_pending_return_order_date");
 
     // 从视图获取退库单
     const rows = Process("scripts.hv3.connect_db.db.getPendingReturnOrder", startDate);
@@ -76,13 +100,40 @@ function updateReturnOrder(startDate) {
       return;
     }
 
-    // 事务写入
-    const payload = {
-      items: items,
-      sysconfigId: cursor.id,
-      sysconfigName: "last_update_pending_return_order_date"
-    };
-    Process("scripts.hv3.tx.tx.RunInTx", "scripts.hv3.schedules.spdPendingOrder.TxApplyReturn", payload);
+    // 写库阶段：加全局互斥，避免与其他定时任务并发写 SQLite
+    var lockKey = "sqlite_write";
+    var acquired = false;
+    try {
+      var r = Process("scripts.hv3.utils.lock.tryAcquire", lockKey, 600000);
+      acquired = (r === false) ? false : true;
+    } catch (e) {
+      acquired = true; // 若锁脚本不可用，则不阻塞主流程
+    }
+    if (!acquired) {
+      console.warn("updateReturnOrder: SQLite 写锁忙，跳过本次执行");
+      return false;
+    }
+
+    // 事务写入（分批短事务提交，避免长时间占用写锁）
+    try {
+      items.sort(function (a, b) {
+        var at = a && a.eventTime ? String(a.eventTime) : "";
+        var bt = b && b.eventTime ? String(b.eventTime) : "";
+        return at === bt ? 0 : at < bt ? -1 : 1;
+      });
+      const MAX_TX_ITEMS = 500;
+      for (let i = 0; i < items.length; i += MAX_TX_ITEMS) {
+        const chunk = items.slice(i, i + MAX_TX_ITEMS);
+        const payload = {
+          items: chunk,
+          sysconfigId: cursor.id,
+          sysconfigName: "last_update_pending_return_order_date"
+        };
+        Process("scripts.hv3.tx.tx.RunInTx", "scripts.hv3.schedules.spdPendingOrder.TxApplyReturn", payload);
+      }
+    } finally {
+      try { Process("scripts.hv3.utils.lock.release", lockKey); } catch (e) {}
+    }
 
     return true;
   } catch (e) {
@@ -113,7 +164,7 @@ function TxApplyPendingInbound(payload) {
       continue;
     }
 
-    var ts = Process("scripts.hv3.spd.utils.normalizeTimeString", it.eventTime || it.createTime);
+    var ts = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
     if (!ts) {
       log.Warn && log.Warn("TxApplyPendingInbound skip invalid row (eventTime missing)");
       continue;
@@ -178,7 +229,7 @@ function TxApplyPendingInbound(payload) {
   var maxTs = allTs[allTs.length - 1];
 
   if (maxTs) {
-    Process("scripts.hv3.spd.utils.advanceCursor", sysconfigName || "lastupdatependingorderdate", maxTs, sysconfigId);
+    spdUtilsCall("advanceCursor", sysconfigName || "lastupdatependingorderdate", maxTs, sysconfigId);
   }
 
   return true;
@@ -204,7 +255,7 @@ function TxApplyReturn(payload) {
       throw new Error("缺少orderNo或rfid");
     }
 
-    var ts = Process("scripts.hv3.spd.utils.normalizeTimeString", it.eventTime || it.createTime);
+    var ts = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
     if (!ts) {
       throw new Error("缺少事件时间");
     }
@@ -258,14 +309,14 @@ function TxApplyReturn(payload) {
 
   // 推进游标到所有items的最大时间
   var allTs = items.map(function(x) {
-    return Process("scripts.hv3.spd.utils.normalizeTimeString", x.eventTime || x.createTime);
+    return spdUtilsCall("normalizeTimeString", x.eventTime || x.createTime);
   }).filter(Boolean);
   // ts 统一为 "YYYY-MM-DD HH:mm:ss"，字符串字典序即时间序
   allTs.sort();
   var maxTs = allTs[allTs.length - 1];
 
   if (maxTs) {
-    Process("scripts.hv3.spd.utils.advanceCursor", sysconfigName || "last_update_pending_return_order_date", maxTs, sysconfigId);
+    spdUtilsCall("advanceCursor", sysconfigName || "last_update_pending_return_order_date", maxTs, sysconfigId);
   }
 
   return true;
@@ -295,7 +346,7 @@ function flattenReturnRows(rows) {
       arr = [];
     }
 
-    var ts = Process("scripts.hv3.spd.utils.normalizeTimeString", r.eventTime || r.createTime);
+    var ts = spdUtilsCall("normalizeTimeString", r.eventTime || r.createTime);
 
     for (var j = 0; j < arr.length; j++) {
       var rf = arr[j];

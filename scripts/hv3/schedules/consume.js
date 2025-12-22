@@ -5,7 +5,29 @@
 // 定时任务入口
 // ============================================================
 
+// 防重入：避免定时任务重叠导致 SQLite 写锁竞争
+var __consumeGetRunning = false;
+
+function spdUtilsCall(fnName) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  try {
+    var utils = Process("scripts.hv3.spd.utils");
+    if (utils && typeof utils[fnName] === "function") {
+      return utils[fnName].apply(utils, args);
+    }
+  } catch (e) {
+    // ignore
+  }
+  return Process.apply(null, ["scripts.hv3.spd.utils." + fnName].concat(args));
+}
+
 function Get() {
+  if (__consumeGetRunning) {
+    console.warn("consume.Get: 上一次任务未结束，跳过本次执行");
+    return "skip: previous run still running";
+  }
+
+  __consumeGetRunning = true;
   try {
     // 1. 检查配置
     const config = getConsumeConfig();
@@ -45,24 +67,42 @@ function Get() {
       return "无新增消耗记录";
     }
 
-    // 5. 事务写入
-    persistRecords(newRecords, config);
-    console.log("批量插入消耗日志完成：总共插入 " + newRecords.length + " 条记录");
-
-    // 6. 应用库存变更
+    // 5-7. 写库阶段：加全局互斥，避免与其他定时任务并发写 SQLite
+    var lockKey = "sqlite_write";
+    var acquired = false;
     try {
-      var applied = applyToInventory(newRecords);
-      console.log("本次新增消耗日志已应用：" + applied + " 条");
+      var r = Process("scripts.hv3.utils.lock.tryAcquire", lockKey, 600000);
+      acquired = (r === false) ? false : true;
     } catch (e) {
-      log.Error("%v", "应用新增消耗日志失败:" + e.message);
+      acquired = true; // 若锁脚本不可用，则不阻塞主流程
+    }
+    if (!acquired) {
+      console.warn("consume.Get: SQLite 写锁忙，跳过本次执行");
+      return "skip: sqlite write busy";
     }
 
-    // 7. 补偿处理（已存在日志但未产生 movement 的情况）
     try {
-      var compensated = applyByCandidates(rawData);
-      console.log("补偿应用已存在日志完成：" + compensated + " 条");
-    } catch (e) {
-      log.Error("%v", "补偿应用已存在日志失败:" + e.message);
+      // 5. 事务写入
+      persistRecords(newRecords, config);
+      console.log("批量插入消耗日志完成：总共插入 " + newRecords.length + " 条记录");
+
+      // 6. 应用库存变更
+      try {
+        var applied = applyToInventory(newRecords);
+        console.log("本次新增消耗日志已应用：" + applied + " 条");
+      } catch (e) {
+        log.Error("%v", "应用新增消耗日志失败:" + e.message);
+      }
+
+      // 7. 补偿处理（已存在日志但未产生 movement 的情况）
+      try {
+        var compensated = applyByCandidates(rawData);
+        console.log("补偿应用已存在日志完成：" + compensated + " 条");
+      } catch (e) {
+        log.Error("%v", "补偿应用已存在日志失败:" + e.message);
+      }
+    } finally {
+      try { Process("scripts.hv3.utils.lock.release", lockKey); } catch (e) {}
     }
 
     var latestTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
@@ -74,6 +114,8 @@ function Get() {
   } catch (e) {
     log.Error("获取消耗单日志报错:" + e.message);
     console.log("e:", e.message);
+  } finally {
+    __consumeGetRunning = false;
   }
 }
 
@@ -96,16 +138,16 @@ function getConsumeConfig() {
     return { shouldRun: false, reason: "消耗记录间隔未设置" };
   }
 
-  var cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdateconsumedate");
+  var cursor = spdUtilsCall("getCursorConfig", "lastupdateconsumedate");
   var lastTime = cursor.value;
 
   if (!lastTime) {
-    lastTime = Process("scripts.hv3.spd.utils.getViewBeginTime");
+    lastTime = spdUtilsCall("getViewBeginTime");
     if (!lastTime) {
       return { shouldRun: false, reason: "未设置视图统一开始时间，跳过消耗拉取" };
     }
   } else {
-    if (!Process("scripts.hv3.spd.utils.shouldUpdate", lastTime, consumeInterval)) {
+    if (!spdUtilsCall("shouldUpdate", lastTime, consumeInterval)) {
       return { shouldRun: false, reason: "没有到更新时间" };
     }
   }
@@ -113,7 +155,7 @@ function getConsumeConfig() {
   return {
     shouldRun: true,
     lastTime: lastTime,
-    queryBegin: Process("scripts.hv3.spd.utils.getQueryBegin", lastTime, 5),
+    queryBegin: spdUtilsCall("getQueryBegin", lastTime, 5),
     cursorId: cursor.id,
     cursorName: "lastupdateconsumedate"
   };
@@ -134,7 +176,7 @@ function normalizeAndDedup(rawData) {
     if (!item || !item.rfid || !String(item.rfid).trim()) continue;
     if (!item.eventTime) continue;
 
-    var ts = Process("scripts.hv3.spd.utils.normalizeTimeString", item.eventTime);
+    var ts = spdUtilsCall("normalizeTimeString", item.eventTime);
     if (!ts) continue;
 
     var type = item.type !== undefined ? item.type : 0;
@@ -186,7 +228,7 @@ function filterNewRecords(validData) {
   var existingKeys = new Set();
   for (var j = 0; j < existing.length; j++) {
     var r = existing[j];
-    var key = r.rfid + "_" + Process("scripts.hv3.spd.utils.normalizeTimeString", r.creat_time) + "_" + (r.type !== undefined ? r.type : 0);
+    var key = r.rfid + "_" + spdUtilsCall("normalizeTimeString", r.creat_time) + "_" + (r.type !== undefined ? r.type : 0);
     existingKeys.add(key);
   }
 
@@ -270,7 +312,7 @@ function TxApply(payload) {
 
   // 推进游标
   if (sysconfigValue) {
-    Process("scripts.hv3.spd.utils.advanceCursor", sysconfigName || "lastupdateconsumedate", sysconfigValue, sysconfigId);
+    spdUtilsCall("advanceCursor", sysconfigName || "lastupdateconsumedate", sysconfigValue, sysconfigId);
   }
 
   return true;
@@ -309,7 +351,7 @@ function applyToInventory(newRecords) {
   var idMap = new Map();
   for (var j = 0; j < allRows.length; j++) {
     var row = allRows[j];
-    var k = row.rfid + "|" + Process("scripts.hv3.spd.utils.normalizeTimeString", row.creat_time) + "|" + row.type;
+    var k = row.rfid + "|" + spdUtilsCall("normalizeTimeString", row.creat_time) + "|" + row.type;
     idMap.set(k, row.id);
   }
 
@@ -318,8 +360,14 @@ function applyToInventory(newRecords) {
     var rec = newRecords[m];
     var key = rec.rfid + "|" + rec.creat_time + "|" + rec.type;
     var cid = idMap.get(key);
-    if (!cid) continue;
-    applied += applySingleConsumableRow({ id: cid, rfid: rec.rfid, type: rec.type, ts: rec.creat_time });
+    var sourceKey = cid ? ("consumable_log&" + cid) : ("consumable_log&tmp:" + rec.rfid + "|" + rec.creat_time + "|" + rec.type);
+    applied += applySingleConsumableRow({
+      id: cid,
+      sourceKey: sourceKey,
+      rfid: rec.rfid,
+      type: rec.type,
+      ts: rec.creat_time
+    });
   }
 
   return applied;
@@ -332,11 +380,16 @@ function applyToInventory(newRecords) {
 function applySingleConsumableRow(row) {
   try {
     var id = row.id;
+    var sourceKey = row.sourceKey;
     var rfid = row.rfid;
     var type = row.type;
     var ts = row.ts;
 
-    if (!id || !rfid || type === undefined || type === null || !ts) return 0;
+    if (!rfid || type === undefined || type === null || !ts) return 0;
+
+    if (!sourceKey) {
+      sourceKey = id ? ("consumable_log&" + id) : ("consumable_log&tmp:" + rfid + "|" + ts + "|" + type);
+    }
 
     var inv = Process("models.hv3.stock.inventory.Get", {
       wheres: [{ column: "rfid", value: rfid }],
@@ -346,7 +399,7 @@ function applySingleConsumableRow(row) {
     if (!inv) return 0;
 
     var loc = inv.current_location_id || inv.operatingRoomID || inv.cabinetID || null;
-    var opTs = Process("scripts.hv3.spd.utils.normalizeTimeString", ts);
+    var opTs = spdUtilsCall("normalizeTimeString", ts);
 
     if (type === 0) {
       // 消耗：inStock|taken|usedReturn -> consumed
@@ -359,7 +412,7 @@ function applySingleConsumableRow(row) {
 
       // 幂等：若已存在同源账本则跳过
       var existed = Process("models.hv3.stock.stock_movement.Get", {
-        wheres: [{ column: "log_source_id", value: "consumable_log&" + id }],
+        wheres: [{ column: "log_source_id", value: sourceKey }],
         limit: 1
       })[0];
 
@@ -374,7 +427,7 @@ function applySingleConsumableRow(row) {
         location_to_id: loc ? String(loc) : null,
         device_id: null,
         operator_id: null,
-        log_source_id: "consumable_log&" + id,
+        log_source_id: sourceKey,
         created_at: opTs
       });
 
@@ -387,7 +440,7 @@ function applySingleConsumableRow(row) {
       Process("models.hv3.stock.inventory.Update", inv.id, { status: "usedReturn" });
 
       var existed2 = Process("models.hv3.stock.stock_movement.Get", {
-        wheres: [{ column: "log_source_id", value: "consumable_log&" + id }],
+        wheres: [{ column: "log_source_id", value: sourceKey }],
         limit: 1
       })[0];
 
@@ -402,7 +455,7 @@ function applySingleConsumableRow(row) {
         location_to_id: loc ? String(loc) : null,
         device_id: null,
         operator_id: null,
-        log_source_id: "consumable_log&" + id,
+        log_source_id: sourceKey,
         created_at: opTs
       });
 
@@ -426,7 +479,7 @@ function applyByCandidates(list) {
     for (var i = 0; i < list.length; i++) {
       var it = list[i];
       var rfid = it.rfid || it.RFID;
-      var ts = Process("scripts.hv3.spd.utils.normalizeTimeString", it.eventTime || it.createTime || it.creat_time);
+      var ts = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime || it.creat_time);
       var type = it.type !== undefined ? it.type : 0;
 
       if (rfid && ts) {
@@ -463,7 +516,7 @@ function applyByCandidates(list) {
     var idMap = new Map();
     for (var k = 0; k < rows.length; k++) {
       var row = rows[k];
-      var key = row.rfid + "|" + Process("scripts.hv3.spd.utils.normalizeTimeString", row.creat_time) + "|" + row.type;
+      var key = row.rfid + "|" + spdUtilsCall("normalizeTimeString", row.creat_time) + "|" + row.type;
       idMap.set(key, row.id);
     }
 
@@ -499,13 +552,13 @@ function TriggerOnce(startDate) {
   try {
     var lastTime = startDate;
     if (!lastTime) {
-      lastTime = Process("scripts.hv3.spd.utils.getViewBeginTime");
+      lastTime = spdUtilsCall("getViewBeginTime");
       if (!lastTime) {
         return Process("scripts.return.Error", null, 400, "未设置视图统一开始时间");
       }
     }
 
-    var queryBegin = Process("scripts.hv3.spd.utils.getQueryBegin", lastTime, 5);
+    var queryBegin = spdUtilsCall("getQueryBegin", lastTime, 5);
 
     // 从视图获取
     var rawData = Process("scripts.hv3.connect_db.db.getConsumableLog", queryBegin);
@@ -525,7 +578,7 @@ function TriggerOnce(startDate) {
     allTs.sort();
     var maxEventTime = allTs[allTs.length - 1];
 
-    var cursor = Process("scripts.hv3.spd.utils.getCursorConfig", "lastupdateconsumedate");
+    var cursor = spdUtilsCall("getCursorConfig", "lastupdateconsumedate");
 
     Process("scripts.hv3.tx.tx.RunInTx", "scripts.hv3.schedules.consume.TxApply", {
       insertColumns: ["code", "rfid", "creat_time", "type"],
@@ -567,8 +620,8 @@ function ApplyPending(minutes) {
   try {
     var win = Number(minutes) > 0 ? Number(minutes) : 10;
     var now = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    var end = Process("scripts.hv3.spd.utils.normalizeTimeString", now);
-    var begin = Process("scripts.hv3.spd.utils.subtractMinutes", end, win);
+    var end = spdUtilsCall("normalizeTimeString", now);
+    var begin = spdUtilsCall("subtractMinutes", end, win);
 
     var rows = Process("models.hv3.log.consumable_log.Get", {
       wheres: [

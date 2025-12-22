@@ -2,6 +2,7 @@
 
 # 定义标记文件路径
 INIT_MARKER="/var/run/yao-init-completed"
+ENV_FILE=".env"
 
 # 检查是否已经初始化过
 if [ ! -f "$INIT_MARKER" ]; then
@@ -17,9 +18,6 @@ if [ ! -f "$INIT_MARKER" ]; then
     # Remount back to read-only if you want
     # mount -o remount,ro /etc
 
-    # Path to the .env file
-    ENV_FILE=".env"
-
     # Check if the .env file exists
     if [ -f "$ENV_FILE" ]; then
         echo ".env file found. Running 'yao migrate'..."
@@ -32,6 +30,12 @@ if [ ! -f "$INIT_MARKER" ]; then
     echo "Initialization completed and marked."
 else
     echo "Initialization already completed, skipping..."
+fi
+
+# 每次启动都执行一次 SQLite 初始化（失败不阻塞启动）
+if [ -f "$ENV_FILE" ]; then
+    echo ".env file found. Running 'yao run scripts.startup.run'..."
+    /usr/local/bin/yao run scripts.startup.run || echo "Warning: scripts.startup.run failed, continue..."
 fi
 
 /usr/local/bin/yao start
