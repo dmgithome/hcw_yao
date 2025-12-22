@@ -7,8 +7,10 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/Users/dm/code/hcw_yao
-ExecStart=/Users/dm/code/hcw_yao/yao
 EnvironmentFile=/Users/dm/code/hcw_yao/.env.sqlite
+; Ensure SQLite PRAGMA init runs on every service start (idempotent)
+ExecStartPre=/Users/dm/code/hcw_yao/yao run scripts.startup.run
+ExecStart=/Users/dm/code/hcw_yao/yao start
 Restart=always
 RestartSec=3
 StandardOutput=journal
@@ -16,4 +18,3 @@ StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
-
