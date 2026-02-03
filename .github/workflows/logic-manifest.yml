@@ -17,6 +17,12 @@ jobs:
         with:
           node-version: 20
 
+      - name: Sync manifest derived sections (must be committed)
+        run: |
+          set -euo pipefail
+          node tools/logic/sync-code-refs.cjs
+          git diff --exit-code -- logic/manifest.json
+
       - name: Verify manifest (structure + refs + placeholder + changed-files gate)
         env:
           # PR: base/head from PR payload. Push: use "before" as base.

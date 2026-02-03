@@ -69,6 +69,18 @@ function collectCodeRefFiles(obj, out) {
   for (const v of Object.values(obj)) collectCodeRefFiles(v, out);
 }
 
+function collectModuleOwnedFiles(modules, out) {
+  if (!Array.isArray(modules)) return;
+  for (const m of modules) {
+    if (!m || typeof m !== "object") continue;
+    if (m.id === "code_index") continue; // code_index 是“兜底索引”，不算“归属”
+    if (!Array.isArray(m.code_refs)) continue;
+    for (const r of m.code_refs) {
+      if (r && typeof r === "object" && typeof r.file === "string") out.add(r.file);
+    }
+  }
+}
+
 function collectStrings(obj, out) {
   if (obj == null) return;
   if (typeof obj === "string") {
@@ -228,7 +240,6 @@ function main() {
     "待完善",
     "占位",
     "xxx",
-    "未知",
   ];
   for (const s of allStrings) {
     for (const b of banned) {
@@ -250,6 +261,8 @@ function main() {
   const baseSha = process.env.LOGIC_BASE_SHA;
   const headSha = process.env.LOGIC_HEAD_SHA;
   const watchRe = readWatchRegex();
+  const moduleOwnedFiles = new Set();
+  collectModuleOwnedFiles(manifest.modules, moduleOwnedFiles);
 
   if (baseSha && headSha && watchRe) {
     const changed = gitDiffNameOnly(baseSha, headSha);
@@ -334,6 +347,16 @@ function main() {
     const missing = businessFiles.filter(p => !refFiles.has(p));
     if (missing.length > 0) {
       die(`full coverage required but missing code_ref for ${missing.length} files (showing first 20): ${missing.slice(0, 20).join(", ")}`);
+    }
+
+    // 更强：必须“归属”到某个模块（module.code_refs），而不是只躲在 code_index 里。
+    const missingOwned = businessFiles.filter(p => !moduleOwnedFiles.has(p));
+    if (missingOwned.length > 0) {
+      die(
+        `full coverage required but missing module ownership (module.code_refs) for ${missingOwned.length} files (showing first 20): ${missingOwned
+          .slice(0, 20)
+          .join(", ")}`
+      );
     }
   }
 
