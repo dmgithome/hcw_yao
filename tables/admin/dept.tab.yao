@@ -1,0 +1,8 @@
+{
+  "name": "部门管理",
+  "action": {
+    "bind": {
+      "model": "admin.dept"
+    }
+  }
+}

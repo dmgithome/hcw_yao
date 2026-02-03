@@ -1,0 +1,71 @@
+{
+  "name": "库存盘点扫描批次",
+  "table": {
+    "name": "inventory_scan_batch",
+    "comment": "库存盘点扫描批次记录"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "label": "任务号",
+      "name": "taskId",
+      "type": "string",
+      "length": 64,
+      "index": true,
+      "comment": "关联 inventory_task.taskId"
+    },
+    {
+      "label": "设备ID",
+      "name": "deviceId",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "设备名称",
+      "name": "deviceName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "用户ID",
+      "name": "userId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "用户姓名",
+      "name": "userName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "术间ID",
+      "name": "operatingRoomID",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "RFID列表",
+      "name": "rfidList",
+      "type": "json",
+      "nullable": true
+    },
+    {
+      "label": "提交时间",
+      "name": "submittedAt",
+      "type": "datetime",
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}

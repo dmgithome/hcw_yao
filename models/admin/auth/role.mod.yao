@@ -1,0 +1,76 @@
+{
+  "columns": [
+    {
+      "comment": "标识",
+      "label": "编号",
+      "name": "id",
+      "type": "ID",
+      "primary": true
+    },
+    {
+      "comment": "角色名称",
+      "index": true,
+      "label": "名称",
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "comment": "描述",
+      "index": true,
+      "label": "描述",
+      "name": "desc",
+      "type": "string"
+    },
+    {
+      "comment": "权限",
+      "label": "权限",
+      "name": "permission",
+      "type": "json"
+    },
+    {
+      "comment": "状态",
+      "default": true,
+      "label": "状态",
+      "name": "status",
+      "type": "boolean"
+    }
+  ],
+  "values": [
+    {
+      "id": "1",
+      "name": "super",
+      "desc": "超级管理员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "2",
+      "name": "运维人员",
+      "desc": "运维人员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "3",
+      "name": "库管员",
+      "desc": "库管理员",
+      "permission": {},
+      "status": true
+    },
+    {
+      "id": "4",
+      "name": "医生/护士",
+      "desc": "医生/护士",
+
+      "permission": {},
+      "status": true
+    }
+  ],
+  "option": {
+    "timestamps": true
+  },
+  "table": {
+    "name": "admin_auth_role",
+    "comment": "角色"
+  }
+}

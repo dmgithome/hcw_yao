@@ -1,0 +1,37 @@
+{
+  "name": "取用未归还相关的接口",
+  "version": "1.0.0",
+  "description": "取用未归还相关的接口",
+  "group": "unreturn",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "获取取用未归还预警列表(分页)",
+      "method": "POST",
+      "path": "/getTimeoutUnreturnedConsumables",
+      "description": "获取取用未归还预警列表(分页)",
+      "process": "scripts.hv3.unreturn.unreturn.getTimeoutUnreturnedConsumables",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据用户ID获取超时未归还耗材数量",
+      "method": "GET",
+      "path": "/getOverTimeUnreturnNumberByID",
+      "description": "根据用户ID获取超时未归还接口",
+      "process": "scripts.hv3.unreturn.unreturn.getOverTimeUnreturnNumberByID",
+      "in": [
+        "$query.ID"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

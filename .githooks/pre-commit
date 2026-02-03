@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 本 hook 只负责“让你别忘了更新”，真正不可绕过的保证在 CI。
+
+if [ ! -f "logic/watch.regex" ]; then
+  exit 0
+fi
+
+# 自动补齐全量 code_ref（减少你手工维护成本）
+node "tools/logic/sync-code-refs.cjs"
+git add "logic/manifest.json"
+
+LOGIC_FULL_COVERAGE=1 node "tools/logic/verify-manifest.cjs"

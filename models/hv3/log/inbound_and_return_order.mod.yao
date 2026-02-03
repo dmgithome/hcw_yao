@@ -1,0 +1,139 @@
+{
+  "name": "入库退库订单",
+  "table": {
+    "name": "inboundAndReturnOrder",
+    "comment": "入库退库订单表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "订单号",
+      "name": "orderNo",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "用户ID",
+      "name": "userID",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "label": "操作时间(开门时间)",
+      "name": "time",
+      "type": "datetime",
+      "nullable": false,
+      "comment": "格式：2024-03-25 19:59:56"
+    },
+    {
+      "label": "订单类型",
+      "name": "orderType",
+      "type": "enum",
+      "option": [
+        "hasOrder",
+        "noOrder"
+      ],
+      "nullable": false,
+      "comment": "hasOrder-有单；noOrder - 无单"
+    },
+    {
+      "label": "数量",
+      "name": "number",
+      "type": "double",
+      "nullable": false
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "json",
+      "nullable": true
+    },
+    {
+      "label": "操作类型",
+      "name": "operationType",
+      "type": "enum",
+      "option": [
+        "inbound",
+        "return"
+      ],
+      "nullable": false,
+      "comment": "inbound-入库；return - 退库"
+    },
+    {
+      "label": "退库原因",
+      "name": "reason",
+      "type": "enum",
+      "length": 255,
+      "option": [
+        "nearExpiry",
+        "expired",
+        "other"
+      ],
+      "nullable": true
+     },
+    {
+      "label": "创建时间",
+      "name": "created_at",
+      "type": "datetime",
+      "comment": "创建时间",
+      "default":""
+    },
+    {
+      "label": "更新时间",
+      "name": "updated_at",
+      "type": "datetime",
+      "comment": "更新时间",
+      "default":""
+    }
+
+  ],
+  "relations": {
+    "user": {
+      "type": "hasOne",
+      "model": "admin.user",
+      "key": "id",
+      "foreign": "userID",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "cabinet": {
+      "type": "hasOne",
+      "model": "hv3.cabinet.cabinet",
+      "key": "id",
+      "foreign": "cabinetID",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "detail":{
+      "type": "hasMany",
+      "model": "hv3.log.inbound_and_return_detail",
+      "key": "inboundOutboundOrderID",
+      "foreign": "id",
+      "query": {
+        "select": [
+          "id",
+          "name",
+          "code"
+        ]
+      }
+    }
+  },
+  "option": {
+    "timestamps": false,
+    "soft_deletes": true
+  }
+}

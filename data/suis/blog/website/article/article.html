@@ -1,0 +1,26 @@
+<section>
+  <div class="container mx-auto p-6">
+    <div class="bg-white dark:bg-gray-800 shadow-lg rounded-xl p-6 transition-shadow duration-300 hover:shadow-xl">
+      <!-- Header Image -->
+      <img s:if="post.img != ''" src="{{ post.img }}" alt="Post Image" class="w-full h-48 object-cover rounded-t-xl mb-6" />
+      
+      <h1 class="text-4xl font-bold text-gray-900 dark:text-white mb-6">{{ post.title }}</h1>
+      
+      <!-- Metadata -->
+      <div class="mb-6 text-gray-600 dark:text-gray-400">
+        <p>创建时间: <span class="font-semibold">{{ post.created_at }}</span></p>
+        <p>作者: <span class="font-semibold">{{ post.user_id }}</span></p>
+      </div>
+      
+      <p class="text-lg text-gray-700 dark:text-gray-300 mb-6">{{ post.description }}</p>
+      
+      <div class="prose prose-lg max-w-none dark:prose-invert post-content" s:raw="true">
+        {{ post.content }}
+      </div>
+      
+      <a href="/blog/index.sui" class="mt-6 inline-block px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors duration-300">
+        返回文章列表
+      </a>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,171 @@
+{
+  "description": "数据元素",
+  "name": "模型数据元素",
+  "option": {
+    "timestamps": false,
+    "read_only": false,
+    "soft_deletes": false
+  },
+  "table": {
+    "name": "ddic_model_element",
+    "comment": "数据元素"
+  },
+  "columns": [
+    {
+      "type": "ID",
+      "comment": "ID",
+      "label": "ID",
+      "name": "id",
+      "primary": true
+    },
+    {
+      "label": "描述",
+      "comment": "描述",
+      "length": 80,
+      "name": "name",
+      "type": "string",
+      "unique": true,
+      "validations": [
+        {
+          "method": "maxLength",
+          "args": [
+            80
+          ],
+          "message": "{{label}}最大长度为80"
+        }
+      ]
+    },
+    {
+      "label": "数据类型",
+      "name": "type",
+      "nullable": false,
+      "type": "string",
+      "length": 80,
+      "comment": "数据类型",
+      "validations": [
+        {
+          "method": "maxLength",
+          "args": [
+            80
+          ],
+          "message": "{{label}}最大长度为80"
+        }
+      ]
+    },
+    {
+      "comment": "长度",
+      "label": "长度",
+      "name": "length",
+      "precision": 10,
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "comment": "位数(含小数位)",
+      "label": "位数(含小数位)",
+      "name": "precision",
+      "precision": 10,
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "小数位位数",
+      "name": "scale",
+      "precision": 10,
+      "type": "integer",
+      "comment": "小数位位数",
+      "nullable": true
+    },
+    {
+      "comment": "可选项",
+      "label": "可选项",
+      "name": "options",
+      "type": "json",
+      "nullable": true
+    },
+    {
+      "label": "校验规则",
+      "name": "validations",
+      "type": "json",
+      "comment": "校验规则",
+      "nullable": true
+    },
+    {
+      "label": "备注",
+      "name": "comment",
+      "type": "string",
+      "length": 100,
+      "comment": "备注",
+      "nullable": true,
+      "validations": [
+        {
+          "method": "maxLength",
+          "args": [
+            100
+          ],
+          "message": "{{label}}最大长度为80"
+        }
+      ]
+    }
+  ],
+  "relations": {},
+  "values": [
+    {
+      "name": "ID",
+      "type": "ID",
+      "comment": "主键"
+    },
+    {
+      "name": "电话号码",
+      "type": "string",
+      "length": "10",
+      "comment": "电话号码",
+      "validations": [
+        {
+          "method": "mobile",
+          "args": [],
+          "message": "{{input}}错误，请输入正确的手机号"
+        }
+      ]
+    },
+    {
+      "name": "邮件地址",
+      "type": "string",
+      "length": "50",
+      "comment": "邮件地址",
+      "validations": [
+        {
+          "method": "email",
+          "args": [],
+          "message": "{{input}}错误，请输入正确的邮箱地址"
+        }
+      ]
+    },
+    {
+      "name": "状态",
+      "type": "",
+      "length": "10",
+      "comment": "状态",
+      "options": [
+        {
+          "label": "启用",
+          "value": "enabled"
+        },
+        {
+          "label": "禁用",
+          "value": "disabled"
+        }
+      ],
+      "validations": [
+        {
+          "method": "enum",
+          "args": [
+            "enabled",
+            "disabled"
+          ],
+          "message": "{{input}}错误，状态只能为enabled/disabled"
+        }
+      ]
+    }
+  ]
+}

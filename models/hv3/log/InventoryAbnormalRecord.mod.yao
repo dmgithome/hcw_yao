@@ -1,0 +1,118 @@
+{
+  "name": "库存异常记录",
+  "table": {
+    "name": "InventoryAbnormalRecord",
+    "comment": "货柜库存异常记录表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "primary": true,
+      "comment": "ID编号"
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "comment": "外键，关联货柜ID",
+      "index": true
+    },
+    {
+      "label": "耗材唯一码",
+      "name": "RFID",
+      "type": "string",
+      "length": 255,
+      "comment": "耗材唯一码"
+    },
+    {
+      "label": "异常类型",
+      "name": "errorType",
+      "type": "enum",
+      "option": [
+        "missingData",
+        "overData"
+      ],
+      "comment": "missingData-缺失,overData-超量",
+      "default": "missingData"
+    },
+    {
+      "label": "盘点时间",
+      "name": "inventoryTime",
+      "type": "string",
+      "comment": "盘点时间"
+    },
+    {
+      "label": "处理方式",
+      "name": "handleMethod",
+      "type": "enum",
+      "option": [
+        "delete",
+        "putback",
+        "modify",
+        "disappear",
+        "errortake"
+      ],
+      "default": "delete",
+      "comment": " delete:删除耗材（缺量）,putback:返回耗材（缺量）, modify:修正记录(超量),disappear:直接拿走（超量）,errortake:错误取走（缺量）"
+    },
+    {
+      "label": "说明",
+      "name": "remark",
+      "type": "string",
+      "nullable": true,
+      "comment": "说明"
+    },
+    {
+      "label": "处理人ID",
+      "name": "userID",
+      "type": "integer",
+      "comment": "外键，关联用户表",
+      "index": true
+    },
+    {
+      "label": "创建时间",
+      "name": "created_at",
+      "type": "datetime",
+      "comment": "创建时间",
+      "default":""
+    },
+    {
+      "label": "更新时间",
+      "name": "updated_at",
+      "type": "datetime",
+      "comment": "更新时间",
+      "default":""
+    }
+  ],
+  "relations": {
+    "cabinet": {
+      "type": "hasOne",
+      "foreign": "cabinetID",
+      "key": "id",
+      "model": "hv3.cabinet.cabinet",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "user": {
+      "type": "hasOne",
+      "foreign": "userID",
+      "key": "id",
+      "model": "admin.user",
+      "query": {
+        "select": [
+          "id",
+          "name"
+        ]
+      }
+    }
+  },
+  "option": {
+    "timestamps": false
+  }
+}

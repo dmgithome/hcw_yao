@@ -1,0 +1,28 @@
+{
+    "columns": [
+        {
+            "name": "id",
+            "type": "id",
+            "primary": true,
+            "label": "ID"
+        },
+        {
+            "name": "product_category_id",
+            "type": "bigInteger",
+            "nullable": true,
+            "label": "产品类别ID"
+        },
+        {
+            "name": "product_attribute_id",
+            "type": "bigInteger",
+            "nullable": true,
+            "label": "产品属性ID"
+        }
+    ],
+    "option": {},
+    "table": {
+        "name": "app_pms_product_category_attribute_relation"
+    },
+    "name": "app_pms_product_category_attribute_relation",
+    "relations": {}
+}

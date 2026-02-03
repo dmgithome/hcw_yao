@@ -1,0 +1,6 @@
+{
+  "name": "每10分钟检查是否更新退库单（错峰偏移4）",
+  "process": "scripts.hv3.schedules.spdPendingOrder.updateReturn",
+  "schedule": "4,14,24,34,44,54 * * * *",
+  "args": []
+}

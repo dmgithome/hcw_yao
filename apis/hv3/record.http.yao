@@ -1,0 +1,137 @@
+{
+  "name": "归还记录查询的接口",
+  "version": "1.0.0",
+  "description": "归还记录查询的接口",
+  "group": "record",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "根据ID查询归还记录",
+      "method": "POST",
+      "path": "/getInboundRecordList",
+      "description": "根据ID查询归还记录",
+      "process": "scripts.hv3.stock.inbound.getTakeReturnList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "按RFID与时间范围获取出入台账（stock_movement）",
+      "method": "POST",
+      "path": "/getStockMovementList",
+      "description": "按RFID与时间范围获取 stock_movement 原始记录（分页，时间倒序）",
+      "process": "scripts.hv3.stock.stock.getStockMovementList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID查询归还记录详情",
+      "method": "GET",
+      "path": "/getInBoundRecordDetail",
+      "description": "根据ID查询归还记录详情",
+      "process": "scripts.hv3.stock.inbound.getReturnOrderDetail",
+      "in": [
+        "$query.ID",
+        "$query.type"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取取用记录详情列表(分页)",
+      "method": "POST",
+      "path": "/getOutboundRecordList",
+      "description": "获取取用记录详情列表(分页)",
+      "process": "scripts.hv3.stock.outbound.getTakeOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID获取取用记录详情",
+      "method": "GET",
+      "path": "/getOutBoundRecordDetail",
+      "description": "根据ID获取取用记录详情",
+      "process": "scripts.hv3.stock.outbound.getTakeOrderDetail",
+      "in": [
+        "$query.ID",
+        "$query.type"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取越权取用预警处理记录（分页）",
+      "method": "POST",
+      "path": "/getOvertakeHandle",
+      "description": "获取越权取用预警处理记录（分页）",
+      "process": "scripts.hv3.stock.stock.getOvertakeHandle",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取盘点异常处理记录（分页）",
+      "method": "POST",
+      "path": "/getCallInventoryErrorHandle",
+      "description": "获取盘点异常处理记录（分页）",
+      "process": "scripts.hv3.stock.stock.getCallInventoryErrorHandle",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取取用归还确认处理记录（分页）",
+      "method": "POST",
+      "path": "/getTakeOrReturnConfirm",
+      "description": "获取取用归还确认处理记录（分页）",
+      "process": "scripts.hv3.stock.stock.getTakeOrReturnConfirm",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据取用归还确认处理记录ID获取详情",
+      "method": "GET",
+      "path": "/getTakeOrReturnConfirmRecordDetailByID",
+      "description": "根据取用归还确认处理记录ID获取详情",
+      "process": "scripts.hv3.stock.stock.getTakeOrReturnConfirmRecordDetailByID",
+      "in": [
+        "$query.id"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

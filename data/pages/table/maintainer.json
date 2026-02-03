@@ -1,0 +1,127 @@
+{
+  "type": "page",
+  "pullRefresh": {
+    "disabled": true
+  },
+  "regions": ["body", "toolbar", "aside"],
+  "toolbar": [
+    {
+      "type": "container",
+      "body": [
+        {
+          "labelAlign": "right",
+          "name": "model",
+          "id": "u:fc6740e2cc60",
+          "source": {
+            "url": "/api/v1/system/meta/model/model_name_list",
+            "method": "get"
+          },
+          "mode": "",
+          "onEvent": {
+            "change": {
+              "weight": 0,
+              "actions": [
+                {
+                  "componentId": "table_maintainer",
+                  "actionType": "setValue",
+                  "args": {
+                    "value": {
+                      "model": "${value}"
+                    }
+                  },
+                  "dataMergeMode": "merge"
+                }
+              ]
+            }
+          },
+          "placeholder": "请选择表格",
+          "horizontal": {
+            "left": 1,
+            "right": 11
+          },
+          "type": "select",
+          "overlay": {
+            "width": "70%",
+            "align": "center"
+          },
+          "searchable": true,
+          "label": "",
+          "multiple": false,
+          "selectMode": "table",
+          "columns": [
+            {
+              "name": "label",
+              "label": "描述"
+            },
+            {
+              "name": "value",
+              "label": "表名"
+            }
+          ]
+        }
+      ],
+      "style": {
+        "position": "static",
+        "display": "block"
+      },
+      "wrapperBody": true,
+      "id": "u:ad562680664e"
+    }
+  ],
+  "cssVars": {
+    "--Tree-max-height": "100%"
+  },
+  "asideClassName": "w-56",
+  "asideResizor": true,
+  "aside": [
+    {
+      "onEvent": {
+        "click": {
+          "actions": [
+            {
+              "actionType": "setValue",
+              "componentId": "table_maintainer",
+              "args": {
+                "value": {
+                  "model": "${model}"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "type": "container",
+      "body": [
+        {
+          "heightAuto": true,
+          "name": "model",
+          "type": "input-tree",
+          "source": "/api/v1/system/meta/model/model_name_tree",
+          "searchable": true,
+          "initiallyOpen": false,
+          "unfoldedLevel": 1,
+          "onlyLeaf": true
+        }
+      ]
+    }
+  ],
+  "body": [
+    {
+      "data": {
+        "model": "${__query.model}"
+      },
+      "schemaApi": {
+        "url": "/api/v1/system/schema/${model}/crud-all",
+        "method": "get",
+        "sendOn": "!!model"
+      },
+      "name": "model",
+      "initFetchSchema": true,
+      "type": "service",
+      "body": [],
+      "id": "table_maintainer",
+      "messages": {}
+    }
+  ],
+  "id": "u:568b02cd6929"
+}

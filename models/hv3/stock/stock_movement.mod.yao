@@ -1,0 +1,32 @@
+{
+  "name": "库存流转账本",
+  "table": {
+    "name": "stock_movement",
+    "comment": "记录库存状态与地点的每一次变更"
+  },
+  "columns": [
+    { "label": "ID", "name": "id", "type": "id" },
+    { "label": "RFID", "name": "rfid", "type": "string", "length": 255, "index": true },
+    { "label": "动作", "name": "operation_type", "type": "enum", "option": [
+      "Inbound","Take","ReturnUnused","Consume","ReturnUsed","ReturnSupplier","Transfer"
+    ], "index": true },
+    { "label": "原状态", "name": "status_from", "type": "string", "nullable": true },
+    { "label": "新状态", "name": "status_to", "type": "string", "nullable": true },
+    { "label": "来源位置", "name": "location_from_id", "type": "integer", "nullable": true },
+    { "label": "目标位置", "name": "location_to_id", "type": "integer", "nullable": true },
+    { "label": "操作人", "name": "operator_id", "type": "integer", "index": true, "nullable": true },
+    { "label": "设备ID", "name": "device_id", "type": "string", "length": 255, "nullable": true },
+    { "label": "来源日志ID", "name": "log_source_id", "type": "string", "length": 255, "nullable": true, "index": true }
+  ],
+  "indexes": [
+    {
+      "name": "idx_movement_created_at",
+      "columns": ["created_at"]
+    },
+    {
+      "name": "idx_movement_rfid_operation",
+      "columns": ["rfid", "operation_type"]
+    }
+  ],
+  "option": { "timestamps": true }
+}

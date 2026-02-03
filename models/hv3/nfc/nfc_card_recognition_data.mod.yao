@@ -1,0 +1,32 @@
+{
+  "columns": [
+    {
+      "comment": "主键",
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "comment": "卡号",
+      "label": "卡号",
+      "name": "cardNumber",
+      "type": "string",
+      "unique": true
+    },
+    {
+      "comment": "关联用户id",
+      "label": "关联用户id",
+      "name": "userId",
+      "type": "integer"
+    }
+  ],
+  "name": "用于保存用户nfc卡信息",
+  "option": {
+    "timestamps": true
+  },
+  
+  "table": {
+    "comment": "用于保存用户nfc卡信息",
+    "name": "NfcCardRecognitionData"
+  }
+}

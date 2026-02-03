@@ -1,0 +1,159 @@
+{
+    "name": "货柜和科室相关的接口",
+    "version": "1.0.0",
+    "description": "货柜和科室相关的接口",
+    "group": "cabinet",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "修改或柜组信息",
+            "method": "POST",
+            "path": "/updateCabinetGroup",
+            "description": "修改或柜组信息",
+            "process": "scripts.hv3.cabinet.cabinet_group.updateCabinetGroup",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取货柜组信息",
+            "method": "GET",
+            "path": "/getCabinetGroupInfo",
+            "description": "获取货柜组信息",
+            "process": "scripts.hv3.cabinet.cabinet_group.getCabinetGroupList",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取货柜组和科室信息",
+            "method": "GET",
+            "path": "/getCabinetGroupAndDepartment",
+            "description": "获取货柜组和科室信息",
+            "process": "scripts.hv3.cabinet.cabinet_group.getCabinetGroupAndDepartment",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "批量添加货柜信息",
+            "method": "POST",
+            "path": "/batchAddCabinetInfo",
+            "description": "批量添加货柜信息",
+            "process": "scripts.hv3.cabinet.cabinet.addCabinet",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取货柜信息列表",
+            "method": "GET",
+            "guard": "-",
+            "path": "/getAllCabinetList",
+            "description": "获取货柜信息列表",
+            "process": "scripts.hv3.cabinet.cabinet.getCabinetList",
+            "in": [
+                "$query.cabinetGroupID"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "根据ID删除用户信息",
+            "method": "GET",
+            "path": "/deleteCabinetByID",
+            "description": "根据ID删除用户信息",
+            "process": "scripts.hv3.cabinet.cabinet.deleteCabinet",
+            "in": [
+                "$query.ID"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "根据ID更新货柜信息",
+            "method": "POST",
+            "path": "/updateCabinetInfoByID",
+            "description": "根据ID更新用户信息",
+            "guard": "-",
+            "process": "scripts.hv3.cabinet.cabinet.updateCabinetInfoByID",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "设置主柜",
+            "method": "GET",
+            "path": "/setAsMainCabinet",
+            "description": "设置主柜",
+            "process": "scripts.hv3.cabinet.cabinet.setMainCabinet",
+            "in": [
+                "$query.newMainCabinetId"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+       {
+            "label":"获取货柜下拉选择数据",
+            "method":"GET",
+            "path":"/getSelectCabinetData",
+            "description":"获取货柜下拉选择数据",
+            "process":"scripts.hv3.cabinet.cabinet.getCabinetSelectData",
+            "in":[],
+            "out":{
+                "status":200,
+                "type":"application/json"
+            }
+       },
+       {
+            "label": "创建货柜组",
+            "method": "POST",
+            "path": "/createCabinetGroup",
+            "description": "创建新的货柜组",
+            "process": "scripts.hv3.cabinet.cabinet_group.createCabinetGroup",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "删除货柜组",
+            "method": "GET",
+            "path": "/deleteCabinetGroup",
+            "description": "根据ID删除货柜组",
+            "process": "scripts.hv3.cabinet.cabinet_group.deleteCabinetGroup",
+            "in": [
+                "$query.id"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

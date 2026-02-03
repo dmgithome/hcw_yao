@@ -1,0 +1,97 @@
+{
+  "type": "page",
+  "body": [
+    {
+      "type": "flex",
+      "direction": "column",
+      "justify": "flex-start",
+      "className": "h-full",
+      "items": [
+        {
+          "type": "flex",
+          "className": "w-full",
+          "items": [
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "模型管理",
+                "className": "",
+                "link": "/amis/model/list",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "表数据维护",
+                "className": "",
+                "link": "/amis/table/maintainer",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "文件管理",
+                "className": "",
+                "link": "/amis/admin/file2",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "博客管理",
+                "className": "",
+                "link": "/amis/app/blog.post",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            }
+          ]
+        },
+        {
+          "type": "flex",
+          "justify": "center",
+          "className": "w-full",
+          "items": [
+            {
+              "type": "chart",
+              "api": "/api/v1/chart/data/1"
+            },
+            {
+              "type": "chart",
+              "api": "/api/v1/chart/data/2"
+            }
+          ]
+        },
+        {
+          "type": "flex",
+          "justify": "center",
+          "className": "w-full",
+          "items": [
+            {
+              "type": "wrapper",
+              "body": {
+                "schemaApi": {
+                  "url": "/api/v1/system/schema/ddic.model/crud-list-view",
+                  "method": "get"
+                },
+                "initFetchSchema": true,
+                "type": "service"
+              },
+              "className": "m-1"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

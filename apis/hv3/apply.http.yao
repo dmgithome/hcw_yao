@@ -1,0 +1,103 @@
+{
+  "name": "科室申领相关的接口",
+  "version": "1.0.0",
+  "description": "科室申领相关的接口",
+  "group": "apply",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "申领记录完成补货",
+      "method": "POST",
+      "path": "/setReplenish",
+      "description": "申领记录完成补货",
+      "process": "scripts.hv3.apply.apply.setReplenish",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "创建申领单",
+      "method": "POST",
+      "path": "/createApplyOrder",
+      "description": "创建申领单",
+      "process": "scripts.hv3.apply.apply.createApplyOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "设置自动申领规则",
+      "method": "POST",
+      "path": "/setAutoRule",
+      "description": "设置自动申领规则",
+      "process": "scripts.hv3.apply.apply.setAutoRule",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取自动申领规则",
+      "method": "GET",
+      "path": "/getAutoRule",
+      "description": "获取自动申领规则",
+      "process": "scripts.hv3.apply.apply.getAutoRule",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取申领单（分页）",
+      "method": "POST",
+      "path": "/getApplicationOrder",
+      "description": "获取申领单（分页）",
+      "process": "scripts.hv3.apply.apply.getApplicationOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据申领单ID获取申领详情",
+      "method": "GET",
+      "path": "/getApplicationOrderDetailByID",
+      "description": "根据申领单ID获取申领详情",
+      "process": "scripts.hv3.apply.apply.getApplicationOrderDetailByID",
+      "in": [
+        "$query.id"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取库存缺货未申领耗材列表（不分页）",
+      "method": "GET",
+      "path": "/getInventoryConsumables",
+      "description": "获取库存缺货未申领耗材列表（不分页）",
+      "process": "scripts.hv3.apply.apply.getInventoryConsumables",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

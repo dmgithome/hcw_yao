@@ -1,0 +1,124 @@
+{
+  "name": "库存盘点任务",
+  "table": {
+    "name": "inventory_task",
+    "comment": "库存盘点任务头"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "label": "任务号",
+      "name": "taskId",
+      "type": "string",
+      "length": 64,
+      "unique": true,
+      "comment": "盘点任务业务编号"
+    },
+    {
+      "label": "任务名称",
+      "name": "taskName",
+      "type": "string",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "状态",
+      "name": "status",
+      "type": "enum",
+      "option": [
+        "draft",
+        "running",
+        "review",
+        "closed",
+        "canceled"
+      ],
+      "default": "draft",
+      "index": true,
+      "comment": "draft-未开始,running-进行中,review-复核中,closed-已完成,canceled-已取消"
+    },
+    {
+      "label": "地点ID列表",
+      "name": "operatingRoomIDs",
+      "type": "json",
+      "comment": "盘点地点ID集合(operatingRoomID)"
+    },
+    {
+      "label": "地点名称",
+      "name": "operatingRoomNames",
+      "type": "string",
+      "length": 1000,
+      "nullable": true
+    },
+    {
+      "label": "计划数量",
+      "name": "plannedCount",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "已盘数量",
+      "name": "scannedCount",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "正常数量",
+      "name": "normalCount",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "缺失数量",
+      "name": "missingCount",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "盈余数量",
+      "name": "surplusCount",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "创建人ID",
+      "name": "createdById",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "创建人姓名",
+      "name": "createdByName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "开始时间",
+      "name": "startTime",
+      "type": "datetime",
+      "nullable": true
+    },
+    {
+      "label": "结束时间",
+      "name": "endTime",
+      "type": "datetime",
+      "nullable": true
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "length": 500,
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}
+

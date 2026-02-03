@@ -1,0 +1,75 @@
+{
+    "name": "手术模式相关接口",
+    "version": "1.0.0",
+    "description": "手术模式相关接口",
+    "group": "surgery",
+    "guard": "-",
+    "paths": [
+        {
+            "label": "获取手术与患者列表",
+            "method": "GET",
+            "path": "/getSurgeryList",
+            "description": "获取手术与患者列表",
+            "process": "scripts.hv3.surgery.surgery.getSurgeryAndPatientListFromSpd",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取术间信息列表",
+            "method": "GET",
+            "path": "/getOperatingRoomList",
+            "description": "获取术间信息列表",
+            "process": "scripts.hv3.surgery.surgery.getOperatingRoomList",
+            "in": [],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "新增术间信息",
+            "method": "POST",
+            "path": "/addOperatingRoom",
+            "description": "新增术间信息",
+            "process": "scripts.hv3.surgery.surgery.addOperatingRoom",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "更新术间信息",
+            "method": "POST",
+            "path": "/updateOperatingRoom",
+            "description": "更新术间信息",
+            "process": "scripts.hv3.surgery.surgery.updateOperatingRoom",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "删除术间信息(软删除)",
+            "method": "POST",
+            "path": "/deleteOperatingRoom",
+            "description": "软删除术间信息",
+            "process": "scripts.hv3.surgery.surgery.deleteOperatingRoom",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

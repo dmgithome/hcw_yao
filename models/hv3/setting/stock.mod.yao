@@ -1,0 +1,102 @@
+{
+  "name": "库存预警",
+  "table": {
+    "name": "stockWarning",
+    "comment": "设置库存预警"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "编码",
+      "name": "code",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "销售包装规格",
+      "name": "sellPkgSpec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "销售包装单位",
+      "name": "sellPkgUnit",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "销售单位数量",
+      "name": "sellPkgUnitNum",
+      "type": "double"
+    },
+    {
+      "label": "补货数量",
+      "name": "quantityReplenishment",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "label": "安全库存量",
+      "name": "safeStockQuantity",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "label": "最大库存量",
+      "name": "maxStockQuantity",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "label": "补货点数量",
+      "name": "reorderPointQuantity",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "label": "参与申领",
+      "name": "participateInApplication",
+      "type": "boolean",
+      "comment": "1-参与自动申领；0-不参与",
+      "default": true
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

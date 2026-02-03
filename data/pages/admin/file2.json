@@ -1,0 +1,74 @@
+{
+  "type": "page",
+  "body": [
+    {
+      "type": "flex",
+      "alignItems": "center",
+      "className": "h-full",
+      "items": [
+        {
+          "type": "flex",
+          "justify": "center",
+          "className": "w-full",
+          "items": [
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "用户文件管理",
+                "className": "",
+                "link": "/amis/admin/file/user",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "公共文件管理",
+                "className": "",
+                "link": "/amis/admin/file/public",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "项目文件管理",
+                "className": "",
+                "link": "/amis/admin/file/project",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "项目文件管理",
+                "className": "",
+                "link": "/amis/admin/file/project",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            },
+            {
+              "type": "wrapper",
+              "body": {
+                "actionType": "link",
+                "body": "邮件附件管理",
+                "className": "",
+                "link": "/amis/admin/file/email",
+                "type": "button"
+              },
+              "className": "b m-9 bg-blue-200 w-full text-center rounded"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "获取术间信息",
+  "table": {
+    "name": "operating_room",
+    "comment": "从耗材屋业务系统中获取当前维护的术间信息"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "primary": true,
+      "comment": "ID 编号"
+    },
+    {
+      "label": "术间名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "软删除",
+      "name": "is_deleted",
+      "type": "boolean",
+      "default": false,
+      "comment": "软删除标记：true已删除，false正常"
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

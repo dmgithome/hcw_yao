@@ -1,0 +1,39 @@
+{
+    "name": "login",
+    "version": "1.0.0",
+    "description": "登录相关接口如:人脸登录,指静脉登录，nfc登录等",
+    "group": "",
+    "guard": "-",
+    "paths": [
+        {
+            "label": "人脸登录",
+            "method": "POST",
+            "path": "/loginByFace",
+            "description": "人脸登录",
+            "process": "scripts.hv3.login.loginByFace",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "用户信息",
+            "description": "用户信息",
+            "path": "/userinfo",
+            "method": "GET",
+            "guard": "bearer-jwt",
+            "process": "scripts.amis.user.Info",
+            "in": [
+              ""
+            ],
+            "out": {
+              "status": 200,
+              "type": "application/json"
+            }
+          }
+            
+    ]
+}

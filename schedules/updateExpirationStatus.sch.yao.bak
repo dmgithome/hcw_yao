@@ -1,0 +1,6 @@
+{
+  "name": "每分钟检查系统设定，效期状态自动更新",
+  "process": "scripts.hv3.schedules.InventoryExpiryStatus.autoUpdate",
+  "schedule": "*/1 * * * *",
+  "args": []
+}

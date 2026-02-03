@@ -1,0 +1,54 @@
+{
+    "name": "data operation",
+    "version": "1.0.0",
+    "description": "table data operation",
+    "group": "",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "数据库表清单",
+            "description": "数据库表清单",
+            "path": "/table_name_list", //api/v1/system/meta/table/name_list
+            "method": "GET",
+            "process": "scripts.amis.table.TableNameList",
+            "in": [
+                ""
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            //api/v1/system/meta/table/list
+            "label": "数据库表清单",
+            "description": "获取数据库表清单",
+            "path": "/list",
+            "method": "get",
+            "process": "scripts.amis.table.TableListUniq",
+            "in": [
+                ":query"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            //api/v1/system/meta/table/search
+            "label": "数据库表清单",
+            "description": "获取数据库表清单",
+            "path": "/search",
+            "method": "get",
+            "process": "scripts.amis.table.TableListSearch",
+            "in": [
+                ":query",
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

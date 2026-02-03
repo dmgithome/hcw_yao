@@ -1,0 +1,36 @@
+{
+  "name": "获取越权取用预警相关",
+  "version": "1.0.0",
+  "description": "获取越权取用预警相关",
+  "group": "overtake",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "获取越权取用预警列表(分页)",
+      "method": "GET",
+      "path": "/getOvertakeList",
+      "description": "获取越权取用预警列表(分页)",
+      "process": "scripts.hv3.warning.overtake.getOvertakeList",
+      "in": [
+         "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },{
+      "label": "根据ID处理越权取用数据",
+      "method": "POST",
+      "path": "/update",
+      "description": "根据ID处理越权取用数据",
+      "process": "scripts.hv3.warning.overtake.update",
+      "in": [
+         ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }]
+}

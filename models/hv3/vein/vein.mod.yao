@@ -1,0 +1,51 @@
+{
+    "name": "静脉识别",
+    "table": {
+        "name": "vein",
+        "comment": "静脉信息表"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "comment": "ID 编号"
+        },
+        {
+            "label": "用户ID",
+            "name": "userId",
+            "type": "integer",
+            "index": true
+        },
+        {
+            "label": "特征ID",
+            "name": "FID",
+            "type": "integer",
+            "index": true,
+            "comment": "当前一个用户只有一个静脉特，所以特征ID=用户ID"
+        },
+        {
+            "label": "指静脉特征值",
+            "name": "veinValue",
+            "type": "longText",
+            "comment": "指静脉特征值"
+        }
+    ],
+    "relations": {
+        "user": {
+            "type": "hasOne",
+            "foreign": "id",
+            "key": "userId",
+            "model": "admin.user",
+            "query": {
+                "select": [
+                    "id",
+                    "name"
+                ]
+            }
+        }
+    },
+    "option": {
+        "timestamps": false
+    }
+}

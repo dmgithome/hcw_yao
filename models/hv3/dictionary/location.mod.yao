@@ -1,0 +1,375 @@
+{
+  "name": "本地耗材字典",
+  "table": {
+    "name": "LocationDictionary",
+    "comment": "本地耗材字典表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id"
+    },
+    {
+      "label": "SPS ID",
+      "name": "spsId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "子编码",
+      "name": "subCode",
+      "type": "string",
+      "unique": true,
+      "length": 255
+    },
+    {
+      "label": "SPM ID",
+      "name": "spmId",
+      "type": "integer"
+    },
+    {
+      "label": "主编码",
+      "name": "mainCode",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "规格",
+      "name": "specifiacation",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "简称",
+      "name": "abbreviation",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "拼音码",
+      "name": "pinyin",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "加工包装规格",
+      "name": "procPkgSpec",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "加工包装单位",
+      "name": "procPkgUnit",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "加工单位数量",
+      "name": "procPkgUnitNum",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "销售包装规格",
+      "name": "sellPkgSpec",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "销售包装单位",
+      "name": "sellPkgUnit",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "销售单位数量",
+      "name": "sellPkgUnitNum",
+      "type": "integer"
+    },
+    {
+      "label": "分类类型",
+      "name": "classTypeString",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "类型描述",
+      "name": "typeString",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "主分类",
+      "name": "mainClass",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "子分类",
+      "name": "subClass",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "是否进口",
+      "name": "isImport",
+      "type": "integer",
+      "comment": "0-非进口；1-进口",
+      "default": 0,
+      "nullable": true
+    },
+    {
+      "label": "存储环境",
+      "name": "storageAmbient",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "停售日期",
+      "name": "haltSaleDay",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "label": "备注",
+      "name": "comment",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "医院规格",
+      "name": "spsHospSpec",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "医院名称",
+      "name": "spsHospName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "字典状态",
+      "name": "dictionaryStatus",
+      "type": "enum",
+      "option": [
+        "stop",
+        "enable"
+      ],
+      "comment": "启用；停用",
+      "default": "enable"
+    },
+    {
+      "label": "是否套包",
+      "name": "isPackage",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "业务规格",
+      "name": "businesssSpecification",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "进货价",
+      "name": "salePrice",
+      "type": "decimal",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "招标单价",
+      "name": "biddingPrice",
+      "type": "decimal",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "生产材料",
+      "name": "material",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "执行标准",
+      "name": "standard",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "配送商ID",
+      "name": "dsEpId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "配送商名称",
+      "name": "dsEpName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "配送商编码",
+      "name": "dsEpCode",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "供应商编码",
+      "name": "sprEpCode",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "生产商编码",
+      "name": "mfEpCode",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "供应商id",
+      "name": "sprEpId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "供应商名称",
+      "name": "supplier",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "生产商id",
+      "name": "mfEpId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "养护类别",
+      "name": "curingDayString",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "医院商品类别ID",
+      "name": "cgId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "医院商品类别",
+      "name": "hospitalCategory",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "是否植入物",
+      "name": "isImplants",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "医院计费类别",
+      "name": "chargeClassString",
+      "type": "string",
+      "comment": "1 消耗类2 打包计费类 3 销售类  ",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "计费方式",
+      "name": "chargeModeName",
+      "type": "string",
+      "comment": "1 扫码计费 2 以领代销",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "库存数量",
+      "name": "stockNum",
+      "type": "double",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "套包子数据",
+      "name": "children",
+      "type": "json",
+      "nullable": true
+    },
+    {
+      "label": "结算方式",
+      "name": "paymentName",
+      "type": "string",
+      "comment": "1 采后结算 2 用后结算",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "价目表id",
+      "name": "hospId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "图片",
+      "name": "picture",
+      "type": "string",
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}

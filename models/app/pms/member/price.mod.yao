@@ -1,0 +1,41 @@
+{
+    "columns": [
+        {
+            "name": "id",
+            "type": "id",
+            "primary": true
+        },
+        {
+            "name": "product_id",
+            "type": "bigInteger",
+            "nullable": true,
+            "label": "产品ID"
+        },
+        {
+            "name": "member_level_id",
+            "type": "bigInteger",
+            "nullable": true,
+            "label": "会员等级ID"
+        },
+        {
+            "name": "member_price",
+            "label": "会员价格",
+            "type": "decimal",
+            "comment": "会员价格",
+            "nullable": true
+        },
+        {
+            "name": "member_level_name",
+            "label": "会员等级名称",
+            "type": "string",
+            "length": 100,
+            "nullable": true
+        }
+    ],
+    "option": {},
+    "table": {
+        "name": "app_pms_member_price"
+    },
+    "name": "app_pms_member_price",
+    "relations": {}
+}

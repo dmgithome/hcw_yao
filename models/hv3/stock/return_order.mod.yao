@@ -1,0 +1,70 @@
+{
+  "name": "退库单",
+  "table": {
+    "name": "returnOrder",
+    "comment": "退库单"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "订单号",
+      "name": "orderNo",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "comment": "订单编号"
+    },
+    {
+      "label": "RFIDS",
+      "name": "rfids",
+      "type": "json",
+      "length": 255,
+      "nullable": false
+    },
+    {
+      "label": "状态",
+      "name": "type",
+      "type": "enum",
+      "option": [
+        "completed",
+        "pending"
+      ],
+      "nullable": false,
+      "comment": "completed - 已完成；pending - 待完成"
+    },
+    {
+      "label": "货柜ID",
+      "name": "cabinetID",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "操作员ID",
+      "name": "operatorID",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "退回到",
+      "name": "destination",
+      "type": "string",
+      "comment": "退回到",
+      "nullable": true
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "comment": "备注",
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

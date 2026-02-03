@@ -1,0 +1,105 @@
+{
+    "name": "操作日志",
+    "table": {
+        "name": "TakeAndReturnLog",
+        "comment": "货柜操作日志表(取用和归还)"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "ID"
+        },
+        {
+            "label": "操作人ID",
+            "name": "operatorId",
+            "type": "double",
+            "index": true
+        },
+        {
+            "label": "是否取用",
+            "name": "isTake",
+            "type": "boolean",
+            "comment": "true-取用；false-非取用"
+        },
+        {
+            "label": "是否归还",
+            "name": "isReturn",
+            "type": "boolean",
+            "comment": "true-归还；false-非归还"
+        },
+        {
+            "label": "出库数量",
+            "name": "takedNum",
+            "type": "integer",
+            "default": 0
+        },
+        {
+            "label": "入库数量",
+            "name": "returnNum",
+            "type": "integer",
+            "default": 0
+        },
+        {
+            "label": "开门时间",
+            "name": "openDoorTime",
+            "type": "datetime",
+            "comment": "*"
+        },
+        {
+            "label": "关门时间",
+            "name": "closeDoorTime",
+            "type": "datetime",
+            "comment": "*"
+        },
+        {
+            "label": "货柜ID",
+            "name": "cabinetID",
+            "type": "integer",
+            "length": 255,
+            "comment": "外键",
+            "index": true
+        },
+        {
+            "label": "创建时间",
+            "name": "created_at",
+            "type": "timestamp",
+            "default": ""
+        },
+        {
+            "label": "关联手术ID",
+            "name": "surgerId",
+            "type": "string",
+            "comment": "外键，关联手术表",
+            "nullable": true,
+            "default": ""
+        },
+        {
+            "label":"备用字段1",
+            "name":"field1",
+            "type":"string",
+            "nullable":true,
+            "comment":"备用字段1",
+            "default":""
+        }
+    ],
+    "relations": {
+        "user": {
+            "type": "hasOne",
+            "foreign": "operatorId",
+            "key": "id",
+            "model": "admin.user",
+            "query": {}
+        },
+        "cabinet": {
+            "type": "hasOne",
+            "foreign": "cabinetID",
+            "key": "id",
+            "model": "hv3.cabinet.cabinet",
+            "query": {}
+        }
+    },
+    "option": {
+        "timestamps": false
+    }
+}

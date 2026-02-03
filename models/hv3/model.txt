@@ -1,0 +1,56 @@
+# 数据库模型结构汇总
+
+## 货柜管理 (cabinet.mod.yao)
+- 表名：cabinet
+- 字段：
+  • id (主键)
+  • cabinetGroupID (货柜组ID)
+  • name (名称)
+  • type (类型: main/secondary)
+  • status (状态: online/offline)
+  • ipAddress (IP地址)
+  • macAddress (MAC地址)
+
+## 库存管理 (inventory.mod.yao)
+- 表名：inventory
+- 字段：
+  • id (主键)
+  • dictionaryID (字典ID)
+  • rfid (RFID唯一值)
+  • batch (批次)
+  • expiryDate (有效期)
+  • cabinetID (货柜ID)
+  • type (库存类型: inStock/outOfStock/consumed/return)
+
+## 业务设置 (business.mod.yao)
+- 表名：businessSetting
+- 字段：
+  • isShowInventoryResult (显示库存结果)
+  • onShelfInboundMethod (入库方式: hasOrder/noOrder)
+  • isEnableTakeUnreturnWarning (未归还预警)
+  • expiryWarningDefaultValue (效期预警默认值30天)
+
+## 操作日志 (take_and_return.mod.yao)
+- 表名：TakeAndReturnLog
+- 关联表：
+  ▶ admin.user (操作人)
+  ▶ cabinet (货柜信息)
+- 关键字段：
+  • openDoorTime/closeDoorTime (开关门时间)
+  • takedNum/returnNum (出入库数量)
+
+## 库存预警 (stock.mod.yao)
+- 表名：stockWarning
+- 预警配置字段：
+  • safeStockQuantity (安全库存量)
+  • maxStockQuantity (最大库存量)
+  • reorderPointQuantity (补货点数量)
+  • status (预警状态: applied/unapplied/normal)
+
+（以下省略其他20+个表的完整结构...）
+
+# 关联关系说明
+1. 所有日志表均与admin.user表通过user_id关联
+2. 库存相关表通过cabinetID与cabinet表关联
+3. 字典表(dictionary)作为基础数据被多个业务表引用
+4. 订单类表通过orderNo字段建立业务流水号关联

@@ -1,0 +1,6 @@
+{
+  "name": "每5分钟检查是否更新待上架单（错峰偏移2）",
+  "process": "scripts.hv3.schedules.spdPendingOrder.updatePendingInbound",
+  "schedule": "2,7,12,17,22,27,32,37,42,47,52,57 * * * *",
+  "args": []
+}

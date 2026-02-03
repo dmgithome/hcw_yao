@@ -1,0 +1,12 @@
+# logrotate config template for hcw_yao logs
+# Copy this file to /etc/logrotate.d/hcw_yao and adjust paths if needed.
+/Users/dm/code/hcw_yao/logs/*.log
+/Users/dm/code/hcw_yao/server.log {
+    daily
+    rotate 14
+    compress
+    missingok
+    notifempty
+    copytruncate
+}
+

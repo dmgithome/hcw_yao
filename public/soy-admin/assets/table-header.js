@@ -1,0 +1,1 @@
+import{br as r}from"./vendor.js";import{o}from"./vendor-naive.js";function l(n,e,a){const t=r("span",{style:{fontSize:"16px"},class:"text-[var(--n-text-color)]"},n);return e?r(o,null,{trigger:()=>t,default:()=>e}):t}export{l as c};

@@ -1,0 +1,6 @@
+{
+  "name": "每分钟检查是否要更新字典，按间隔增量更新，按定时全量更新",
+  "process": "scripts.hv3.schedules.updateDictionary.update",
+  "schedule": "*/1 * * * *",
+  "args": []
+}

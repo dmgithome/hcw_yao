@@ -1,0 +1,126 @@
+{
+    "name": "系统设置接口",
+    "version": "1.0.0",
+    "description": "系统业务参数配置接口",
+    "group": "system",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "获取系统设置",
+            "method": "GET",
+            "guard": "-",
+            "path": "/getSystemSettingList",
+            "description": "获取系统参数配置",
+            "process": "scripts.hv3.setting.system.getSystemSettings",
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取视图游标时间",
+            "method": "GET",
+            "path": "/getViewCursors",
+            "description": "查询视图统一开始时刻与三类游标时间",
+            "process": "scripts.hv3.setting.system.getViewCursors",
+            "out": { "status": 200, "type": "application/json" }
+        },
+        {
+            "label": "立即触发视图拉取",
+            "method": "POST",
+            "path": "/triggerViewFetch",
+            "description": "手动触发一次从SPD按视图增量拉取（含5分钟回看）",
+            "process": "scripts.hv3.setting.system.triggerViewFetch",
+            "in": [":payload"],
+            "out": { "status": 200, "type": "application/json" }
+        },
+        {
+            "label": "获取视图获取开启时间",
+            "method": "GET",
+            "path": "/getViewFetchBeginTime",
+            "description": "获取视图数据抓取的统一开始时间",
+            "process": "scripts.hv3.setting.system.getViewFetchBeginTime",
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "设置视图获取开启时间",
+            "method": "POST",
+            "path": "/setViewFetchBeginTime",
+            "description": "设置视图数据抓取的统一开始时间",
+            "process": "scripts.hv3.setting.system.setViewFetchBeginTime",
+            "in": [":payload"],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取业务设置",
+            "method": "GET",
+            "guard": "-",
+            "path": "/getBusinessSettingList",
+            "description": "获取系统业务参数配置",
+            "process": "scripts.hv3.setting.business.getBusinessSetting",
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "更新业务设置",
+            "method": "POST",
+            "path": "/updateBusinessSettingList",
+            "description": "更新系统业务参数配置",
+            "process": "scripts.hv3.setting.business.updateBusinessSetting",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "更新系统设置",
+            "method": "POST",
+            "path": "/updateSystemSettingList",
+            "description": "更新系统参数配置",
+            "process": "scripts.hv3.setting.system.updateSystemSettings",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": " 获取缺省预警时间设置",
+            "method": "GET",
+            "path": "/getDefaultWarningTime",
+            "description": "获取缺省预警时间设置",
+            "process": "scripts.hv3.setting.business.getDefaultWarningTime",
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "更新缺省预警时间设置",
+            "method": "POST",
+            "path": "/updateDefaultWarningTime",
+            "description": "更新缺省预警时间设置",
+            "process": "scripts.hv3.setting.business.setDefaultWarningTime",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

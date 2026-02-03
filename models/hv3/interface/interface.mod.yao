@@ -1,0 +1,195 @@
+{
+    "name": "接口配置",
+    "table": {
+        "name": "interfaceSetting",
+        "comment": "接口参数配置表"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "comment": "ID 编号"
+        },
+        {
+            "label": "接口类型",
+            "name": "type",
+            "type": "enum",
+            "option": [
+                "spdAddress",
+                "spd",
+                "account",
+                "password",
+                "other"
+            ],
+            "comment": "spd接口；账号；密码；其他"
+        },
+        {
+            "label": "接口中文名",
+            "name": "interfaceChineseName",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "接口名称",
+            "name": "interfaceName",
+            "type": "enum",
+            "option": [
+                "spd地址",
+                "所有仓库",
+                "绑定仓库",
+                "解绑仓库",
+                "获取上架单",
+                "获取退库单",
+                "耗材字典",
+                "获取消耗单",
+                "唯一码查询",
+                "科室申领",
+                "提交无单入库",
+                "提交无单退库",
+                "提交取用归还",
+                "提交异常确认单",
+                "获取科室信息",
+                "提交有单入库",
+                "提交有单退库",
+                "获取手术与患者信息列表",
+                "提交盘点数据异常反馈",
+                "提交手术取用归还记录"
+            ],
+            "length": 255
+        },
+        {
+            "label": "参数值",
+            "name": "value",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "状态",
+            "name": "status",
+            "type": "enum",
+            "option": [
+                "stop",
+                "enable"
+            ],
+            "comment": "启用；停用"
+        }
+    ],
+    "values": [
+        {
+            "id": 1,
+            "type": "spdAddress",
+            "interfaceChineseName": "地址",
+            "interfaceName": "spd地址",
+            "value": "http://192.168.143.34:9061",
+            "status": "enable"
+        },
+        {
+            "id": 2,
+            "type": "spd",
+            "interfaceChineseName": "耗材字典",
+            "interfaceName": "耗材字典",
+            "value": "/admin/foreign/sub/listGoods",
+            "status": "enable"
+        },
+        {
+            "id": 3,
+            "type":"spd",
+            "interfaceChineseName":  "唯一码查询",
+            "interfaceName": "唯一码查询",
+            "value": "/admin/SPD/Device/HighCost/QueryStock",
+            "status": "enable"
+        },
+        {
+            "id": 4,
+            "type": "spd",
+            "interfaceChineseName": "科室申领",
+            "interfaceName": "科室申领",
+            "value": "/admin/foreign/sub/Apply",
+            "status": "enable"
+        },
+        {
+            "id": 5,
+            "type": "spd",
+            "interfaceChineseName": "提交无单入库",
+            "interfaceName": "提交无单入库",
+            "value": "/admin/foreign/sub/AddNoOrder",
+            "status": "enable"
+        },
+        {
+            "id": 6,
+            "type": "spd",
+            "interfaceChineseName": "提交无单退库",
+            "interfaceName": "提交无单退库",
+            "value": "/admin/foreign/sub/ReturnNoOrder",
+            "status": "enable"
+        },
+        {
+            "id": 7,
+            "type": "spd",
+            "interfaceChineseName": "提交取用归还",
+            "interfaceName": "提交取用归还",
+            "value": "/admin/foreign/sub/Return",
+            "status": "enable"
+        },
+        {
+            "id": 8,
+            "type": "spd",
+            "interfaceChineseName": "获取消耗单",
+            "interfaceName": "获取消耗单",
+            "value": "/admin/foreign/sub/QueryConsume",
+            "status": "enable"
+        },
+        {
+            "id": 9,
+            "type": "spd", 
+            "interfaceChineseName": "获取退库单",
+            "interfaceName": "获取退库单",
+            "value": "/admin/foreign/sub/QueryReturn",
+            "status": "enable"
+        },
+        {
+            "id": 10,
+            "type": "spd",
+            "interfaceChineseName": "获取上架单",
+            "interfaceName": "获取上架单",
+            "value": "/admin/foreign/repository/getAllRepositoryTree",
+            "status": "enable"
+        },
+        {
+            "id": 11,
+            "type": "spd",
+            "interfaceChineseName": "绑定仓库",
+            "interfaceName": "绑定仓库",
+            "value": "/admin/foreign/bd/add",
+            "status": "enable"
+        },
+        {
+            "id": 12,
+            "type": "spd",
+            "interfaceChineseName": "解绑仓库",
+            "interfaceName": "解绑仓库",
+            "value": "/admin/foreign/bd/un/bind",
+            "status": "enable"
+        },
+        {
+            "id": 13,
+            "type": "spd",
+            "interfaceChineseName": "所有仓库",
+            "interfaceName": "所有仓库",
+            "value": "/admin/foreign/repository/getAllRepositoryTree",
+            "status": "enable"
+        },
+        {
+            "id": 14,
+            "type": "spd",
+            "interfaceChineseName": "提交异常确认单",
+            "interfaceName": "提交异常确认单",
+            "value": "/device/feedback",
+            "status": "enable"
+        }
+    ],
+    "option": {
+        "timestamps": true
+    }
+}

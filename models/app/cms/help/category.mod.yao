@@ -1,0 +1,50 @@
+{
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "primary": true
+        },
+        {
+            "label": "分类名称",
+            "name": "name",
+            "type": "string",
+            "length": 100,
+            "nullable": true
+        },
+        {
+            "name": "icon",
+            "label": "分类图标",
+            "type": "string",
+            "comment": "分类图标",
+            "length": 500,
+            "nullable": true
+        },
+        {
+            "name": "help_count",
+            "label": "专题数量",
+            "type": "integer",
+            "comment": "专题数量",
+            "nullable": true
+        },
+        {
+            "name": "show_status",
+            "type": "integer",
+            "nullable": true,
+            "label": "显示状态"
+        },
+        {
+            "name": "sort",
+            "type": "integer",
+            "nullable": true,
+            "label": "排序"
+        }
+    ],
+    "option": {},
+    "table": {
+        "name": "app_cms_help_category"
+    },
+    "name": "app.cms.help.category",
+    "relations": {}
+}

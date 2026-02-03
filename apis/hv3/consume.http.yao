@@ -1,0 +1,23 @@
+{
+  "name": "商品消耗相关的接口",
+  "version": "1.0.0",
+  "description": "商品消耗相关的接口",
+  "group": "consume",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "获取消耗记录",
+      "method": "POST",
+      "path": "/getConsumeList",
+      "description": "获取消耗记录",
+      "process": "scripts.hv3.consume.consume.getConsumeList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

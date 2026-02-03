@@ -1,0 +1,48 @@
+{   
+    "name": "货柜门控制相关的接口",
+    "version": "1.0.0",   
+    "description": "货柜门控制相关的接口",
+    "group": "door",
+    "guard": "-",
+    "paths": [        
+        {
+            "label": "根据货柜IP打开柜门",            
+            "method": "POST",
+            "path": "/openDoor",            
+            "description": "根据货柜IP打开柜门",
+            "process": "scripts.hv3.door.openDoor",            
+            "in": [
+                "$query.IP"           
+                 ],
+            "out": {                
+                "status": 200,
+                "type": "application/json"           
+                 }
+        },
+        {
+            "label": "根据货柜IP打开柜灯",            
+            "method": "POST",
+            "path": "/openLight",            
+            "description": "根据货柜IP打开柜灯",
+            "process": "scripts.hv3.door.openLight",            
+            "in": [
+                "$query.IP"           
+                 ],
+            "out": {                
+                "status": 200,
+                "type": "application/json"           
+                 }
+        }
+    ]
+}
+
+
+
+
+
+
+
+
+
+
+

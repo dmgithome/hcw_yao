@@ -1,0 +1,57 @@
+{
+  "name": "地点管理",
+  "version": "1.0.0",
+  "description": "统一地点模型管理（供前端选择器使用）",
+  "group": "locations",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "地点列表",
+      "method": "GET",
+      "path": "/list",
+      "process": "scripts.hv3.stock.location.list",
+      "in": ["$query"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "新建地点",
+      "method": "POST",
+      "path": "/create",
+      "process": "scripts.hv3.stock.location.create",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "更新地点",
+      "method": "PUT",
+      "path": "/update",
+      "process": "scripts.hv3.stock.location.update",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "启停地点",
+      "method": "POST",
+      "path": "/status",
+      "process": "scripts.hv3.stock.location.setStatus",
+      "in": ["$query.id", "$query.is_active"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "设置默认入库/归还地点(全局唯一)",
+      "method": "POST",
+      "path": "/set_default",
+      "process": "scripts.hv3.stock.location.setDefault",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "获取默认入库/归还地点",
+      "method": "GET",
+      "path": "/default",
+      "process": "scripts.hv3.stock.location.getDefault",
+      "in": [],
+      "out": { "status": 200, "type": "application/json" }
+    }
+  ]
+}

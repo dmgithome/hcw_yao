@@ -1,0 +1,63 @@
+{
+    "name": "登录与登出日志",
+    "table": {
+        "name": "loginlog",
+        "comment": ":记录用户登录时间、登录方式、登录结果(成功，失败:密码错误、账号错误、人脸识别失败等)，登出时间、用户、登出方式"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "id",
+            "comment": "ID 编号"
+        },
+        {
+            "label": "用户ID",
+            "name": "userID",
+            "type": "integer",
+            "comment": "用户ID"
+        },
+        {
+            "label": "操作类型，是登录还是登出",
+            "name": "type",
+            "type": "enum",
+            "option": [
+                "login",
+                "logout"
+            ],
+            "comment": "登录或登出"
+        },
+        {
+            "label": "操作方式（指纹、人脸、账号、NFC,手动退出,自动退出）",
+            "name": "way",
+            "type": "enum",
+            "option": [
+                "account",
+                "fingerprint",
+                "face",
+                "nfc",
+                "manualogout",
+                "autologout"
+            ],
+            "comment": "登录或登出的方式"
+        },
+        {
+            "label": "操作结果",
+            "name": "result",
+            "type": "string",
+            "comment": "成功，失败:密码错误、账号错误、人脸识别失败等"
+        }
+    ],
+    "relations": {
+         "user": {
+      "type": "hasOne",
+      "foreign": "userID",
+      "key": "id",
+      "model": "admin.user",
+      "query": {}
+    }
+    },
+    "option": {
+        "timestamps": true
+    }
+}

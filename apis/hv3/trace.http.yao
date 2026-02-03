@@ -1,0 +1,23 @@
+{
+    "name": "唯一码追踪相关接口",
+    "version": "1.0.0",
+    "description": "唯一码追踪相关接口",
+    "group": "trace",
+    "guard": "bearer-jwt",
+    "paths": [
+        {
+            "label": "根据院内码获取唯一码追踪记录",
+            "method": "GET",
+            "path": "/searchByrfid",
+            "description": "根据院内码获取唯一码追踪记录",
+            "process": "scripts.hv3.trace.traceCode",
+            "in": [
+                "$query.rfid"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }
+    ]
+}

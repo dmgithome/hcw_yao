@@ -1,0 +1,27 @@
+{
+    "name": "Meta Web Blog",
+    "version": "1.0.0",
+    "description": "Api for the meta web blog",
+    "group": "",
+    "paths": [
+        {
+            // /api/v1/blog/web/:blog
+            "label": "MetaWeblog",
+            "description": "MetaWeblog Api",
+            "path": "/web/:blog",
+            "method": "POST",
+            "guard": "-",
+            "process": "scripts.app.blog.web.metaWeblogHandler",
+            "in": [
+                "$param.blog",
+                ":query",
+                ":body"
+            ],
+            "out": {
+                "status": 200,
+                "body": "{{content}}",
+                "type": "text/xml"
+            }
+        }
+    ]
+}

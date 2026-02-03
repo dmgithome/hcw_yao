@@ -1,0 +1,20 @@
+{
+  "name": "地点",
+  "table": { "name": "locations", "comment": "统一地点模型" },
+  "columns": [
+    { "label": "ID", "name": "id", "type": "id" },
+    { "label": "名称", "name": "name", "type": "string", "length": 255, "index": true },
+    {
+      "label": "类型",
+      "name": "type",
+      "type": "string",
+      "length": 64,
+      "nullable": true,
+      "comment": "center: 一级中心库, room: 二级仓库/术间"
+    },
+    { "label": "启用", "name": "is_active", "type": "boolean", "default": true },
+    { "label": "默认入库/归还", "name": "is_default_inbound_return", "type": "boolean", "default": false },
+    { "label": "备注", "name": "description", "type": "string", "length": 500, "nullable": true }
+  ],
+  "option": { "timestamps": true }
+}

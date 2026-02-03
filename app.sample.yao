@@ -1,0 +1,36 @@
+{
+  "name": "::Amis Yao Application",
+  "menu": {
+    "process": "scripts.admin.menu_node.xgenMenu",
+    "args": [
+      "demo"
+    ]
+  },
+  "xgen": "1.0",
+  "short": "::Amis-Yao",
+  "description": "::Amis Yao Admin",
+  "version": "0.10.5",
+  "setup": "scripts.studio.setup.run", //after install,deprecated
+  "startup": "scripts.hook.startup", //hook after load and reload
+  "afterLoad": "scripts.hook.afterLoad", //hook after load
+  "afterMigrate": "scripts.hook.afterMigrate", //hook after run yao migrate command
+  "adminRoot": "admin",
+  "token": {
+    "storage": "localStorage"
+  },
+  "moapi": {
+    "secret": "sk-",
+    "mirrors": [
+      "api.openai.com"
+    ]
+  },
+  "optional": {
+    "hideNotification": true,
+    "hideSetting": false,
+    "remoteCache": false,
+    "neo": {
+      "api": "/neo",
+      "studio": false
+    }
+  }
+}

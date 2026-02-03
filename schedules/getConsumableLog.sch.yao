@@ -1,0 +1,6 @@
+{
+  "name": "每5分钟执行一次检查（错峰偏移0），按设定的间隔时间从spd获取商品消耗记录",
+  "process": "scripts.hv3.schedules.consume.Get",
+  "schedule": "0,5,10,15,20,25,30,35,40,45,50,55 * * * *",
+  "args": []
+}

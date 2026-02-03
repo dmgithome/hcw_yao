@@ -1,0 +1,70 @@
+{
+  "name": "自动申领设置",
+  "table": {
+    "name": "autoApply",
+    "comment": "自动申领配置表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id",
+      "length": 255,
+      "comment": "ID 编号"
+    },
+    {
+      "label": "触发类型",
+      "name": "triggerType",
+      "type": "enum",
+      "option": ["0", "1"],
+      "comment": "1-定量补货；0-最大库存补货"
+    },
+    {
+      "label": "订货点存触发",
+      "name": "isTriggerAtLowStock",
+      "type": "enum",
+      "option": ["0", "1"],
+      "comment": "1-触发；0-不触发"
+    },
+    {
+      "label": "订货点存时间",
+      "name": "lowStockTime",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "固定时间触发",
+      "name": "isTriggerByFixtime",
+      "type": "enum",
+      "option": ["0", "1"],
+      "comment": "1-触发；0-不触发"
+    },
+    {
+      "label": "固定时间",
+      "name": "fixtime",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "固定周期",
+      "name": "fixedWeek",
+      "type": "json",
+      "comment": "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday"
+    },
+    {
+      "label": "最后修改人ID",
+      "name": "lastModifiedBy",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "最后修改人",
+      "name": "lastModifiedName",
+      "type": "string",
+      "length": 255
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

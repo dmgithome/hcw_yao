@@ -1,0 +1,215 @@
+{
+  "name": "人脸检测",
+  "version": "1.0.0",
+  "description": "调用C#插件进行人脸检测",
+  "guard": "-",
+  "group": "face",
+  "paths": [
+    {
+      "path": "/detect-face",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.detectFace",
+      "in": [
+        "$payload.img"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/get-first-face",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.get_first_face",
+      "in": [
+        "$payload.url",
+        "$payload.img"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/find-face",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.find_face2",
+      "in": [
+        "$payload.url",
+        "$payload.recognize_data"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/face-login",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.face_login",
+      "in": [
+        "$payload.face_id",
+        "$payload.user_id"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/recognize-face",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.recognize_face",
+      "in": [
+        "$payload.url",
+        "$payload.recognize_data"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/login-by-image",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.login_by_image",
+      "in": [
+        "$payload.baseUrl",
+        "$payload.img"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/get-user-list-face",
+      "method": "GET",
+      "guard": "bearer-jwt",
+      "process": "scripts.supplyroom.face.detect_face.get_user_list_face",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "path": "/soy-login-by-image",
+      "method": "POST",
+      "guard": "-",
+      "process": "scripts.supplyroom.face.detect_face.soy_login_by_image",
+      "in": [
+        "$payload.baseUrl",
+        "$payload.img"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "注册人脸信息",
+      "path": "/registerFace",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.faceRegister",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "人脸登录",
+      "path": "/faceLogin",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.faceLogin",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "读取人脸缓存",
+      "path": "/cacheFace",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.cacheFace",
+      "in": [ ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据ID解绑人脸",
+      "path": "/deleteFaceInfo",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.unbindFaceInfoById",
+      "in": [
+        "$payload.id"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据用户ID解绑人脸",
+      "path": "/unbindFaceInfoByUserId",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.unbindFaceInfoByUserId",
+      "in": [
+        "$payload.userId"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "开启人脸识别视频流",
+      "path": "/startFaceVideoStream",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.openVideoStream",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "关闭人脸识别视频流",
+      "path": "/closeVideoStream",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.closeVideoStream",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据数据库中的人脸图片重新生成特征值",
+      "path": "/recreateFeatures",
+      "method": "POST",
+      "process": "scripts.hv3.user.face.recreateFeatures",
+      "in": [
+       
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

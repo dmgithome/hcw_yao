@@ -1,0 +1,104 @@
+{
+    "name": "耗材消耗记录",
+    "table": {
+        "name": "consumption",
+        "comment": "耗材消耗记录追踪表"
+    },
+    "columns": [
+        {
+            "label": "ID",
+            "name": "id",
+            "type": "integer",
+      "primary": true,
+
+        },
+        {
+            "label": "SPD编号",
+            "name": "spdId",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "类型",
+            "name": "type",
+            "type": "integer",
+            "comment": "0-消耗；1-消耗退回；2-领用未消耗；3-领用退回"
+        },
+        {
+            "label": "RFID",
+            "name": "rfid",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "用户名称",
+            "name": "userName",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "备注",
+            "name": "remark",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "操作人ID",
+            "name": "operatorId",
+            "type": "integer",
+            "index": true
+        },
+        {
+            "label": "耗材编码",
+            "name": "code",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "耗材名称",
+            "name": "name",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "规格型号",
+            "name": "spec",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "批次号",
+            "name": "batch",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "生产商",
+            "name": "manufacturer",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "品牌",
+            "name": "brand",
+            "type": "string",
+            "length": 255
+        },
+        {
+            "label": "出库时间",
+            "name": "outboundTime",
+            "type": "datetime"
+        }
+    ],
+    "relations": {
+        "user": {
+            "type": "hasOne",
+            "foreign": "id",
+            "key": "operatorId",
+            "model": "admin.user"
+        }
+    },
+    "option": {
+        "timestamps": true
+    }
+}

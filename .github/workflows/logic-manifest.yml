@@ -1,0 +1,58 @@
+name: logic-manifest
+
+on:
+  pull_request:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify manifest (structure + refs + placeholder + changed-files gate)
+        env:
+          # PR: base/head from PR payload. Push: use "before" as base.
+          LOGIC_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          LOGIC_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          LOGIC_FULL_COVERAGE: "1"
+        run: node tools/logic/verify-manifest.cjs
+
+  publish_to_vps:
+    # main 合并后：把 manifest 归档到 VPS，并刷新 index.json / projects.json
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ssh key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Upload manifest + reindex
+        env:
+          VPS_HOST: "107.175.76.239"
+          VPS_USER: "dm"
+          VPS_ROOT: "/home/dm/apps/logic-command-center/manifests"
+        run: |
+          set -euo pipefail
+
+          project_id="$(node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('logic/manifest.json','utf8')); process.stdout.write(m.project.id)")"
+          commit="${GITHUB_SHA}"
+          dest="${VPS_ROOT}/${project_id}"
+
+          ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" "mkdir -p \"${dest}\""
+          scp -o StrictHostKeyChecking=no "logic/manifest.json" "${VPS_USER}@${VPS_HOST}:${dest}/${commit}.json"
+          scp -o StrictHostKeyChecking=no "logic/manifest.json" "${VPS_USER}@${VPS_HOST}:${dest}/latest.json"
+
+          # 刷新 projects/index（无 sudo）
+          ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" "node \"/home/dm/apps/logic-command-center/indexer.mjs\""

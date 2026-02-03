@@ -1,0 +1,86 @@
+{
+    "columns": [
+      {
+        "comment": "主键",
+        "label": "ID",
+        "name": "id",
+        "type": "ID"
+      },
+      {
+        "comment": "脸部截图",
+        "label": "脸部截图",
+        "name": "face_img",
+        "type": "longText"
+      },
+      {
+        "comment": "年龄",
+        "label": "年龄",
+        "name": "age",
+        "nullable": true,
+        "type": "integer"
+      },
+      {
+        "comment": "年龄",
+        "label": "对应用户表id",
+        "name": "userId",
+        "type": "integer",
+        "unique": true
+      },
+      {
+        "comment": "防欺骗检测的真实度",
+        "label": "防欺骗真实度",
+        "name": "anti_spoofing_reality",
+        "nullable": true,
+        "type": "float"
+      },
+      {
+        "comment": "左眼的状态",
+        "label": "左眼状态",
+        "name": "left_eye_state",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "comment": "右眼的状态",
+        "label": "右眼状态",
+        "name": "right_eye_state",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "comment": "人脸识别的评分",
+        "label": "人脸评分",
+        "name": "face_score",
+        "nullable": true,
+        "type": "float"
+      },
+      {
+        "comment": "性别",
+        "label": "性别",
+        "name": "gender",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "comment": "是否佩戴口罩",
+        "label": "口罩结果",
+        "name": "mask_result",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "comment": "人脸特征值",
+        "label": "recognize_data",
+        "name": "recognize_data",
+        "type": "json"
+      }
+    ],
+    "name": "用于保存人脸识别数据",
+    "option": {
+      "timestamps": true
+    },
+    "table": {
+      "comment": "用于保存人脸识别数据",
+      "name": "FaceRecognitionData"
+    }
+  }

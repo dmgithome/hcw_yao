@@ -1,0 +1,60 @@
+{
+  "name": "系统运行相关配置",
+  "table": {
+    "name": "sysconfig",
+    "comment": "系统运行相关配置"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "值",
+      "name": "value",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "备注",
+      "name": "remark",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    }
+  ],
+  "values": [
+    {
+      "id": 1,
+      "name": "lastlogindate",
+      "value": "",
+      "remark": "上次用户登录时间"
+    },
+    {
+      "id": 2,
+      "name": "lastupdatedirectorydate",
+      "value": "",
+      "remark": "上次增量更新字典的时间"
+    },
+    {
+      "id": 3,
+      "name": "lastupdateconsumedate",
+      "value": "",
+      "remark": "上次更新消耗的时间"
+    },
+    {
+      "id": 4,
+      "name": "lastupdatependingorderdate",
+      "value": "",
+      "remark": "上次更新待上架单或退库单的时间"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "登录/登出日志缓冲队列落库",
+  "process": "scripts.hv3.log.login.FlushQueue",
+  "schedule": "*/2 * * * *",
+  "args": []
+}

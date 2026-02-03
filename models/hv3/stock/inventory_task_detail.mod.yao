@@ -1,0 +1,208 @@
+{
+  "name": "库存盘点明细",
+  "table": {
+    "name": "inventory_task_detail",
+    "comment": "库存盘点任务明细快照"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID"
+    },
+    {
+      "label": "任务号",
+      "name": "taskId",
+      "type": "string",
+      "length": 64,
+      "index": true,
+      "comment": "关联 inventory_task.taskId"
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "子码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "名称",
+      "name": "name",
+      "type": "string",
+      "length": 255
+    },
+    {
+      "label": "规格",
+      "name": "spec",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "品牌",
+      "name": "brand",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "生产商",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "批次",
+      "name": "batch",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "有效期",
+      "name": "expiryDate",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 64,
+      "nullable": true
+    },
+    {
+      "label": "价格",
+      "name": "price",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "术间ID",
+      "name": "operatingRoomID",
+      "type": "integer",
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "术间名称",
+      "name": "operatingRoomName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "参与盘点",
+      "name": "participateInventory",
+      "type": "boolean",
+      "default": true,
+      "comment": "创建任务时的参与标记快照"
+    },
+    {
+      "label": "创建时库存状态",
+      "name": "snapshotStatus",
+      "type": "enum",
+      "option": [
+        "inStock",
+        "taken",
+        "consumed",
+        "usedReturn"
+      ],
+      "nullable": true,
+      "comment": "创建任务时的库存状态快照"
+    },
+    {
+      "label": "扫描状态",
+      "name": "scanStatus",
+      "type": "enum",
+      "option": [
+        "notScanned",
+        "scanned"
+      ],
+      "default": "notScanned"
+    },
+    {
+      "label": "盘点结果状态",
+      "name": "checkStatus",
+      "type": "enum",
+      "option": [
+        "normal",
+        "missingData",
+        "overData"
+      ],
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "首次扫描时间",
+      "name": "firstScannedAt",
+      "type": "datetime",
+      "nullable": true
+    },
+    {
+      "label": "最近扫描时间",
+      "name": "lastScannedAt",
+      "type": "datetime",
+      "nullable": true
+    },
+    {
+      "label": "最近扫描地点ID",
+      "name": "lastScanOperatingRoomID",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "差异标记",
+      "name": "diffMark",
+      "type": "enum",
+      "option": [
+        "none",
+        "profit",
+        "loss"
+      ],
+      "default": "none"
+    },
+    {
+      "label": "差异备注",
+      "name": "diffRemark",
+      "type": "string",
+      "length": 500,
+      "nullable": true
+    },
+    {
+      "label": "差异标记操作人ID",
+      "name": "lastDiffUserId",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "差异标记操作人姓名",
+      "name": "lastDiffUserName",
+      "type": "string",
+      "length": 255,
+      "nullable": true
+    },
+    {
+      "label": "差异标记时间",
+      "name": "lastDiffAt",
+      "type": "datetime",
+      "nullable": true
+    }
+  ],
+  "option": {
+    "timestamps": true,
+    "soft_deletes": true
+  }
+}

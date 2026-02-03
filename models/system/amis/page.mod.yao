@@ -1,0 +1,38 @@
+{
+  "name": "保存amis源代码",
+  "comment": "保存amis页面的源代码",
+  "table": {
+    "name": "system_amis_page"
+  },
+  "columns": [
+    {
+      "name": "id",
+      "type": "ID",
+      "label": "标识",
+      "primary": true
+    },
+    {
+      "name": "file",
+      "type": "string",
+      "comment": "",
+      "label": "文件名"
+    },
+    {
+      "name": "source",
+      "type": "json",
+      "label": "源代码"
+    },
+    {
+      "name": "user_id",
+      "type": "integer",
+      "label": "用户标识"
+    }
+  ],
+  "option": {
+    "soft_deletes": false,
+    "timestamps": true
+  }
+}
+
+
+//   yao migrate -n system.amis.page

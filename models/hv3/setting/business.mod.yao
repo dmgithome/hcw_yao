@@ -1,0 +1,116 @@
+{
+  "name": "业务设置",
+  "table": {
+    "name": "businessSetting",
+    "comment": "业务参数配置表"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "ID",
+      "comment": "ID 编号"
+    },
+    {
+      "label": "显示库存结果",
+      "name": "isShowInventoryResult",
+      "type": "boolean",
+      "comment": "true-显示；false-隐藏"
+    },
+    {
+      "label": "上架入库方式",
+      "name": "onShelfInboundMethod",
+      "type": "enum",
+      "option": [
+        "hasOrder",
+        "noOrder"
+      ],
+      "comment": "有单入库；无单入库"
+    },
+    {
+      "label": "出库方式",
+      "name": "outboundMethod",
+      "type": "enum",
+      "option": [
+        "hasOrder",
+        "noOrder"
+      ],
+      "comment": "有单出库；无单出库"
+    },
+    {
+      "label": "启用未归还预警",
+      "name": "isEnableTakeUnreturnWarning",
+      "type": "boolean",
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "启用越权预警",
+      "name": "isEnableOverprivilegeWarning",
+      "type": "boolean",
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "启用库存预警",
+      "name": "isEnableStockWarning",
+      "type": "boolean",
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "启用效期预警",
+      "name": "isEnableExpiryWarning",
+      "type": "boolean",
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "启用自动申领",
+      "name": "isEnableAutoApplication",
+      "type": "boolean",
+      "comment": "true-是；false-否"
+    },
+    {
+      "label": "未消耗提示时间",
+      "name": "setTakeUnconsumedPromptTime",
+      "type": "double",
+      "comment": "单位是天"
+    },
+    {
+      "label": "耗材效期预警缺省值",
+      "name": "expiryWarningDefaultValue",
+      "type": "double",
+      "comment": "单位是天",
+      "default": 30
+    },
+    {
+      "label": "待上架单最后一次更新最后一条记录ID",
+      "name": "pendingInboundOrderLastRecordID",
+      "type": "bigInteger",
+      "comment": "用于查询待上架单最后一条记录ID",
+      "default": 0
+    },
+    {
+      "label": "最后更新消耗单日志时间",
+      "name": "lastDateUpdateConsumableLog",
+      "type": "string",
+      "comment": "最后更新消耗单日志时间（不使用了）",
+      "default": ""
+    }
+  ],
+  "values": [
+    {
+      "id": 1,
+      "isShowInventoryResult": true,
+      "onShelfInboundMethod": "hasOrder",
+      "outboundMethod": "hasOrder",
+      "isEnableTakeUnreturnWarning": true,
+      "isEnableOverprivilegeWarning": true,
+      "isEnableStockWarning": true,
+      "isEnableExpiryWarning": true,
+      "isEnableAutoApplication": true,
+      "setTakeUnconsumedPromptTime": 30,
+      "expiryWarningDefaultValue": 30
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

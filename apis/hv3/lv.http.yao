@@ -1,0 +1,22 @@
+{
+  "name": "低值耗材相关接口",
+  "version": "1.0.0",
+  "description": "低值耗材相关接口",
+  "guard": "bearer-jwt",
+  "group": "lv",
+  "paths": [
+    {
+      "label": "获取低值柜首页信息",
+      "method": "GET",
+      "path": "/getHomepage",
+      "guard": "-",
+      "description": "获取低值柜首页信息",
+      "process": "scripts.hv3.lv.home.getHomepage",
+      "in": [],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

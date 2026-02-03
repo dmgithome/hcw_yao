@@ -1,0 +1,144 @@
+{
+  "name": "库存盘点任务接口",
+  "version": "1.0.0",
+  "description": "库存盘点任务管理接口（Web 创建任务 + PDA 执行 + Web 复核）",
+  "group": "inventoryTask",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "创建盘点任务",
+      "method": "POST",
+      "path": "/create",
+      "description": "创建盘点任务并生成明细快照",
+      "process": "scripts.hv3.stock.inventory_task.createTask",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "提交盘点扫描批次",
+      "method": "POST",
+      "path": "/submitScanBatch",
+      "description": "提交盘点扫描批次数据，更新任务明细与统计",
+      "process": "scripts.hv3.stock.inventory_task.submitScanBatch",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "开始盘点任务",
+      "method": "POST",
+      "path": "/start",
+      "description": "将任务从 draft 切换为 running",
+      "process": "scripts.hv3.stock.inventory_task.startTask",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "结束采集进入复核",
+      "method": "POST",
+      "path": "/toReview",
+      "description": "将任务从 running 切换为 review",
+      "process": "scripts.hv3.stock.inventory_task.toReviewTask",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "完成盘点任务",
+      "method": "POST",
+      "path": "/close",
+      "description": "将任务从 review 切换为 closed",
+      "process": "scripts.hv3.stock.inventory_task.closeTask",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "作废盘点任务",
+      "method": "POST",
+      "path": "/cancel",
+      "description": "作废 draft 或 running 状态的任务",
+      "process": "scripts.hv3.stock.inventory_task.cancelTask",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "盘点任务列表",
+      "method": "POST",
+      "path": "/list",
+      "description": "分页查询盘点任务列表",
+      "process": "scripts.hv3.stock.inventory_task.listTasks",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "盘点任务详情",
+      "method": "GET",
+      "path": "/detail",
+      "description": "获取盘点任务头、地点汇总与明细列表",
+      "process": "scripts.hv3.stock.inventory_task.getTaskDetail",
+      "in": [
+        "$query.taskId",
+        "$query.checkStatus",
+        "$query.operatingRoomID",
+        "$query.page",
+        "$query.pagesize",
+        "$query.keyword",
+        "$query.scanStatus",
+        "$query.snapshotStatus",
+        "$query.latestStatus",
+        "$query.statusCompareMode"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "盘点差异标记",
+      "method": "POST",
+      "path": "/markDiff",
+      "description": "批量更新盘点明细的差异标记与备注，仅记录，不改库存",
+      "process": "scripts.hv3.stock.inventory_task.markDiff",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

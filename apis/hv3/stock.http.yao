@@ -1,0 +1,333 @@
+{
+  "name": "库存接口",
+  "version": "0.0.1",
+  "description": "与库存相关的所有接口,出库查询，入库，退库，取用和归还操作等",
+  "group": "stock",
+  "guard": "bearer-jwt",
+  "paths": [
+    {
+      "label": "无单入库",
+      "method": "POST",
+      "path": "/noOrderInbound",
+      "description": "无单入库",
+      "process": "scripts.hv3.stock.inbound.noOrderAddStock",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "有单入库",
+      "method": "POST",
+      "path": "/hasOrderInbound",
+      "description": "有单入库",
+      "process": "scripts.hv3.stock.inbound.hasOrderAddStock",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取库存信息",
+      "method": "POST",
+      "path": "/getInventoryInfoList",
+      "description": "获取库存信息",
+      "process": "scripts.hv3.stock.stock.getStock",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取库存表所有信息-耗材屋",
+      "method": "POST",
+      "path": "/getAllConsumables",
+      "description": "获取库存表所有信息-耗材屋",
+      "process": "scripts.hv3.stock.stock.getAllConsumables",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取所有待上架单列表",
+      "method": "GET",
+      "path": "/getWarehousingOrder",
+      "description": "获取所有待上架单列表",
+      "process": "scripts.hv3.stock.pending_inbound_order.getPendingInboundOrder",
+      "in": [
+        "$query.type"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "从SPD获取上架单记录",
+      "method": "POST",
+      "path": "/getWarehousingOrderFromSPD",
+      "description": "从SPD获取上架单记录",
+      "process": "scripts.hv3.stock.pending_inbound_order.getWarehousingOrderFromSPD",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "从SPD获取退库单记录",
+      "method": "POST",
+      "path": "/getReturnOrderFromSpd",
+      "description": "从SPD获取退库单记录",
+      "process": "scripts.hv3.stock.pending_inbound_order.getReturnOrderFromSpd",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "创建退库单",
+      "method": "POST",
+      "path": "/createReturnOrder",
+      "description": "创建退库单",
+      "process": "scripts.hv3.stock.outbound.createReturnOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取所有退库/入库单列表",
+      "method": "POST",
+      "path": "/getInboundOrReturnOrder",
+      "description": "获取所有退库/入库单列表",
+      "process": "scripts.hv3.stock.outbound.getInboundOrReturnOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取所有退库/入库单详情",
+      "method": "GET",
+      "path": "/getInboundOrReturnOrderDetailByID",
+      "description": "获取所有退库/入库单详情",
+      "process": "scripts.hv3.stock.outbound.getInboundOrReturnOrderDetail",
+      "in": [
+        "$query.ID"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据唯一码查询耗材信息",
+      "method": "GET",
+      "path": "/getStockByRfid",
+      "description": "根据唯一码查询耗材信息",
+      "process": "scripts.hv3.stock.inbound.getSingleStockByRfid",
+      "in": [
+        "$query.rfid",
+        "$query.bindingId"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "库存盘点",
+      "method": "POST",
+      "path": "/stockCheck",
+      "description": "库存盘点",
+      "process": "scripts.hv3.stock.stock.stockCheck",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "创建取用/归还记录",
+      "method": "POST",
+      "path": "/createTakeAndReturnLog",
+      "description": "创建取用/归还记录",
+      "process": "scripts.hv3.stock.stock.createTakeAndReturnLog",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取库存预警列表",
+      "method": "GET",
+      "path": "/getInventoryWarningList",
+      "description": "获取库存预警列表",
+      "process": "scripts.hv3.stock.stock.getInventoryWarningList",
+      "in": [
+        "$query.page",
+        "$query.pagesize"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "校正耗材库存信息",
+      "method": "POST",
+      "path": "/handleInventoryCorrection",
+      "description": "校正耗材库存信息",
+      "process": "scripts.hv3.stock.Correction.handleInventoryCorrection",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "创建取用归还确认操作记录",
+      "method": "POST",
+      "path": "/confirmOrDenyTakeAndReturn",
+      "description": "创建取用归还确认操作记录  ",
+      "process": "scripts.hv3.stock.stock.confirmOrDenyTakeAndReturn",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据时间获取当日所有取用归还操作记录（分页）",
+      "method": "POST",
+      "path": "/getTakeAndReturnConfirmList",
+      "description": "根据时间获取当日所有取用归还操作记录（分页）  ",
+      "process": "scripts.hv3.stock.stock.getTakeAndReturnConfirmList",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "根据院内码获取库存耗材信息（扫码）",
+      "method": "POST",
+      "path": "/getConsumeOrReturnConsumablesByBarcode",
+      "description": "根据院内码获取库存耗材信息（扫码）",
+      "process": "scripts.hv3.stock.stock.getConsumeOrReturnConsumablesByBarcode",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "获取（有单）退库单信息",
+      "method": "GET",
+      "path": "/getReturnStockOrder",
+      "description": "获取（有单）退库单信息",
+      "process": "scripts.hv3.stock.stock.getReturnStockOrder",
+      "in": [
+        "$query.type"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "提交有单退库",
+      "method": "POST",
+      "path": "/hasOrderOutbound",
+      "description": "提交有单退库",
+      "process": "scripts.hv3.stock.stock.hasOrderOutbound",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "移除待上架单据",
+      "method": "POST",
+      "path": "/excludeWarehousingOrder",
+      "description": "移除待上架单据/明细，支持整单、按耗材子码、按唯一码三种维度",
+      "process": "scripts.hv3.stock.exclusion.excludeWarehousingOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "恢复已移除记录",
+      "method": "POST",
+      "path": "/restoreWarehousingOrder",
+      "description": "恢复已移除的待上架单据/明细",
+      "process": "scripts.hv3.stock.exclusion.restoreWarehousingOrder",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "查询移除记录",
+      "method": "POST",
+      "path": "/getExclusionRecords",
+      "description": "分页查询移除记录列表",
+      "process": "scripts.hv3.stock.exclusion.getExclusionRecords",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }
+  ]
+}

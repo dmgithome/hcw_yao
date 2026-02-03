@@ -1,0 +1,25 @@
+{
+  "name": "获取预警数量",
+  "version": "1.0.0",
+  "description": "获取预警数量",
+  "group": "alert",
+  "guard": "-",
+  "paths": [
+    {
+      "label": "获取预警数量",
+      "method": "GET",
+      "path": "/getAlertNumber",
+      "description": "获取预警数量",
+      "process": "scripts.hv3.alert.alert.getAlertCount",
+      "in": [
+        "$query.isShowExpire", 
+        "$query.isShowInventory", 
+        "$query.isShowOverTake", 
+        "$query.isShowOverTime"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    }]
+}

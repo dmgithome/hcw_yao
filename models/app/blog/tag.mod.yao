@@ -1,0 +1,21 @@
+{
+  "columns": [
+    {
+      "comment": "id",
+      "label": "id",
+      "name": "id",
+      "type": "id",
+      "primary": true
+    },
+    {
+      "comment": "标签",
+      "label": "标签",
+      "name": "name",
+      "type": "string"
+    }
+  ],
+  "name": "标签",
+  "table": {
+    "name": "app_blog_tag"
+  }
+}

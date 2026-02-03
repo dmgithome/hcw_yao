@@ -1,0 +1,37 @@
+{
+    "name": "货柜盘点相关的接口",
+    "version": "1.0.0",
+    "description": "货柜盘点相关的接口",
+    "group": "log",
+    "guard": "-",
+    "paths": [
+  {
+            "label": "添加登录登出日志",
+            "method": "POST",
+            "path": "/addlog",
+            "description": "添加登录登出日志",
+            "process": "scripts.hv3.log.login.addlog",
+            "in": [
+                ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        },
+        {
+            "label": "获取登录登出日志",
+            "method": "POST",
+            "path": "/getlog",
+            "description": "获取登录登出日志",
+            "process": "scripts.hv3.log.login.getlog",
+            "in": [
+               ":payload"
+            ],
+            "out": {
+                "status": 200,
+                "type": "application/json"
+            }
+        }       
+    ]
+}

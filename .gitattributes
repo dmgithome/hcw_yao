@@ -1,0 +1,12 @@
+# 强制shell脚本使用Unix换行符
+*.sh text eol=lf
+
+# 其他文本文件自动处理
+*.js text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.yao text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+yao filter=lfs diff=lfs merge=lfs -text
