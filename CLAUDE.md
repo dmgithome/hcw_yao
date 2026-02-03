@@ -126,6 +126,7 @@ bash download_plugin.sh
 本仓库把 `logic/manifest.json` 视为“业务逻辑说明书”（自然语义），并通过 git hook + CI 强制保持与代码一致：
 
 - 只要改动 `logic/watch.regex` 命中的目录/文件（apis/flows/models/scripts/services/...），就必须同步更新 `logic/manifest.json`
+- 更新必须包含“语义内容变化”（例如模块/流程/规则/实体/数据模型/术语/变更记录等的真实修订）；仅改自动生成的 `code_index` 或 `project.updated_at` 不算
 - `logic/manifest.json` 内的 `code_ref.file` 必须指向真实存在的仓库文件（否则提交/CI 直接失败）
 - 禁止占位词（TODO/待补充/xxx 等），避免“看似有文档，实际没内容”
 
