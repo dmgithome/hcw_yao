@@ -105,8 +105,16 @@ function uniqueIdCheck(items, ctx) {
 }
 
 function gitDiffNameOnly(base, head) {
-  const out = cp.execFileSync("git", ["diff", "--name-only", `${base}...${head}`], { encoding: "utf-8" });
-  return out.split("\n").map(s => s.trim()).filter(Boolean);
+  try {
+    const out = cp.execFileSync("git", ["diff", "--name-only", `${base}...${head}`], { encoding: "utf-8" });
+    return out.split("\n").map(s => s.trim()).filter(Boolean);
+  } catch (e) {
+    // 历史被重写/浅克隆/无共同祖先时，三点 diff 可能失败；此时跳过“变更门禁”，仅做结构/引用等校验。
+    console.error(
+      `WARN: failed to compute git diff ${base}...${head} (skip changed-files gate): ${e instanceof Error ? e.message : String(e)}`
+    );
+    return [];
+  }
 }
 
 function gitLsFiles() {
