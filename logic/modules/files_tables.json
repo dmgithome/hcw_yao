@@ -1,0 +1,38 @@
+{
+  "id": "files_tables",
+  "name": "Table 文件索引（自动生成）",
+  "description": "tables/ 下的表格定义文件清单（自动生成）。",
+  "tags": [
+    "__internal__",
+    "auto",
+    "files"
+  ],
+  "dependencies": [],
+  "code_refs": [
+    {
+      "file": "tables/admin/dept.tab.yao"
+    },
+    {
+      "file": "tables/admin/role.tab.yao"
+    },
+    {
+      "file": "tables/admin/user.tab.yao"
+    },
+    {
+      "file": "tables/app/email/message.tab.yao"
+    },
+    {
+      "file": "tables/ddic/model.tab.yao"
+    },
+    {
+      "file": "tables/hv3/log/take_and_return.tab.yao"
+    },
+    {
+      "file": "tables/system/amis.tab.yao"
+    }
+  ],
+  "flows": [],
+  "rules": [],
+  "state_machines": [],
+  "pseudocodes": []
+}

@@ -1,0 +1,1052 @@
+{
+  "id": "files_models",
+  "name": "Model 文件索引（自动生成）",
+  "description": "models/ 下的数据模型定义文件清单（自动生成）。",
+  "tags": [
+    "__internal__",
+    "auto",
+    "files"
+  ],
+  "dependencies": [],
+  "code_refs": [
+    {
+      "file": "models/admin/auth/permission.mod.yao"
+    },
+    {
+      "file": "models/admin/auth/role.mod.yao"
+    },
+    {
+      "file": "models/admin/dept.mod.yao"
+    },
+    {
+      "file": "models/admin/menu.mod.yao"
+    },
+    {
+      "file": "models/admin/theme/setting.mod.yao"
+    },
+    {
+      "file": "models/admin/user.mod.yao"
+    },
+    {
+      "file": "models/app/blog/category.mod.yao"
+    },
+    {
+      "file": "models/app/blog/post.mod.yao"
+    },
+    {
+      "file": "models/app/blog/site.mod.yao"
+    },
+    {
+      "file": "models/app/blog/tag.mod.yao"
+    },
+    {
+      "file": "models/app/cmd/host.mod.yao"
+    },
+    {
+      "file": "models/app/cmd/log.mod.yao"
+    },
+    {
+      "file": "models/app/cmd/script.mod.yao"
+    },
+    {
+      "file": "models/app/cms/help.mod.yao"
+    },
+    {
+      "file": "models/app/cms/help/category.mod.yao"
+    },
+    {
+      "file": "models/app/cms/member/report.mod.yao"
+    },
+    {
+      "file": "models/app/cms/prefrence/area.mod.yao"
+    },
+    {
+      "file": "models/app/cms/prefrence/area/product/relation.mod.yao"
+    },
+    {
+      "file": "models/app/cms/subject.mod.yao"
+    },
+    {
+      "file": "models/app/cms/subject/category.mod.yao"
+    },
+    {
+      "file": "models/app/cms/subject/comment.mod.yao"
+    },
+    {
+      "file": "models/app/cms/subject/product/relation.mod.yao"
+    },
+    {
+      "file": "models/app/cms/topic.mod.yao"
+    },
+    {
+      "file": "models/app/cms/topic/category.mod.yao"
+    },
+    {
+      "file": "models/app/cms/topic/comment.mod.yao"
+    },
+    {
+      "file": "models/app/contract/contract.mod.yao"
+    },
+    {
+      "file": "models/app/crm/channel.mod.yao"
+    },
+    {
+      "file": "models/app/crm/contract.mod.yao"
+    },
+    {
+      "file": "models/app/crm/customer.mod.yao"
+    },
+    {
+      "file": "models/app/crm/task.mod.yao"
+    },
+    {
+      "file": "models/app/email/account.mod.yao"
+    },
+    {
+      "file": "models/app/email/log.mod.yao"
+    },
+    {
+      "file": "models/app/email/message.mod.yao"
+    },
+    {
+      "file": "models/app/email/template.mod.yao"
+    },
+    {
+      "file": "models/app/erp/admin/goods.mod.yao"
+    },
+    {
+      "file": "models/app/erp/company.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/account.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/alarm.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/debt.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/evaluate.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/file.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/fund_turnover.mod.yao"
+    },
+    {
+      "file": "models/app/erp/finance/tax.mod.yao"
+    },
+    {
+      "file": "models/app/erp/purchase/order.mod.yao"
+    },
+    {
+      "file": "models/app/hr/department.mod.yao"
+    },
+    {
+      "file": "models/app/hr/salary.mod.yao"
+    },
+    {
+      "file": "models/app/hr/staff.mod.yao"
+    },
+    {
+      "file": "models/app/infra/api/access/log.mod.yao"
+    },
+    {
+      "file": "models/app/infra/api/error/log.mod.yao"
+    },
+    {
+      "file": "models/app/infra/config.mod.yao"
+    },
+    {
+      "file": "models/app/infra/data/source/config.mod.yao"
+    },
+    {
+      "file": "models/app/infra/file.mod.yao"
+    },
+    {
+      "file": "models/app/infra/file/config.mod.yao"
+    },
+    {
+      "file": "models/app/infra/file/content.mod.yao"
+    },
+    {
+      "file": "models/app/infra/job.mod.yao"
+    },
+    {
+      "file": "models/app/infra/job/log.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/account.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/account/head.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/account/item.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/depot.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/depot/head.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/depot/item.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/function.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/in/out/item.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/log.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/attribute.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/category.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/current/stock.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/extend.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/initial/stock.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/material/property.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/msg.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/orga/user/rel.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/organization.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/person.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/platform/config.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/role.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/sequence.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/serial/number.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/supplier.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/system/config.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/tenant.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/unit.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/user.mod.yao"
+    },
+    {
+      "file": "models/app/jsh/user/business.mod.yao"
+    },
+    {
+      "file": "models/app/lms/book.mod.yao"
+    },
+    {
+      "file": "models/app/lms/category.mod.yao"
+    },
+    {
+      "file": "models/app/mp/account.mod.yao"
+    },
+    {
+      "file": "models/app/mp/auto/reply.mod.yao"
+    },
+    {
+      "file": "models/app/mp/material.mod.yao"
+    },
+    {
+      "file": "models/app/mp/menu.mod.yao"
+    },
+    {
+      "file": "models/app/mp/message.mod.yao"
+    },
+    {
+      "file": "models/app/mp/tag.mod.yao"
+    },
+    {
+      "file": "models/app/mp/user.mod.yao"
+    },
+    {
+      "file": "models/app/odata/view.mod.yao"
+    },
+    {
+      "file": "models/app/oms/cart/item.mod.yao"
+    },
+    {
+      "file": "models/app/oms/company/address.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order/item.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order/operate/history.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order/return/apply.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order/return/reason.mod.yao"
+    },
+    {
+      "file": "models/app/oms/order/setting.mod.yao"
+    },
+    {
+      "file": "models/app/pay/alipay/config.mod.yao"
+    },
+    {
+      "file": "models/app/pay/details.mod.yao"
+    },
+    {
+      "file": "models/app/plm/product.mod.yao"
+    },
+    {
+      "file": "models/app/plm/staff.mod.yao"
+    },
+    {
+      "file": "models/app/plm/supplier.mod.yao"
+    },
+    {
+      "file": "models/app/plm/task.mod.yao"
+    },
+    {
+      "file": "models/app/plm/task/deliverable.mod.yao"
+    },
+    {
+      "file": "models/app/plm/task/member.mod.yao"
+    },
+    {
+      "file": "models/app/pms/album.mod.yao"
+    },
+    {
+      "file": "models/app/pms/album/pic.mod.yao"
+    },
+    {
+      "file": "models/app/pms/brand.mod.yao"
+    },
+    {
+      "file": "models/app/pms/comment.mod.yao"
+    },
+    {
+      "file": "models/app/pms/comment/replay.mod.yao"
+    },
+    {
+      "file": "models/app/pms/feight/template.mod.yao"
+    },
+    {
+      "file": "models/app/pms/member/price.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/attribute.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/attribute/category.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/attribute/value.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/category.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/category/attribute/relation.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/full/reduction.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/ladder.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/operate/log.mod.yao"
+    },
+    {
+      "file": "models/app/pms/product/vertify/record.mod.yao"
+    },
+    {
+      "file": "models/app/pms/sku/stock.mod.yao"
+    },
+    {
+      "file": "models/app/project/bid.mod.yao"
+    },
+    {
+      "file": "models/app/project/bond.mod.yao"
+    },
+    {
+      "file": "models/app/project/company.mod.yao"
+    },
+    {
+      "file": "models/app/project/cost.mod.yao"
+    },
+    {
+      "file": "models/app/project/document.mod.yao"
+    },
+    {
+      "file": "models/app/project/establish.mod.yao"
+    },
+    {
+      "file": "models/app/project/finance.mod.yao"
+    },
+    {
+      "file": "models/app/project/member.mod.yao"
+    },
+    {
+      "file": "models/app/project/milestone.mod.yao"
+    },
+    {
+      "file": "models/app/project/plan.mod.yao"
+    },
+    {
+      "file": "models/app/project/progress.mod.yao"
+    },
+    {
+      "file": "models/app/project/project.mod.yao"
+    },
+    {
+      "file": "models/app/project/quality.mod.yao"
+    },
+    {
+      "file": "models/app/project/step.mod.yao"
+    },
+    {
+      "file": "models/app/project/template.mod.yao"
+    },
+    {
+      "file": "models/app/readme.md"
+    },
+    {
+      "file": "models/app/sms/coupon.mod.yao"
+    },
+    {
+      "file": "models/app/sms/coupon/history.mod.yao"
+    },
+    {
+      "file": "models/app/sms/coupon/product/category/relation.mod.yao"
+    },
+    {
+      "file": "models/app/sms/coupon/product/relation.mod.yao"
+    },
+    {
+      "file": "models/app/sms/flash/promotion.mod.yao"
+    },
+    {
+      "file": "models/app/sms/flash/promotion/log.mod.yao"
+    },
+    {
+      "file": "models/app/sms/flash/promotion/product/relation.mod.yao"
+    },
+    {
+      "file": "models/app/sms/flash/promotion/session.mod.yao"
+    },
+    {
+      "file": "models/app/sms/home/advertise.mod.yao"
+    },
+    {
+      "file": "models/app/sms/home/brand.mod.yao"
+    },
+    {
+      "file": "models/app/sms/home/new/product.mod.yao"
+    },
+    {
+      "file": "models/app/sms/home/recommend/product.mod.yao"
+    },
+    {
+      "file": "models/app/sms/home/recommend/subject.mod.yao"
+    },
+    {
+      "file": "models/app/storage/local.mod.yao"
+    },
+    {
+      "file": "models/app/storage/picture.mod.yao"
+    },
+    {
+      "file": "models/app/storage/qiniu/config.mod.yao"
+    },
+    {
+      "file": "models/app/storage/qiniu/content.mod.yao"
+    },
+    {
+      "file": "models/app/ums/admin.mod.yao"
+    },
+    {
+      "file": "models/app/ums/admin/login/log.mod.yao"
+    },
+    {
+      "file": "models/app/ums/admin/permission/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/admin/role/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/growth/change/history.mod.yao"
+    },
+    {
+      "file": "models/app/ums/integration/change/history.mod.yao"
+    },
+    {
+      "file": "models/app/ums/integration/consume/setting.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/level.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/login/log.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/member/tag/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/product/category/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/receive/address.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/rule/setting.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/statistics/info.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/tag.mod.yao"
+    },
+    {
+      "file": "models/app/ums/member/task.mod.yao"
+    },
+    {
+      "file": "models/app/ums/menu.mod.yao"
+    },
+    {
+      "file": "models/app/ums/permission.mod.yao"
+    },
+    {
+      "file": "models/app/ums/resource.mod.yao"
+    },
+    {
+      "file": "models/app/ums/resource/category.mod.yao"
+    },
+    {
+      "file": "models/app/ums/role.mod.yao"
+    },
+    {
+      "file": "models/app/ums/role/menu/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/role/permission/relation.mod.yao"
+    },
+    {
+      "file": "models/app/ums/role/resource/relation.mod.yao"
+    },
+    {
+      "file": "models/app/weather/contry.mod.yao"
+    },
+    {
+      "file": "models/app/weather/location.mod.yao"
+    },
+    {
+      "file": "models/app/weather/province.mod.yao"
+    },
+    {
+      "file": "models/app/wms/material.mod.yao"
+    },
+    {
+      "file": "models/app/wms/material/category.mod.yao"
+    },
+    {
+      "file": "models/app/wms/material/sku.mod.yao"
+    },
+    {
+      "file": "models/app/wms/material/spec.mod.yao"
+    },
+    {
+      "file": "models/app/wms/order.mod.yao"
+    },
+    {
+      "file": "models/app/wms/plan.mod.yao"
+    },
+    {
+      "file": "models/app/wms/plan/item.mod.yao"
+    },
+    {
+      "file": "models/app/wms/record.mod.yao"
+    },
+    {
+      "file": "models/app/wms/rfid.mod.yao"
+    },
+    {
+      "file": "models/app/wms/stat/stock.mod.yao"
+    },
+    {
+      "file": "models/app/wms/stat/user.mod.yao"
+    },
+    {
+      "file": "models/app/wms/stock.mod.yao"
+    },
+    {
+      "file": "models/app/wms/supplier.mod.yao"
+    },
+    {
+      "file": "models/app/wms/synclog.mod.yao"
+    },
+    {
+      "file": "models/app/wms/ticket.mod.yao"
+    },
+    {
+      "file": "models/app/wms/user.mod.yao"
+    },
+    {
+      "file": "models/app/wms/warehouse.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/app/version.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/article.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/coupon.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/express.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/material.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/material/group.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/order/number.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/service.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/shipping/templates.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/shipping/templates/free.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/shipping/templates/region.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/shop/ads.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/after/sales.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/after/sales/item.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/after/sales/status.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/bargain.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/bargain/user.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/bargain/user/help.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/canvas.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/cart.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/category.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/combination.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/coupon.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/coupon/issue.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/coupon/issue/user.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/coupon/user.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/customer.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/order.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/order/cart/info.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/order/status.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/pink.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/attr.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/attr/result.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/attr/value.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/brand.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/category.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/relation.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/reply.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/product/rule.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/seckill.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/shop.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/store/visit.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/attachment.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/city.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/config.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/group/data.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/store.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/store/staff.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/user/level.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/system/user/task.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/address.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/bill.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/enter.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/extract.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/group.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/level.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/recharge.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/sign.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/user/task/finish.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/live.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/live/goods.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/media.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/menu.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/reply.mod.yao"
+    },
+    {
+      "file": "models/app/yshop/wechat/template.mod.yao"
+    },
+    {
+      "file": "models/ddic/model.mod.yao"
+    },
+    {
+      "file": "models/ddic/model/column.mod.yao"
+    },
+    {
+      "file": "models/ddic/model/element.mod.yao"
+    },
+    {
+      "file": "models/ddic/selectoption.mod.yao"
+    },
+    {
+      "file": "models/hv3/cabinet/cabinet.mod.yao"
+    },
+    {
+      "file": "models/hv3/cabinet/smart_cabinet_bind.mod.yao"
+    },
+    {
+      "file": "models/hv3/consumption/consumption.mod.yao"
+    },
+    {
+      "file": "models/hv3/dictionary/all.mod.yao"
+    },
+    {
+      "file": "models/hv3/dictionary/location.mod.yao"
+    },
+    {
+      "file": "models/hv3/face/detect.mod.yao"
+    },
+    {
+      "file": "models/hv3/interface/interface.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/InventoryAbnormalRecord.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/TakeConfirm.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/apply_detail.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/apply_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/consumable_log.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/error.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/inbound_and_return_detail.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/inbound_and_return_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/loginlog.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/take_and_return.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/take_and_return_detail.mod.yao"
+    },
+    {
+      "file": "models/hv3/model.txt"
+    },
+    {
+      "file": "models/hv3/nfc/nfc_card_recognition_data.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/auto_apply.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/business.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/expire.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/stock.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/sysconfig.mod.yao"
+    },
+    {
+      "file": "models/hv3/setting/system.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/inventory.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/inventory_archive.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/inventory_scan_batch.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/inventory_task.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/inventory_task_detail.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/locations.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/pending_inbound_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/return_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/stock_movement.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/transfer_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/transfer_order_item.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/warehousing_exclusion.mod.yao"
+    },
+    {
+      "file": "models/hv3/surgery/operating_room.mod.yao"
+    },
+    {
+      "file": "models/hv3/vein/vein.mod.yao"
+    },
+    {
+      "file": "models/hv3/warning/outtime.mod.yao"
+    },
+    {
+      "file": "models/hv3/warning/overtake.mod.yao"
+    },
+    {
+      "file": "models/system/amis/page.mod.yao"
+    },
+    {
+      "file": "models/system/amis/widget.mod.yao"
+    },
+    {
+      "file": "models/system/api.mod.yao"
+    },
+    {
+      "file": "models/system/chart.mod.yao"
+    },
+    {
+      "file": "models/system/file.mod.yao"
+    },
+    {
+      "file": "models/system/font.mod.yao"
+    },
+    {
+      "file": "models/system/log/file.mod.yao"
+    },
+    {
+      "file": "models/system/notice.mod.yao"
+    },
+    {
+      "file": "models/system/notify/message.mod.yao"
+    },
+    {
+      "file": "models/system/notify/template.mod.yao"
+    },
+    {
+      "file": "models/system/oauth2/access/token.mod.yao"
+    },
+    {
+      "file": "models/system/oauth2/approve.mod.yao"
+    },
+    {
+      "file": "models/system/oauth2/client.mod.yao"
+    },
+    {
+      "file": "models/system/oauth2/code.mod.yao"
+    },
+    {
+      "file": "models/system/oauth2/refresh/token.mod.yao"
+    },
+    {
+      "file": "models/system/sms/channel.mod.yao"
+    },
+    {
+      "file": "models/system/sms/code.mod.yao"
+    },
+    {
+      "file": "models/system/sms/log.mod.yao"
+    },
+    {
+      "file": "models/system/sms/template.mod.yao"
+    },
+    {
+      "file": "models/system/social/user.mod.yao"
+    },
+    {
+      "file": "models/system/social/user/bind.mod.yao"
+    },
+    {
+      "file": "models/system/tenant.mod.yao"
+    },
+    {
+      "file": "models/system/tenant/package.mod.yao"
+    },
+    {
+      "file": "models/system/verification/code.mod.yao"
+    }
+  ],
+  "flows": [],
+  "rules": [],
+  "state_machines": [],
+  "pseudocodes": []
+}

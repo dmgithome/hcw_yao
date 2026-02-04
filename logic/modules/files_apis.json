@@ -1,0 +1,176 @@
+{
+  "id": "files_apis",
+  "name": "API 文件索引（自动生成）",
+  "description": "apis/ 下的接口定义文件清单（自动生成）。",
+  "tags": [
+    "__internal__",
+    "auto",
+    "files"
+  ],
+  "dependencies": [],
+  "code_refs": [
+    {
+      "file": "apis/hv3/alert.http.yao"
+    },
+    {
+      "file": "apis/hv3/apply.http.yao"
+    },
+    {
+      "file": "apis/hv3/cabinet.http.yao"
+    },
+    {
+      "file": "apis/hv3/consume.http.yao"
+    },
+    {
+      "file": "apis/hv3/dictionary.http.yao"
+    },
+    {
+      "file": "apis/hv3/door.http.yao"
+    },
+    {
+      "file": "apis/hv3/error.http.yao"
+    },
+    {
+      "file": "apis/hv3/expire/expire.http.yao"
+    },
+    {
+      "file": "apis/hv3/expire/inventoryAlert.http.yao"
+    },
+    {
+      "file": "apis/hv3/face.http.yao"
+    },
+    {
+      "file": "apis/hv3/interface.http.yao"
+    },
+    {
+      "file": "apis/hv3/inventory.http.yao"
+    },
+    {
+      "file": "apis/hv3/inventory_task.http.yao"
+    },
+    {
+      "file": "apis/hv3/location.http.yao"
+    },
+    {
+      "file": "apis/hv3/log.http.yao"
+    },
+    {
+      "file": "apis/hv3/login.http.yao"
+    },
+    {
+      "file": "apis/hv3/lv.http.yao"
+    },
+    {
+      "file": "apis/hv3/nfc.http.yao"
+    },
+    {
+      "file": "apis/hv3/overtake.http.yao"
+    },
+    {
+      "file": "apis/hv3/record.http.yao"
+    },
+    {
+      "file": "apis/hv3/spd.http.yao"
+    },
+    {
+      "file": "apis/hv3/stock.http.yao"
+    },
+    {
+      "file": "apis/hv3/surgery.http.yao"
+    },
+    {
+      "file": "apis/hv3/system.http.yao"
+    },
+    {
+      "file": "apis/hv3/test.http.yao"
+    },
+    {
+      "file": "apis/hv3/trace.http.yao"
+    },
+    {
+      "file": "apis/hv3/transfer.http.yao"
+    },
+    {
+      "file": "apis/hv3/unreturn.http.yao"
+    },
+    {
+      "file": "apis/hv3/user.http.yao"
+    },
+    {
+      "file": "apis/hv3/vein.http.yao"
+    },
+    {
+      "file": "apis/odata/v2/service.http.yao"
+    },
+    {
+      "file": "apis/odata/v4/service.http.yao"
+    },
+    {
+      "file": "apis/proxy.http.yao"
+    },
+    {
+      "file": "apis/v1/admin/account.http.yao"
+    },
+    {
+      "file": "apis/v1/admin/dept.http.yao"
+    },
+    {
+      "file": "apis/v1/admin/menu.http.yao"
+    },
+    {
+      "file": "apis/v1/admin/user.http.yao"
+    },
+    {
+      "file": "apis/v1/amis.http.yao"
+    },
+    {
+      "file": "apis/v1/app/cmd.http.yao"
+    },
+    {
+      "file": "apis/v1/blog.http.yao"
+    },
+    {
+      "file": "apis/v1/chart.http.yao"
+    },
+    {
+      "file": "apis/v1/fs.http.yao"
+    },
+    {
+      "file": "apis/v1/soybean/auth.http.yao"
+    },
+    {
+      "file": "apis/v1/soybean/route.http.yao"
+    },
+    {
+      "file": "apis/v1/system/meta/api.http.yao"
+    },
+    {
+      "file": "apis/v1/system/meta/icon.http.yao"
+    },
+    {
+      "file": "apis/v1/system/meta/model.http.yao"
+    },
+    {
+      "file": "apis/v1/system/meta/table.http.yao"
+    },
+    {
+      "file": "apis/v1/system/model.http.yao"
+    },
+    {
+      "file": "apis/v1/system/schema.http.yao"
+    },
+    {
+      "file": "apis/v1/system/tree.http.yao"
+    },
+    {
+      "file": "apis/v1/system/util.http.yao"
+    },
+    {
+      "file": "apis/v2/app/system.http.yao"
+    }
+  ],
+  "flows": [],
+  "rules": [],
+  "state_machines": [],
+  "pseudocodes": []
+}

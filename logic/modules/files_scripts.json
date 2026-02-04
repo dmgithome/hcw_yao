@@ -1,0 +1,494 @@
+{
+  "id": "files_scripts",
+  "name": "Script 文件索引（自动生成）",
+  "description": "scripts/ 下的业务脚本文件清单（自动生成）。",
+  "tags": [
+    "__internal__",
+    "auto",
+    "files"
+  ],
+  "dependencies": [],
+  "code_refs": [
+    {
+      "file": "scripts/admin/account.ts"
+    },
+    {
+      "file": "scripts/admin/dept.ts"
+    },
+    {
+      "file": "scripts/admin/menu.ts"
+    },
+    {
+      "file": "scripts/admin/menu_lib.ts"
+    },
+    {
+      "file": "scripts/admin/menu_node.ts"
+    },
+    {
+      "file": "scripts/admin/menu_test.ts"
+    },
+    {
+      "file": "scripts/admin/user.ts"
+    },
+    {
+      "file": "scripts/amis/chart.ts"
+    },
+    {
+      "file": "scripts/amis/column_convert.ts"
+    },
+    {
+      "file": "scripts/amis/curd.ts"
+    },
+    {
+      "file": "scripts/amis/data/lib.ts"
+    },
+    {
+      "file": "scripts/amis/data/lib_test.ts"
+    },
+    {
+      "file": "scripts/amis/data/model.ts"
+    },
+    {
+      "file": "scripts/amis/data/processor.ts"
+    },
+    {
+      "file": "scripts/amis/data/tree.ts"
+    },
+    {
+      "file": "scripts/amis/data/tree_test.ts"
+    },
+    {
+      "file": "scripts/amis/debug.ts"
+    },
+    {
+      "file": "scripts/amis/lib.ts"
+    },
+    {
+      "file": "scripts/amis/schema.ts"
+    },
+    {
+      "file": "scripts/amis/site.ts"
+    },
+    {
+      "file": "scripts/amis/table.ts"
+    },
+    {
+      "file": "scripts/amis/test.ts"
+    },
+    {
+      "file": "scripts/amis/tree.ts"
+    },
+    {
+      "file": "scripts/amis/user.ts"
+    },
+    {
+      "file": "scripts/amis/user_test.ts"
+    },
+    {
+      "file": "scripts/app/blog/site.ts"
+    },
+    {
+      "file": "scripts/app/blog/test.ts"
+    },
+    {
+      "file": "scripts/app/blog/web.ts"
+    },
+    {
+      "file": "scripts/app/blog/xml-js.js"
+    },
+    {
+      "file": "scripts/app/cmd.ts"
+    },
+    {
+      "file": "scripts/app/email/client.ts"
+    },
+    {
+      "file": "scripts/app/email/email.json"
+    },
+    {
+      "file": "scripts/app/email/hook.ts"
+    },
+    {
+      "file": "scripts/app/email/task.ts"
+    },
+    {
+      "file": "scripts/app/email/test.ts"
+    },
+    {
+      "file": "scripts/app/monitor.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/decodebatch.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/demo.xml"
+    },
+    {
+      "file": "scripts/app/odata/lib/meta.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/model.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/operator.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/process.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/queryparam.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/url.ts"
+    },
+    {
+      "file": "scripts/app/odata/lib/xml.ts"
+    },
+    {
+      "file": "scripts/app/odata/v2.ts"
+    },
+    {
+      "file": "scripts/app/odata/v4.ts"
+    },
+    {
+      "file": "scripts/app/weather/readme.md"
+    },
+    {
+      "file": "scripts/app/weather/tool.ts"
+    },
+    {
+      "file": "scripts/auth/api.ts"
+    },
+    {
+      "file": "scripts/auth/auth_test.ts"
+    },
+    {
+      "file": "scripts/auth/basic.ts"
+    },
+    {
+      "file": "scripts/auth/lib.ts"
+    },
+    {
+      "file": "scripts/auth/token.ts"
+    },
+    {
+      "file": "scripts/backup_hcw_yao_sqlite.sh"
+    },
+    {
+      "file": "scripts/check_hcw_yao_health.sh"
+    },
+    {
+      "file": "scripts/db_services/app/weather/location.ts"
+    },
+    {
+      "file": "scripts/db_services/app/weather/province.ts"
+    },
+    {
+      "file": "scripts/db_types/admin/user.ts"
+    },
+    {
+      "file": "scripts/debug/jsproxy.ts"
+    },
+    {
+      "file": "scripts/debug/security.ts"
+    },
+    {
+      "file": "scripts/deploy_hcw_yao.logrotate"
+    },
+    {
+      "file": "scripts/deploy_hcw_yao.service"
+    },
+    {
+      "file": "scripts/dyform.ts"
+    },
+    {
+      "file": "scripts/editor/database.ts"
+    },
+    {
+      "file": "scripts/editor/entry.ts"
+    },
+    {
+      "file": "scripts/editor/localfile.ts"
+    },
+    {
+      "file": "scripts/editor/widget.ts"
+    },
+    {
+      "file": "scripts/fs/file.ts"
+    },
+    {
+      "file": "scripts/fs/file_test.ts"
+    },
+    {
+      "file": "scripts/hook.ts"
+    },
+    {
+      "file": "scripts/hv3/admin/repair_consumable_movement.js"
+    },
+    {
+      "file": "scripts/hv3/admin/repair_take_return_status.js"
+    },
+    {
+      "file": "scripts/hv3/alert/alert.js"
+    },
+    {
+      "file": "scripts/hv3/apply/apply.js"
+    },
+    {
+      "file": "scripts/hv3/cabinet/cabinet.js"
+    },
+    {
+      "file": "scripts/hv3/cabinet/cabinet_group.js"
+    },
+    {
+      "file": "scripts/hv3/connect_db/db.js"
+    },
+    {
+      "file": "scripts/hv3/consume/consume.js"
+    },
+    {
+      "file": "scripts/hv3/dictionary/all.js"
+    },
+    {
+      "file": "scripts/hv3/dictionary/location.js"
+    },
+    {
+      "file": "scripts/hv3/door.js"
+    },
+    {
+      "file": "scripts/hv3/expire/expire.js"
+    },
+    {
+      "file": "scripts/hv3/expire/inventoryAlert.js"
+    },
+    {
+      "file": "scripts/hv3/interface.js"
+    },
+    {
+      "file": "scripts/hv3/inventory/inventory.js"
+    },
+    {
+      "file": "scripts/hv3/log/error.js"
+    },
+    {
+      "file": "scripts/hv3/log/login.js"
+    },
+    {
+      "file": "scripts/hv3/log/operation.js"
+    },
+    {
+      "file": "scripts/hv3/lv/home.js"
+    },
+    {
+      "file": "scripts/hv3/reset.js"
+    },
+    {
+      "file": "scripts/hv3/reset_keep_tables.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/InventoryExpiryStatus.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/autoApply.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/consume.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/scheduledtasks.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/spdPendingOrder.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/takeConfirm.js"
+    },
+    {
+      "file": "scripts/hv3/schedules/updateDictionary.js"
+    },
+    {
+      "file": "scripts/hv3/setting/business.js"
+    },
+    {
+      "file": "scripts/hv3/setting/system.js"
+    },
+    {
+      "file": "scripts/hv3/spd/spd.js"
+    },
+    {
+      "file": "scripts/hv3/spd/utils.js"
+    },
+    {
+      "file": "scripts/hv3/stock/Correction.js"
+    },
+    {
+      "file": "scripts/hv3/stock/exclusion.js"
+    },
+    {
+      "file": "scripts/hv3/stock/inbound.js"
+    },
+    {
+      "file": "scripts/hv3/stock/inventory_task.js"
+    },
+    {
+      "file": "scripts/hv3/stock/location.ts"
+    },
+    {
+      "file": "scripts/hv3/stock/outbound.js"
+    },
+    {
+      "file": "scripts/hv3/stock/pending_inbound_order.js"
+    },
+    {
+      "file": "scripts/hv3/stock/stock.js"
+    },
+    {
+      "file": "scripts/hv3/stock/transfer.ts"
+    },
+    {
+      "file": "scripts/hv3/surgery/surgery.js"
+    },
+    {
+      "file": "scripts/hv3/tools/diagnose_pending_inbound.js"
+    },
+    {
+      "file": "scripts/hv3/tools/pressure_inbound.js"
+    },
+    {
+      "file": "scripts/hv3/tools/spd_test_data.js"
+    },
+    {
+      "file": "scripts/hv3/trace.js"
+    },
+    {
+      "file": "scripts/hv3/unreturn/unreturn.js"
+    },
+    {
+      "file": "scripts/hv3/user/face.js"
+    },
+    {
+      "file": "scripts/hv3/user/nfc.js"
+    },
+    {
+      "file": "scripts/hv3/user/user.js"
+    },
+    {
+      "file": "scripts/hv3/user/vein.js"
+    },
+    {
+      "file": "scripts/hv3/utils/sqlite.js"
+    },
+    {
+      "file": "scripts/hv3/utils/time.js"
+    },
+    {
+      "file": "scripts/hv3/warning/overtake.js"
+    },
+    {
+      "file": "scripts/lib/common.ts"
+    },
+    {
+      "file": "scripts/lib/proxy.ts"
+    },
+    {
+      "file": "scripts/lib/request.ts"
+    },
+    {
+      "file": "scripts/lib/web.ts"
+    },
+    {
+      "file": "scripts/neo/module.ts"
+    },
+    {
+      "file": "scripts/neo/neo.ts"
+    },
+    {
+      "file": "scripts/return.js.bak"
+    },
+    {
+      "file": "scripts/return.ts"
+    },
+    {
+      "file": "scripts/service/data.ts"
+    },
+    {
+      "file": "scripts/service/model.ts"
+    },
+    {
+      "file": "scripts/service/utils.ts"
+    },
+    {
+      "file": "scripts/soybean/route.ts"
+    },
+    {
+      "file": "scripts/soybean/user.ts"
+    },
+    {
+      "file": "scripts/startup.ts"
+    },
+    {
+      "file": "scripts/studio/editor.ts"
+    },
+    {
+      "file": "scripts/studio/model.ts"
+    },
+    {
+      "file": "scripts/studio/setup.ts"
+    },
+    {
+      "file": "scripts/system/db.ts"
+    },
+    {
+      "file": "scripts/system/font.ts"
+    },
+    {
+      "file": "scripts/system/hierarchy.ts"
+    },
+    {
+      "file": "scripts/system/lib.ts"
+    },
+    {
+      "file": "scripts/system/meta.ts"
+    },
+    {
+      "file": "scripts/system/model.ts"
+    },
+    {
+      "file": "scripts/system/model_convert.ts"
+    },
+    {
+      "file": "scripts/system/model_db.ts"
+    },
+    {
+      "file": "scripts/system/model_file.ts"
+    },
+    {
+      "file": "scripts/system/model_lib.ts"
+    },
+    {
+      "file": "scripts/system/model_load.ts"
+    },
+    {
+      "file": "scripts/template/tscode.ts"
+    },
+    {
+      "file": "scripts/template/tstype.ts"
+    },
+    {
+      "file": "scripts/translator.ts"
+    },
+    {
+      "file": "scripts/xgen/compute/json.js"
+    },
+    {
+      "file": "scripts/xgen/file/upload.js"
+    },
+    {
+      "file": "scripts/xgen/schema.ts"
+    }
+  ],
+  "flows": [],
+  "rules": [],
+  "state_machines": [],
+  "pseudocodes": []
+}

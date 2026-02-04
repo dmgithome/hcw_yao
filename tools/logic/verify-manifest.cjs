@@ -200,6 +200,58 @@ function main() {
     die(`invalid JSON: ${e instanceof Error ? e.message : String(e)}`);
   }
 
+  // ====== Support modular structure ======
+  const isModular = manifest.structure === 'modular';
+
+  if (isModular) {
+    // Load modules from separate files
+    const modulesDir = path.join(repoRoot, 'logic', manifest.modules_dir || 'modules');
+    const moduleIds = manifest.modules || [];
+    manifest.modules = [];
+
+    for (const modId of moduleIds) {
+      if (typeof modId !== 'string') continue;
+      const modPath = path.join(modulesDir, `${modId}.json`);
+      if (exists(modPath)) {
+        try {
+          manifest.modules.push(JSON.parse(readText(modPath)));
+        } catch (e) {
+          die(`failed to parse module ${modId}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      } else {
+        die(`module file not found: ${modPath}`);
+      }
+    }
+
+    // Load data_models from external file if referenced
+    if (manifest.data_models_ref && !Array.isArray(manifest.data_models)) {
+      const dmPath = path.join(repoRoot, 'logic', manifest.data_models_ref);
+      if (exists(dmPath)) {
+        try {
+          manifest.data_models = JSON.parse(readText(dmPath));
+        } catch (e) {
+          die(`failed to parse data_models: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      } else {
+        manifest.data_models = [];
+      }
+    }
+
+    // Load entities from external file if referenced
+    if (manifest.entities_ref && !Array.isArray(manifest.entities)) {
+      const entPath = path.join(repoRoot, 'logic', manifest.entities_ref);
+      if (exists(entPath)) {
+        try {
+          manifest.entities = JSON.parse(readText(entPath));
+        } catch (e) {
+          die(`failed to parse entities: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      } else {
+        manifest.entities = [];
+      }
+    }
+  }
+
   // ====== Minimal structural checks (KISS) ======
   assertHas(manifest, "$schema", "string");
   assertHas(manifest, "project", "object");

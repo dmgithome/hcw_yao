@@ -1,0 +1,185 @@
+{
+  "id": "cabinet",
+  "name": "货柜管理",
+  "description": "智能货柜和货柜组管理，包括格口管理、库存同步、开锁控制等",
+  "flows": [
+    {
+      "id": "cabinet.open",
+      "name": "开锁取货",
+      "description": "验证身份后开启格口",
+      "steps": [
+        {
+          "id": "cabinet.open_s1",
+          "order": 1,
+          "name": "认证用户身份"
+        },
+        {
+          "id": "cabinet.open_s2",
+          "order": 2,
+          "name": "检查货柜在线"
+        },
+        {
+          "id": "cabinet.open_s3",
+          "order": 3,
+          "name": "发送开锁指令"
+        }
+      ]
+    },
+    {
+      "id": "cabinet.close",
+      "name": "关锁确认",
+      "description": "检测关闭并更新库存",
+      "steps": [
+        {
+          "id": "cabinet.close_s1",
+          "order": 1,
+          "name": "接收传感器信号"
+        },
+        {
+          "id": "cabinet.close_s2",
+          "order": 2,
+          "name": "计算取货数量"
+        },
+        {
+          "id": "cabinet.close_s3",
+          "order": 3,
+          "name": "更新库存记录"
+        }
+      ]
+    },
+    {
+      "id": "cabinet.replenish",
+      "name": "补货入库",
+      "description": "向货柜补充库存",
+      "steps": [
+        {
+          "id": "cabinet.replenish_s1",
+          "order": 1,
+          "name": "扫描耗材条码"
+        },
+        {
+          "id": "cabinet.replenish_s2",
+          "order": 2,
+          "name": "增加格口库存"
+        },
+        {
+          "id": "cabinet.replenish_s3",
+          "order": 3,
+          "name": "记录补货日志"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "cabinet.r1",
+      "name": "格口容量限制",
+      "description": "不能超过最大容量",
+      "priority": "medium",
+      "condition": "currentQty + addQty <= maxCapacity",
+      "effect": "允许补货"
+    },
+    {
+      "id": "cabinet.r2",
+      "name": "开锁权限校验",
+      "description": "必须有使用权限",
+      "priority": "medium",
+      "condition": "user.canUseCabinet(cabinetId)",
+      "effect": "允许开锁"
+    },
+    {
+      "id": "cabinet.r3",
+      "name": "库存下限预警",
+      "description": "低于阈值发预警",
+      "priority": "medium",
+      "condition": "quantity <= alertThreshold",
+      "effect": "发送预警"
+    }
+  ],
+  "state_machines": [
+    {
+      "id": "cabinet.sm1",
+      "name": "货柜状态机",
+      "entity": "cabinet",
+      "field": "status",
+      "states": [
+        {
+          "id": "offline",
+          "name": "offline"
+        },
+        {
+          "id": "online",
+          "name": "online"
+        },
+        {
+          "id": "busy",
+          "name": "busy"
+        },
+        {
+          "id": "error",
+          "name": "error"
+        }
+      ],
+      "transitions": [
+        {
+          "from": "offline",
+          "to": "online",
+          "trigger": "connect"
+        },
+        {
+          "from": "online",
+          "to": "busy",
+          "trigger": "operation"
+        },
+        {
+          "from": "busy",
+          "to": "online",
+          "trigger": "complete"
+        },
+        {
+          "from": "online",
+          "to": "error",
+          "trigger": "fault"
+        }
+      ]
+    }
+  ],
+  "pseudocodes": [
+    {
+      "id": "cabinet.p1",
+      "name": "openDoor",
+      "steps": [
+        {
+          "indent": 0,
+          "text": "cabinet = findCabinet(id)",
+          "type": "call"
+        },
+        {
+          "indent": 0,
+          "text": "cabinet.checkOnline()",
+          "type": "call"
+        },
+        {
+          "indent": 0,
+          "text": "door.unlock()",
+          "type": "call"
+        },
+        {
+          "indent": 0,
+          "text": "logOperation(userId, doorId)",
+          "type": "call"
+        }
+      ],
+      "calls": [
+        {
+          "name": "findCabinet",
+          "type": "db"
+        },
+        {
+          "name": "unlock",
+          "type": "api"
+        }
+      ]
+    }
+  ]
+}

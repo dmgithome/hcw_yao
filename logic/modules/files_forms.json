@@ -1,0 +1,23 @@
+{
+  "id": "files_forms",
+  "name": "Form 文件索引（自动生成）",
+  "description": "forms/ 下的表单定义文件清单（自动生成）。",
+  "tags": [
+    "__internal__",
+    "auto",
+    "files"
+  ],
+  "dependencies": [],
+  "code_refs": [
+    {
+      "file": "forms/admin/user.form.yao"
+    },
+    {
+      "file": "forms/admin/user_view.form.yao"
+    }
+  ],
+  "flows": [],
+  "rules": [],
+  "state_machines": [],
+  "pseudocodes": []
+}
