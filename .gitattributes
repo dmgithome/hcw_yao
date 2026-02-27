@@ -1,6 +1,5 @@
 # 强制shell脚本使用Unix换行符
 *.sh text eol=lf
-
 # 其他文本文件自动处理
 *.js text eol=lf
 *.ts text eol=lf
