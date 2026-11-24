@@ -11,6 +11,24 @@
   ],
   "code_refs": [
     {
+      "file": "scripts/hv3/stock/pda_operation.js"
+    },
+    {
+      "file": "models/hv3/stock/pda_operation.mod.yao"
+    },
+    {
+      "file": "models/hv3/stock/pda_checkout_receipt.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/take_and_return.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/take_and_return_detail.mod.yao"
+    },
+    {
+      "file": "models/hv3/warning/overtake.mod.yao"
+    },
+    {
       "file": "scripts/hv3/stock/stock.js"
     }
   ],
@@ -45,6 +63,16 @@
           "name": "计算耗材状态",
           "description": "根据效期和字典状态计算type字段",
           "rules": [
+    {
+      "id": "stock_pda_receipt",
+      "name": "取用归还回执",
+      "description": "每个来源库的取用归还操作、库存、预警和流转明细一起提交。重复的提交返回首次生成的主单和明细编号。",
+      "priority": "high",
+      "code_ref": {
+        "file": "scripts/hv3/stock/pda_operation.js",
+        "function": "submit"
+      }
+    },
             "rule_generate_type"
           ]
         },

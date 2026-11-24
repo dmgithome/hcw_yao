@@ -12,6 +12,18 @@
   ],
   "code_refs": [
     {
+      "file": "scripts/hv3/dictionary/all.js"
+    },
+    {
+      "file": "scripts/hv3/stock/pda_operation.js"
+    },
+    {
+      "file": "models/hv3/log/inbound_and_return_order.mod.yao"
+    },
+    {
+      "file": "models/hv3/log/inbound_and_return_detail.mod.yao"
+    },
+    {
       "file": "scripts/hv3/stock/inbound.js"
     }
   ],
@@ -28,6 +40,16 @@
           "name": "参数校验",
           "description": "校验入库参数（items、target_location_id、bindingId）",
           "rules": [
+    {
+      "id": "inbound_pda_receipt",
+      "name": "逐标签入库回执",
+      "description": "每个提交编号只处理一次。回执列出已入库和待核对标签及理由；有待核对标签时返回业务状态 207。",
+      "priority": "high",
+      "code_ref": {
+        "file": "scripts/hv3/stock/pda_operation.js",
+        "function": "submit"
+      }
+    },
             "rule_inbound_params"
           ]
         },
@@ -414,7 +436,7 @@
         },
         {
           "indent": 1,
-          "text": "若RFID已存在且状态为inStock/taken → 加入errorItems",
+          "text": "已在库或已取用的标签写入待核对列表并记录原因",
           "type": "condition"
         },
         {
@@ -429,7 +451,7 @@
         },
         {
           "indent": 0,
-          "text": "分批执行事务 TxHasOrderInbound",
+          "text": "通过库存操作回执一次提交整单变更",
           "type": "call"
         },
         {

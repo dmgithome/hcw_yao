@@ -2,6 +2,13 @@
   "id": "transfer",
   "name": "调拨管理",
   "description": "库存调拨管理，支持科室间、仓库间调拨",
+  "code_refs": [
+    {
+      "file": "scripts/hv3/stock/transfer.ts"
+    },
+    {
+      "file": "scripts/hv3/stock/pda_operation.js"
+    }],
   "flows": [
     {
       "id": "transfer.create",
@@ -49,6 +56,16 @@
     }
   ],
   "rules": [
+    {
+      "id": "transfer_pda_receipt",
+      "name": "手持机整单移库",
+      "description": "可分批读取库存。所有来源库的移库单、明细、库存位置和流转记录在同一事务中生效；任一标签失败，整单回滚。",
+      "priority": "high",
+      "code_ref": {
+        "file": "scripts/hv3/stock/pda_operation.js",
+        "function": "submit"
+      }
+    },
     {
       "id": "transfer.r1",
       "name": "调出库存充足",

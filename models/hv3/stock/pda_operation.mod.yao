@@ -1,0 +1,49 @@
+{
+  "name": "库存操作回执",
+  "table": {
+    "name": "pda_operation"
+  },
+  "columns": [
+    {
+      "name": "id",
+      "type": "id",
+      "label": "编号"
+    },
+    {
+      "name": "request_key",
+      "type": "string",
+      "length": 64,
+      "unique": true,
+      "nullable": false,
+      "label": "提交编号"
+    },
+    {
+      "name": "kind",
+      "type": "string",
+      "length": 20,
+      "nullable": false,
+      "label": "业务类型"
+    },
+    {
+      "name": "request_body",
+      "type": "json",
+      "nullable": false,
+      "label": "原始提交"
+    },
+    {
+      "name": "changes",
+      "type": "json",
+      "nullable": false,
+      "label": "本次库存变更"
+    },
+    {
+      "name": "receipt",
+      "type": "json",
+      "nullable": false,
+      "label": "处理结果"
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

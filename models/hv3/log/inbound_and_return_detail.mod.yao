@@ -118,14 +118,14 @@
       "name": "created_at",
       "type": "datetime",
       "comment": "创建时间",
-      "default":""
+      "default_raw": "CURRENT_TIMESTAMP"
     },
     {
       "label": "更新时间",
       "name": "updated_at",
       "type": "datetime",
       "comment": "更新时间",
-      "default":""
+      "default_raw": "CURRENT_TIMESTAMP"
     }
   ],
   "relations": {

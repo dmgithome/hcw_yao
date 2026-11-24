@@ -107,7 +107,7 @@
       "label": "创建时间",
       "name": "created_at",
       "type": "timestamp",
-      "default": ""
+      "default_raw": "CURRENT_TIMESTAMP"
     }
   ],
   "relations": {

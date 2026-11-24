@@ -30,6 +30,12 @@
   ],
   "modules_dir": "./modules",
   "data_models_ref": "./data_models.json",
+  "entities": [
+    {"id": "entity_inventory", "name": "库存"},
+    {"id": "entity_consumable", "name": "耗材"},
+    {"id": "entity_location", "name": "地点"},
+    {"id": "entity_inventory_task", "name": "盘点任务"}
+  ],
   "glossary": {
     "RFID": {
       "term": "RFID",
@@ -77,6 +83,16 @@
     }
   },
   "changelog": [
+    {
+      "date": "2026-11-24",
+      "type": "fix",
+      "description": "手持机移库、验收和取用归还的库存变更与回执一起提交。重复请求返回原始结果。"
+    },
+    {
+      "date": "2026-11-23",
+      "type": "fix",
+      "description": "盘点批次、明细和统计一并提交，重复扫描保留盘盈状态，成功回执列明确认的标签。"
+    },
     {
       "date": "2025-02-04",
       "type": "init",

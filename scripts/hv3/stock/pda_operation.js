@@ -1,0 +1,422 @@
+// 每次提交只有一次 INSERT。回执、库存、业务单据与流水在该语句的数据库事务内生效。
+function ordered(value) {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (value && typeof value === 'object') {
+    const out = {};
+    Object.keys(value)
+      .sort()
+      .forEach((k) => {
+        out[k] = ordered(value[k]);
+      });
+    return out;
+  }
+  return value;
+}
+
+function previous(kind, body) {
+  const row = Process('models.hv3.stock.pda_operation.Get', {
+    select: ['kind', 'request_body', 'receipt'],
+    wheres: [{ column: 'request_key', value: body.request_id }],
+    limit: 1
+  })[0];
+  if (!row) return null;
+  if (
+    row.kind !== kind ||
+    JSON.stringify(ordered(row.request_body)) !== JSON.stringify(ordered(body))
+  ) {
+    return {
+      status: 409,
+      request_id: body.request_id,
+      message: '提交编号已用于其他内容',
+      data: null
+    };
+  }
+  const receipt = row.receipt;
+  if (
+    kind === 'checkout' &&
+    receipt.status === 200 &&
+    (receipt.data.takeCount || receipt.data.returnCount)
+  ) {
+    // 业务历史可以归档，重发必须仍返回第一次提交时生成的编号。
+    const ids = Process('models.hv3.stock.pda_checkout_receipt.Get', {
+      select: ['record_id', 'detail_ids'],
+      wheres: [{ column: 'request_key', value: body.request_id }],
+      limit: 1
+    })[0];
+    if (!ids) throw new Error('缺少取用归还回执编号');
+    receipt.data.recordId = ids.record_id;
+    receipt.data.detailIdsByRfid = ids.detail_ids;
+  }
+  return receipt;
+}
+
+function submit(kind, body) {
+  try {
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      return { status: 400, message: '请求格式错误', data: null };
+    if (!body.request_id) body.request_id = Process('utils.str.UUID');
+    if (!/^[a-zA-Z0-9-]{1,48}$/.test(body.request_id))
+      return { status: 400, message: '提交编号格式错误', data: null };
+    const prior = previous(kind, body);
+    if (prior) return prior;
+    const builders = {
+      transfer: 'transfer.prepareSubmission',
+      inbound: 'inbound.prepareSubmission',
+      checkout: 'stock.prepareCheckout'
+    };
+    const prepared = Process('scripts.hv3.stock.' + builders[kind], body);
+    const receipt = prepared.receipt || prepared;
+    if (!receipt || !Number.isInteger(receipt.status)) throw new Error('操作结果不完整');
+    receipt.request_id = body.request_id;
+    if (receipt.status >= 500 || [401, 403, 408, 429].includes(receipt.status)) return receipt;
+    ensureInstalled();
+    try {
+      Process('models.hv3.stock.pda_operation.Create', {
+        request_key: body.request_id,
+        kind,
+        request_body: body,
+        changes: prepared.changes || {},
+        receipt
+      });
+    } catch (error) {
+      const concurrent = previous(kind, body);
+      if (concurrent) return concurrent;
+      throw error;
+    }
+    return previous(kind, body);
+  } catch (error) {
+    log.Error('库存提交未确认 %v', error.message);
+    return {
+      status: 503,
+      message: '库存提交待确认，请使用原提交编号重试',
+      data: null
+    };
+  }
+}
+
+function triggerSQL(db) {
+  const mysql = db === 'mysql',
+    pg = db === 'postgres';
+  const q = (s) => (mysql ? '`' + s + '`' : '"' + s + '"');
+  const cast = (val, type) => (pg && type ? 'CAST(' + val + ' AS ' + type + ')' : val);
+  const rows = (key) =>
+    pg
+      ? "jsonb_array_elements(COALESCE(NEW.changes::jsonb->'" + key + "','[]'::jsonb)) AS j(doc)"
+      : mysql
+        ? "JSON_TABLE(NEW.changes, '$." + key + "[*]' COLUMNS(doc JSON PATH '$')) AS j"
+        : "json_each(NEW.changes, '$." + key + "') AS j";
+  const field = (key, type) => {
+    const value = pg
+      ? "(j.doc->>'" + key + "')"
+      : mysql
+        ? "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.doc,'$." + key + "')),'null')"
+        : "json_extract(j.value,'$." + key + "')";
+    return cast(value, type);
+  };
+  // PostgreSQL 的枚举是实际列类型。让数据库按目标模型解析，避免依赖引擎生成的枚举名。
+  const native = (table, column, key, type) =>
+    pg
+      ? '(jsonb_populate_record(NULL::' +
+        q(table) +
+        ",jsonb_build_object('" +
+        column +
+        "',j.doc->'" +
+        key +
+        "')))." +
+        q(column)
+      : field(key, type);
+  const insert = (table, cols, expressions, source, extra = '') =>
+    'INSERT INTO ' +
+    q(table) +
+    ' (' +
+    cols.map(q).join(',') +
+    ') SELECT ' +
+    expressions.join(',') +
+    ' FROM ' +
+    rows(source) +
+    ' ' +
+    extra +
+    ';';
+  const sql = [];
+  const assertNone = (select) =>
+    pg
+      ? 'IF EXISTS (' + select + ") THEN RAISE EXCEPTION 'stock changed during submission'; END IF;"
+      : mysql
+        ? 'IF EXISTS (' +
+          select +
+          ") THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='stock changed during submission'; END IF;"
+        : 'SELECT CASE WHEN EXISTS (' +
+          select +
+          ") THEN RAISE(ABORT,'stock changed during submission') END;";
+  // 锁住本次校验的库存行；并发的新建由 inventory.rfid 唯一键裁决。
+  const locks =
+    'SELECT i.id FROM inventory i JOIN ' +
+    rows('updates') +
+    ' ON i.id=' +
+    field('id', 'bigint') +
+    ' ORDER BY i.id FOR UPDATE';
+  if (pg) sql.push('PERFORM locked.id FROM (' + locks + ') locked;');
+  if (mysql)
+    sql.push(
+      'UPDATE inventory i JOIN ' +
+        rows('updates') +
+        ' ON i.id=' +
+        field('id', 'bigint') +
+        ' SET i.id=i.id;'
+    );
+  const same = (left, right) =>
+    pg
+      ? left + ' IS NOT DISTINCT FROM ' + right
+      : mysql
+        ? left + ' <=> ' + right
+        : left + ' IS ' + right;
+  sql.push(
+    assertNone(
+      'SELECT 1 FROM ' +
+        rows('updates') +
+        ' LEFT JOIN inventory i ON i.id=' +
+        field('id', 'bigint') +
+        ' WHERE i.id IS NULL OR i.rfid<>' +
+        field('rfid') +
+        ' OR NOT (' +
+        same(pg ? 'i.status::text' : 'i.status', field('oldStatus')) +
+        ') OR NOT (' +
+        same('i.current_location_id', field('oldLocation', 'bigint')) +
+        ')'
+    )
+  );
+  // 以受影响库存行的主键关联新状态，一个提交中每个标签只出现一次。
+  const assignments = [
+    ['status', 'status', null],
+    ['current_location_id', 'location', 'bigint'],
+    ['operatingRoomID', 'room', 'bigint']
+  ];
+  const join = 'i.id=' + field('id', 'bigint');
+  if (mysql)
+    sql.push(
+      'UPDATE inventory i JOIN ' +
+        rows('updates') +
+        ' ON ' +
+        join +
+        ' SET ' +
+        assignments
+          .map(([col, k, t]) => 'i.' + q(col) + '=' + native('inventory', col, k, t))
+          .join(',') +
+        ',i.updated_at=CURRENT_TIMESTAMP;'
+    );
+  else
+    sql.push(
+      'UPDATE inventory SET ' +
+        assignments.map(([col, k, t]) => q(col) + '=' + native('inventory', col, k, t)).join(',') +
+        ',updated_at=CURRENT_TIMESTAMP FROM ' +
+        rows('updates') +
+        ' WHERE ' +
+        'inventory.id=' + field('id', 'bigint') +
+        ';'
+    );
+
+  function addRows(table, source, columns, types = {}, overrides = {}) {
+    const cols = columns.split(' ');
+    sql.push(
+      insert(
+        table,
+        cols,
+        cols.map((c) => overrides[c] || native(table, c, c, types[c])),
+        source
+      )
+    );
+  }
+  const stamp = {
+    created_at: 'CURRENT_TIMESTAMP',
+    updated_at: 'CURRENT_TIMESTAMP'
+  };
+  const nums = {
+    id: 'bigint',
+    dictionaryID: 'bigint',
+    number: 'integer',
+    cabinetID: 'bigint',
+    current_location_id: 'bigint'
+  };
+  addRows(
+    'inventory',
+    'inserts',
+    'rfid name code unit number price spec brand manufacturer dictionaryID cabinetID status current_location_id expiryStatus batch expiryDate productionDate created_at updated_at',
+    nums,
+    stamp
+  );
+  // json 路径缺失表示此业务没有该类写入，所有语句都在同一事务中。
+  addRows(
+    'transfer_orders',
+    'transferHeaders',
+    'orderNo from_location_id to_location_id reason source_type status created_by device_id created_at updated_at',
+    {
+      from_location_id: 'bigint',
+      to_location_id: 'bigint',
+      created_by: 'bigint'
+    },
+    stamp
+  );
+  const idFor = (table, column, value) =>
+    '(SELECT h.id FROM ' + q(table) + ' h WHERE h.' + q(column) + '=' + value + ')';
+  const transferID = idFor('transfer_orders', 'orderNo', field('orderNo'));
+  addRows(
+    'transfer_order_items',
+    'transferItems',
+    'transfer_order_id dictionaryID code rfid name spec batch manufacturer brand unit productionDate expiryDate created_at updated_at',
+    nums,
+    Object.assign({ transfer_order_id: transferID }, stamp)
+  );
+  const inboundID = idFor('inboundAndReturnOrder', 'orderNo', field('orderNo'));
+  addRows(
+    'inboundAndReturnOrder',
+    'inboundHeaders',
+    'orderNo userID time orderType number cabinetID operationType created_at updated_at',
+    {
+      userID: 'bigint',
+      number: 'integer',
+      time: 'timestamp',
+      cabinetID: 'json'
+    },
+    stamp
+  );
+  addRows(
+    'inboundAndReturnDetail',
+    'inboundItems',
+    'name code spec manufacturer brand unit rfid batch number inboundOutboundOrderID cabinetID expiryDate productionDate created_at updated_at',
+    nums,
+    Object.assign({ inboundOutboundOrderID: inboundID }, stamp)
+  );
+  const pendingIds = 'SELECT ' + field('rfid') + ' FROM ' + rows('pending');
+  sql.push(
+    'UPDATE ' +
+      q('pendingInboundOrder') +
+      " SET type='completed', " +
+      q('cabinetID') +
+      '=(SELECT ' +
+      field('cabinetID', 'bigint') +
+      ' FROM ' +
+      rows('pending') +
+      ' LIMIT 1), updated_at=CURRENT_TIMESTAMP WHERE deleted_at IS NULL AND rfid IN (' +
+      pendingIds +
+      ');'
+  );
+  const checkoutID = idFor('TakeAndReturnLog', 'field1', 'NEW.request_key');
+  addRows(
+    'TakeAndReturnLog',
+    'checkoutHeaders',
+    'operatorId openDoorTime closeDoorTime isTake isReturn takedNum returnNum cabinetID created_at field1',
+    {
+      operatorId: 'bigint',
+      openDoorTime: 'timestamp',
+      closeDoorTime: 'timestamp',
+      isTake: 'boolean',
+      isReturn: 'boolean',
+      takedNum: 'integer',
+      returnNum: 'integer',
+      cabinetID: 'bigint',
+      created_at: 'timestamp'
+    },
+    { field1: 'NEW.request_key' }
+  );
+  addRows(
+    'TakeAndReturnLogDetail',
+    'checkoutItems',
+    'rfid name code brand spec manufacturer unit batch type number operationRecordId expiryDate productionDate created_at',
+    nums,
+    { operationRecordId: checkoutID, created_at: 'CURRENT_TIMESTAMP' }
+  );
+  const aggregate = pg ? 'jsonb_object_agg' : mysql ? 'JSON_OBJECTAGG' : 'json_group_object';
+  sql.push(
+    'INSERT INTO pda_checkout_receipt (request_key,record_id,detail_ids,created_at,updated_at) ' +
+      'SELECT NEW.request_key,h.id,(SELECT ' +
+      aggregate +
+      '(d.rfid,d.id) FROM ' +
+      q('TakeAndReturnLogDetail') +
+      ' d WHERE d.' +
+      q('operationRecordId') +
+      '=h.id),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM ' +
+      q('TakeAndReturnLog') +
+      " h WHERE NEW.kind='checkout' AND h.field1=NEW.request_key;"
+  );
+  addRows(
+    'overtakeWarning',
+    'warnings',
+    'name code spec brand manufacturer unit rfid batch userName userID overtakeType takeReturnType cabinetID created_at',
+    { userID: 'bigint', cabinetID: 'bigint' },
+    { created_at: 'CURRENT_TIMESTAMP' }
+  );
+  const concat = (a, b) => (mysql ? 'CONCAT(' + a + ',' + b + ')' : a + ' || ' + b);
+  const detailID = (table, fk, head) =>
+    '(SELECT d.id FROM ' +
+    q(table) +
+    ' d WHERE d.' +
+    q(fk) +
+    '=' +
+    head +
+    ' AND d.rfid=' +
+    field('rfid') +
+    ')';
+  const source =
+    "CASE WHEN NEW.kind='checkout' THEN " +
+    concat(
+      "'take_and_return_detail&'",
+      detailID('TakeAndReturnLogDetail', 'operationRecordId', checkoutID)
+    ) +
+    " WHEN NEW.kind='inbound' THEN " +
+    concat(
+      "'inbound_and_return_detail&'",
+      detailID('inboundAndReturnDetail', 'inboundOutboundOrderID', inboundID)
+    ) +
+    ' ELSE ' +
+    field('log_source_id') +
+    ' END';
+  addRows(
+    'stock_movement',
+    'movements',
+    'rfid operation_type status_from status_to location_from_id location_to_id operator_id device_id log_source_id created_at updated_at',
+    {
+      location_from_id: 'bigint',
+      location_to_id: 'bigint',
+      operator_id: 'bigint'
+    },
+    Object.assign({ log_source_id: source }, stamp)
+  );
+  const name = 'pda_apply_operation_v1';
+  const event = ' AFTER INSERT ON pda_operation FOR EACH ROW ';
+  if (pg)
+    return [
+      'CREATE OR REPLACE FUNCTION ' +
+        name +
+        '() RETURNS trigger LANGUAGE plpgsql AS $pda$ BEGIN ' +
+        sql.join('\n') +
+        ' RETURN NEW; END; $pda$',
+      'CREATE TRIGGER ' + name + event + 'EXECUTE FUNCTION ' + name + '()'
+    ];
+  return ['CREATE TRIGGER ' + name + event + 'BEGIN ' + sql.join('\n') + ' END'];
+}
+
+function ensureInstalled() {
+  const driver = String(Process('utils.env.Get', 'YAO_DB_DRIVER'));
+  const db = /sqlite/i.test(driver)
+    ? 'sqlite'
+    : /mysql/i.test(driver)
+      ? 'mysql'
+      : /postgres/i.test(driver)
+        ? 'postgres'
+        : '';
+  if (!db) throw new Error('库存操作不支持此数据库类型');
+  const query = new Query('default');
+  const check =
+    db === 'sqlite'
+      ? "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='pda_operation' AND name='pda_apply_operation_v1'"
+      : db === 'mysql'
+        ? "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='pda_operation' AND trigger_name='pda_apply_operation_v1'"
+        : "SELECT tgname FROM pg_trigger WHERE tgrelid='pda_operation'::regclass AND tgname='pda_apply_operation_v1'";
+  const installed = () => query.Get({ sql: { stmt: check } }).length > 0;
+  if (installed()) return;
+  try {
+    triggerSQL(db).forEach((stmt) => query.Run({ sql: { stmt } }));
+  } catch (error) {
+    if (!installed()) throw error;
+  }
+}

@@ -14,6 +14,7 @@ type PreviewByBarcodePayload = {
 };
 
 type SubmitFromPdaPayload = {
+  request_id?: string;
   to_location_id?: string | number;
   rfid_list?: string[];
   reason?: string;
@@ -163,80 +164,11 @@ export function previewByBarcode(payload: PreviewByBarcodePayload) {
   }
 }
 
-/** 生成移库单号（TR 前缀 + 年月日时分秒） */
-function generateTransferOrderNo() {
-  const prefix = 'TR';
-  const now = new Date();
-  return prefix + now.toISOString().replace(/[-:T]/g, '').slice(0, 14);
-}
-
-function splitToChunks<T>(list: T[], chunkSize: number) {
-  const arr = Array.isArray(list) ? list : [];
-  const size = Math.max(1, Number(chunkSize) || 1);
-  const chunks: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    chunks.push(arr.slice(i, i + size));
-  }
-  return chunks;
-}
-
-function runWrite(fnPath: string, payload: any) {
-  return Process(fnPath, payload) as any;
-}
-
-/** 提交 PDA 移库：直接执行 */
 export function submitFromPda(payload: SubmitFromPdaPayload) {
-  try {
-    const rfids = Array.isArray(payload?.rfid_list) ? payload.rfid_list : [];
-    // 交互写入：直接写入，失败由上层重试
-    {
-    const MAX_TX_ITEMS = 200;
-    if (rfids.length <= MAX_TX_ITEMS) {
-      return runWrite(
-        'scripts.hv3.stock.transfer.TxSubmitFromPda',
-        payload
-      );
-    }
-
-    // 大批量移库：拆分短事务提交，避免长时间占用写锁
-    const chunks = splitToChunks(rfids, MAX_TX_ITEMS);
-    const allOrderNos: string[] = [];
-    let successCount = 0;
-
-    for (const chunk of chunks) {
-      const ret = runWrite(
-        'scripts.hv3.stock.transfer.TxSubmitFromPda',
-        { ...payload, rfid_list: chunk }
-      ) as any;
-
-      if (!ret || ret.status !== 200) {
-        return ret;
-      }
-
-      const data = ret?.data || {};
-      const ids = Array.isArray(data.transfer_order_ids) ? data.transfer_order_ids : [];
-      allOrderNos.push(...ids);
-      successCount += Number(data.success_count || 0) || 0;
-    }
-
-      return Process(
-        'scripts.return.Success',
-        {
-          transfer_order_ids: allOrderNos,
-          order_count: allOrderNos.length,
-          success_count: successCount
-        },
-        '移库执行完成'
-      );
-    }
-  } catch (e: any) {
-    log.Error('%v', 'submitFromPda 异常:' + e.message);
-    return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
-  }
+  return Process("scripts.hv3.stock.pda_operation.submit", "transfer", payload);
 }
 
-/** 事务内执行的实际移库逻辑 */
-export function TxSubmitFromPda(payload: SubmitFromPdaPayload) {
+export function prepareSubmission(payload: SubmitFromPdaPayload) {
   try {
     const { to_location_id, rfid_list, reason, operator_id, device_id } = payload || {};
 
@@ -248,27 +180,35 @@ export function TxSubmitFromPda(payload: SubmitFromPdaPayload) {
     }
 
     // 仅校验目标地点为启用中心库
-    const toLoc = assertCenterLocation(to_location_id);
+    const toLoc = Process('models.hv3.stock.locations.Get', {
+      select: ['id', 'type', 'is_active'],
+      wheres: [{ column: 'id', value: Number(to_location_id) }],
+      limit: 1
+    })[0];
+    if (!toLoc || toLoc.type !== 'center' || toLoc.is_active === false)
+      return { status: 400, message: '目标地点必须为启用的中心库', data: null };
 
     // 去重后的 RFID 列表
     const rfids = Array.from(
-      new Set(
-        (rfid_list || [])
-          .map(r => String(r || '').trim())
-          .filter(r => r.length > 0)
-      )
+      new Set((rfid_list || []).map((r) => String(r || '').trim()).filter((r) => r.length > 0))
     );
     if (rfids.length === 0) {
       return Process('scripts.return.Error', null, 400, 'rfid_list 中无有效 RFID');
     }
 
     // 批量查询库存（仅作为校验阶段，不在此处做任何写操作）
-    const inventoryRows = Process('models.hv3.stock.inventory.Get', {
-      wheres: [{ column: 'rfid', value: rfids, op: 'in' }],
-      limit: rfids.length
-    }) as any[];
+    const inventoryRows: any[] = [];
+    for (let offset = 0; offset < rfids.length; offset += 200) {
+      const chunk = rfids.slice(offset, offset + 200);
+      inventoryRows.push(
+        ...Process('models.hv3.stock.inventory.Get', {
+          wheres: [{ column: 'rfid', value: chunk, op: 'in' }],
+          limit: chunk.length
+        })
+      );
+    }
     const invMap: Record<string, any> = {};
-    inventoryRows.forEach(row => {
+    inventoryRows.forEach((row) => {
       if (row?.rfid) {
         invMap[String(row.rfid)] = row;
       }
@@ -277,8 +217,9 @@ export function TxSubmitFromPda(payload: SubmitFromPdaPayload) {
     // 先对整批耗材执行纯校验：任何一条不通过，则整批失败，不做任何写入
     const failedItems: { rfid: string; reason: string }[] = [];
     const validItems: any[] = [];
+    const activeCenters = new Map<number, boolean>();
 
-    rfids.forEach(rfid => {
+    rfids.forEach((rfid) => {
       const inv = invMap[rfid];
       if (!inv) {
         failedItems.push({ rfid, reason: '未找到对应库存记录' });
@@ -294,9 +235,18 @@ export function TxSubmitFromPda(payload: SubmitFromPdaPayload) {
         return;
       }
       // 校验源地点为启用中心库
-      try {
-        assertCenterLocation(fromId);
-      } catch (_) {
+      if (!activeCenters.has(fromId)) {
+        const source = Process('models.hv3.stock.locations.Get', {
+          select: ['id', 'type', 'is_active'],
+          wheres: [{ column: 'id', value: fromId }],
+          limit: 1
+        })[0];
+        activeCenters.set(
+          fromId,
+          !!source && source.type === 'center' && source.is_active !== false
+        );
+      }
+      if (!activeCenters.get(fromId)) {
         failedItems.push({ rfid, reason: '当前库存所在地点不是中心库，无法移库' });
         return;
       }
@@ -309,103 +259,69 @@ export function TxSubmitFromPda(payload: SubmitFromPdaPayload) {
     });
 
     if (failedItems.length > 0 || validItems.length === 0) {
-      return Process(
-        'scripts.return.Error',
-        failedItems,
-        400,
-        '部分耗材校验未通过，请修正后重试'
-      );
+      return {
+        status: 400,
+        message: failedItems.map((it) => it.rfid + '：' + it.reason).join('，'),
+        data: { failed: failedItems }
+      };
     }
 
-    // ===== 校验通过后，按源中心库分组，严格整批成功或整批失败 =====
-    const groups: Record<string, any[]> = {};
-    validItems.forEach(inv => {
-      const fromId = String(inv.current_location_id);
-      if (!groups[fromId]) {
-        groups[fromId] = [];
+    const changes: any = { updates: [], transferHeaders: [], transferItems: [], movements: [] };
+    const groups = new Map<string, string>();
+    validItems.forEach((inv) => {
+      const from = Number(inv.current_location_id);
+      const key = String(from);
+      if (!groups.has(key)) {
+        const orderNo = 'TR' + payload.request_id + '-' + groups.size;
+        groups.set(key, orderNo);
+        changes.transferHeaders.push({
+          orderNo,
+          from_location_id: from,
+          to_location_id: toLoc.id,
+          reason: reason || '',
+          source_type: 'pda_manual',
+          status: 'applied',
+          created_by: Number(operator_id) || null,
+          device_id: device_id || null
+        });
       }
-      groups[fromId].push(inv);
-    });
-
-    const orderNos: string[] = [];
-
-    Object.keys(groups).forEach(fromIdStr => {
-      const fromIdNum = Number(fromIdStr);
-      const fromLoc = assertCenterLocation(fromIdNum);
-      const orderNo = generateTransferOrderNo();
-      const header = {
-        orderNo,
-        from_location_id: fromLoc.id,
-        to_location_id: toLoc.id,
-        reason: reason || '',
-        source_type: 'pda_manual',
-        status: 'applied',
-        created_by: operator_id != null ? Number(operator_id) || null : null,
-        device_id: device_id || null
-      };
-      const created = Process('models.hv3.stock.transfer_order.Create', header) as any;
-      const transferOrderId =
-        created && typeof created === 'object' && created.id != null ? created.id : created;
-
-      groups[fromIdStr].forEach(inv => {
-        const fromId = inv.current_location_id;
-        const toId = toLoc.id;
-
-        // 更新库存 current_location_id（任何异常抛出，由外层事务整体回滚）
-        Process('models.hv3.stock.inventory.Update', inv.id, {
-          current_location_id: toId
-        });
-
-        // 写移库明细
-        Process('models.hv3.stock.transfer_order_item.Create', {
-          transfer_order_id: transferOrderId,
-          dictionaryID: inv.dictionaryID || null,
-          code: inv.code || '',
-          rfid: inv.rfid,
-          name: inv.name || '',
-          spec: inv.spec || '',
-          batch: inv.batch || '',
-          manufacturer: inv.manufacturer || '',
-          brand: inv.brand || '',
-          unit: inv.unit || '',
-          productionDate: inv.productionDate || '',
-          expiryDate: inv.expiryDate || ''
-        });
-
-        // 写库存 movement：Transfer
-        const logSourceId = `transfer_pda&${orderNo}&${inv.rfid}`;
-        const existed = Process('models.hv3.stock.stock_movement.Get', {
-          wheres: [{ column: 'log_source_id', value: logSourceId }],
-          limit: 1
-        })[0];
-        if (!existed) {
-          Process('models.hv3.stock.stock_movement.Create', {
-            rfid: inv.rfid,
-            operation_type: 'Transfer',
-            status_from: inv.status,
-            status_to: inv.status,
-            location_from_id: fromId != null ? Number(fromId) : null,
-            location_to_id: Number(toId),
-            operator_id: operator_id != null ? Number(operator_id) || null : null,
-            device_id: device_id || null,
-            log_source_id: logSourceId
-          });
-        }
+      const orderNo = groups.get(key);
+      changes.updates.push({
+        id: inv.id,
+        rfid: inv.rfid,
+        oldStatus: inv.status,
+        oldLocation: from,
+        status: inv.status,
+        location: toLoc.id,
+        room: inv.operatingRoomID
       });
-
-      orderNos.push(orderNo);
+      changes.transferItems.push({ ...inv, orderNo });
+      changes.movements.push({
+        rfid: inv.rfid,
+        operation_type: 'Transfer',
+        status_from: inv.status,
+        status_to: inv.status,
+        location_from_id: from,
+        location_to_id: toLoc.id,
+        operator_id: Number(operator_id) || null,
+        device_id: device_id || null,
+        log_source_id: 'transfer_pda&' + orderNo + '&' + inv.rfid
+      });
     });
-
-    const result = {
-      transfer_order_ids: orderNos,
-      order_count: orderNos.length,
-      success_count: validItems.length
+    return {
+      changes,
+      receipt: {
+        status: 200,
+        message: '移库执行完成',
+        data: {
+          transfer_order_ids: Array.from(groups.values()),
+          order_count: groups.size,
+          success_count: validItems.length
+        }
+      }
     };
-
-    return Process('scripts.return.Success', result, '移库执行完成');
-  } catch (e: any) {
-    log.Error('%v', 'TxSubmitFromPda 异常:' + e.message);
-    throw e;
+  } catch (error: any) {
+    return { status: 500, message: error.message, data: null };
   }
 }
 

@@ -1,0 +1,36 @@
+{
+  "name": "取用归还回执编号",
+  "table": {
+    "name": "pda_checkout_receipt"
+  },
+  "columns": [
+    {
+      "name": "id",
+      "type": "id",
+      "label": "编号"
+    },
+    {
+      "name": "request_key",
+      "type": "string",
+      "length": 64,
+      "unique": true,
+      "nullable": false,
+      "label": "提交编号"
+    },
+    {
+      "name": "record_id",
+      "type": "bigInteger",
+      "nullable": false,
+      "label": "操作记录编号"
+    },
+    {
+      "name": "detail_ids",
+      "type": "json",
+      "nullable": false,
+      "label": "各标签的明细编号"
+    }
+  ],
+  "option": {
+    "timestamps": true
+  }
+}

@@ -64,7 +64,7 @@
             "label": "创建时间",
             "name": "created_at",
             "type": "timestamp",
-            "default": ""
+            "default_raw": "CURRENT_TIMESTAMP"
         },
         {
             "label": "关联手术ID",
@@ -78,6 +78,7 @@
             "label":"备用字段1",
             "name":"field1",
             "type":"string",
+            "index": true,
             "nullable":true,
             "comment":"备用字段1",
             "default":""

@@ -12,6 +12,9 @@
   "code_refs": [
     {
       "file": "scripts/hv3/stock/inventory_task.js"
+    },
+    {
+      "file": "scripts/hv3/stock/inventory_scan.js"
     }
   ],
   "flows": [
@@ -72,6 +75,14 @@
     }
   ],
   "rules": [
+    {
+      "id": "rule_inventory_scan_commit",
+      "name": "盘点批次确认",
+      "description": "同一任务的批次依次写入。重复标签按任务创建时的快照判定盘盈，批次、标签明细和任务统计一起提交，任一步失败就回滚。",
+      "condition": "任务正在执行且标签列表有效",
+      "effect": "返回任务号、批次号和本次已确认的标签",
+      "code_ref": {"file": "scripts/hv3/stock/inventory_scan.js"}
+    },
     {
       "id": "rule_single_task",
       "name": "单任务限制规则",

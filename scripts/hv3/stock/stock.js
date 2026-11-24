@@ -1485,101 +1485,39 @@ function formatStockItemByScanWithCache(item, takeRecordMap, userInfoMap) {
 //按用户权限处理越权
 
 function handleOverTakeByUserPermission(params) {
-  // 需要获取取用单数据,
-  //逻辑：从待上架单中获取rfid耗材记录，某个字段中保存特权用户数组，如果用户id在数组中，就可以取用，
-  // 不在数组中的就是越单处理，如果这个值是null或空时按任何人都可以取用处理，这里就可以跳过
-  console.log(
-    "用户权限限制：byOutboundOrder，按待上架单中的权限设计进行越单处理"
-  );
-  log.Info("用户权限限制：byOutboundOrder，按待上架单中的权限设计进行越单处理");
-  const {
-    timestamp,
-    userID,
-    userName,
-    cabinetID,
-    takeList = [],
-    returnList = [],
-  } = params;
-  let overTakeObj = [];
-
-  // 【性能优化】批量查询所有RFID的权限信息，替代逐条SQL查询
-  const allRfids = [
-    ...takeList.map(item => item.rfid),
-    ...returnList.map(item => item.rfid)
-  ].filter(rfid => rfid != null);
-
-  let permissionMap = new Map();
-  if (allRfids.length > 0) {
-    const query = new Query("default");
-    const rfidPlaceholders = allRfids.map(() => '?').join(',');
-    const permissions = query.Get({
-      sql: {
-        stmt: `SELECT rfid, consumePermission FROM pendingInboundOrder WHERE rfid IN (${rfidPlaceholders})`,
-        args: allRfids,
-      },
-    }) || [];
-    permissions.forEach(p => {
-      if (p.rfid) permissionMap.set(p.rfid, p.consumePermission);
-    });
+  const { userID, userName, cabinetID, takeList = [], returnList = [] } = params;
+  const rfids = Array.from(new Set([...takeList, ...returnList].map(item => item.rfid)));
+  const allowedUsers = new Map();
+  for (let i = 0; i < rfids.length; i += 200) {
+    const batch = rfids.slice(i, i + 200);
+    const query = {
+      select: ["id", "rfid", "consumePermission"],
+      wheres: [{ column: "rfid", value: batch, op: "in" }],
+      orders: [{ column: "id", option: "desc" }]
+    };
+    for (let page = 1; ; page++) {
+      const rows = Process("models.hv3.stock.pending_inbound_order.Paginate", query, page, 200).data;
+      for (const row of rows) {
+        if (allowedUsers.has(row.rfid)) continue;
+        // 最新待上架单定义取用权限。历史数据还包含用逗号分隔的用户编号。
+        const raw = row.consumePermission;
+        const ids = Array.isArray(raw) ? raw : String(raw == null ? "" : raw).split(",");
+        allowedUsers.set(row.rfid, ids.map(id => String(id).trim()).filter(Boolean));
+      }
+      if (rows.length < 200) break;
+    }
   }
-
-  // 处理取用列表
-  takeList.forEach((item) => {
-    const consumePermission = permissionMap.get(item.rfid);
-    if (consumePermission) {
-      const privilegeUserID = [...consumePermission];
-      console.log(
-        "Array.isArray(privilegeUserID)",
-        Array.isArray(privilegeUserID)
-      );
-      if (
-        privilegeUserID &&
-        Array.isArray(privilegeUserID) &&
-        !privilegeUserID.includes(Number(userID))
-      ) {
-        //添加越单记录
-        overTakeObj.push({
-          ...item,
-          overtakeType: "taksOverCabinet",
-          takeReturnType: "take",
-          cabinetID,
-          userID,
-          userName,
-          id: null,
-          created_at: timestamp,
-        });
+  const warnings = [];
+  for (const [type, items] of [["take", takeList], ["return", returnList]]) {
+    for (const item of items) {
+      const allowed = allowedUsers.get(item.rfid);
+      if (allowed && allowed.length && !allowed.includes(String(userID))) {
+        warnings.push({ ...item, overtakeType: "taksOverCabinet", takeReturnType: type,
+          cabinetID, userID, userName, created_at: params.timestamp });
       }
     }
-  });
-
-  // 处理归还列表
-  returnList.forEach((item) => {
-    const consumePermission = permissionMap.get(item.rfid);
-    if (consumePermission) {
-      const privilegeUserID = [...consumePermission];
-      console.log("privilegeUserID", privilegeUserID);
-      if (
-        privilegeUserID &&
-        Array.isArray(privilegeUserID) &&
-        !privilegeUserID.includes(Number(userID))
-      ) {
-        overTakeObj.push({
-          ...item,
-          overtakeType: "taksOverCabinet",
-          takeReturnType: "return",
-          cabinetID,
-          userID,
-          userName,
-          id: null,
-          created_at: timestamp,
-        });
-      }
-    }
-  });
-
-  console.log("用户越单记录处理完毕：" + JSON.stringify(overTakeObj));
-  Process("scripts.hv3.warning.overtake.addOvertakeLog", overTakeObj);
-  log.Info("用户越单记录处理完毕：" + JSON.stringify(overTakeObj));
+  }
+  return warnings;
 }
 
 //按指定货柜处理越权
@@ -1628,8 +1566,7 @@ function handleOverTakeBySpecifyCabinet(params) {
     }));
     const OverTakeObj = [...obj1, ...obj2];
     console.log("越权操作记录为：" + JSON.stringify(OverTakeObj));
-    Process("scripts.hv3.warning.overtake.addOvertakeLog", OverTakeObj);
-    log.Info("用户越柜记录处理完毕：" + JSON.stringify(OverTakeObj));
+    return OverTakeObj;
     console.log("用户越柜记录处理完毕：" + JSON.stringify(OverTakeObj));
   }
 }
@@ -1640,118 +1577,107 @@ function handleOverTakeBySpecifyCabinet(params) {
    * @param {*} params 
    * @returns 
    */
-  function createTakeAndReturnLog(params) {
-    try {
-      const {
-        userID,
-        openDoorTime,
-        closeDoorTime,
-        cabinetID,
-        operationroomId,
-        from_location_id,
-        to_location_id,
-        takeList = [],
-        returnList = [],
-      } = params;
+function createTakeAndReturnLog(params) {
+  return Process("scripts.hv3.stock.pda_operation.submit", "checkout", params);
+}
 
-      if (!userID || !cabinetID || !openDoorTime || !closeDoorTime) {
-        throw new Error("缺少必要参数: 用户ID/货柜ID/开关门时间");
-      }
-      if (!Array.isArray(takeList) || !Array.isArray(returnList)) {
-        throw new Error("takeList 和 returnList 必须是数组");
-      }
+function prepareCheckout(params) {
+  try {
+    const {
+      userID,
+      openDoorTime,
+      closeDoorTime,
+      cabinetID,
+      operationroomId,
+      from_location_id,
+      to_location_id,
+      takeList = [],
+      returnList = []
+    } = params;
 
-      const hasTake = Array.isArray(takeList) && takeList.length > 0;
-      const hasReturn = Array.isArray(returnList) && returnList.length > 0;
-      const hasDetails = hasTake || hasReturn;
-      if (!hasDetails) {
-        return Process("scripts.return.Success", {}, "无操作记录");
-      }
-
-      // 取用场景：目标地点由前端在整单级别通过顶层 to_location_id 明确传入，
-      // 后端不再依赖明细级 to_location_id 或任何默认兜底逻辑。
-      let takeToLocationId = null;
-      if (hasTake) {
-        const num = Number(to_location_id);
-        if (!Number.isFinite(num) || num <= 0) {
-          throw new Error("取用场景必须提供合法的 to_location_id（整单目标地点）");
-        }
-        takeToLocationId = num;
-      }
-
-      // 判断 closeDoorTime 和 openDoorTime 是否是 dateTime 格式
-      if (!isValidDateTime(openDoorTime) || !isValidDateTime(closeDoorTime)) {
-        throw new Error("开关门时间格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式");
-      }
-
-      // 交互写入：直接写入，失败由上层重试
-      {
-    console.log("获取用户信息并验证权限");
-    // 获取用户信息并验证权限
-    const user = Process("models.admin.user.Get", {
-      wheres: [{ column: "id", value: userID }],
-      withs: {
-        dept: { select: ["name"] },
-      },
-    })[0];
-    if (!user) throw new Error("用户不存在");
-    const userName = user.name;
-    const deptName = user.dept?.name || "";
-    let cabinetCode = "";
-    if (cabinetID) {
-      const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
-        wheres: [{ column: "id", value: cabinetID }],
-      })[0];
-      if (cabinet) {
-        cabinetCode = cabinet.macAddress || "";
-      }
+    if (!userID || !cabinetID || !openDoorTime || !closeDoorTime) {
+      return { status: 400, message: '缺少必要参数: 用户ID/货柜ID/开关门时间', data: null };
     }
+    if (!Array.isArray(takeList) || !Array.isArray(returnList)) {
+      return { status: 400, message: 'takeList 和 returnList 必须是数组', data: null };
+    }
+
+    if (
+      [...takeList, ...returnList].some(
+        (item) => !item || typeof item.rfid !== 'string' || !item.rfid.trim()
+      )
+    ) {
+      return { status: 400, message: '耗材明细缺少有效标签', data: null };
+    }
+    const hasTake = Array.isArray(takeList) && takeList.length > 0;
+    const hasReturn = Array.isArray(returnList) && returnList.length > 0;
+    const hasDetails = hasTake || hasReturn;
+    if (!hasDetails) {
+      return Process('scripts.return.Success', {}, '无操作记录');
+    }
+
+    // 取用场景：目标地点由前端在整单级别通过顶层 to_location_id 明确传入，
+    // 后端不再依赖明细级 to_location_id 或任何默认兜底逻辑。
+    let takeToLocationId = null;
+    if (hasTake) {
+      const num = Number(to_location_id);
+      if (!Number.isFinite(num) || num <= 0) {
+        return {
+          status: 400,
+          message: '取用场景必须提供合法的 to_location_id（整单目标地点）',
+          data: null
+        };
+      }
+      takeToLocationId = num;
+    }
+
+    // 判断 closeDoorTime 和 openDoorTime 是否是 dateTime 格式
+    if (!isValidDateTime(openDoorTime) || !isValidDateTime(closeDoorTime)) {
+      return {
+        status: 400,
+        message: '开关门时间格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式',
+        data: null
+      };
+    }
+
+    // 获取用户信息并验证权限
+    const user = Process('models.admin.user.Get', {
+      wheres: [{ column: 'id', value: userID }],
+      withs: {
+        dept: { select: ['name'] }
+      }
+    })[0];
+    if (!user) return { status: 400, message: '用户不存在', data: null };
+    const userName = user.name;
+    const deptName = user.dept?.name || '';
+    let warnings = [];
+
     const specifyCabinetID = user.specifyCabinetID;
     // 权限验证逻辑优化 - 统一使用服务器时间
-    const serverTimestamp = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    if (user.dictionaryManagementPermission === "specifyCabinet") {
+    const serverTimestamp = Process('scripts.hv3.utils.time.testCurrentTimeInTimezone');
+    if (user.dictionaryManagementPermission === 'specifyCabinet') {
       //指定货柜
-      handleOverTakeBySpecifyCabinet({
+      warnings = handleOverTakeBySpecifyCabinet({
         timestamp: serverTimestamp,
         userID,
         userName,
         specifyCabinetID,
         cabinetID,
         takeList,
-        returnList,
+        returnList
       });
-    } else if (user.dictionaryManagementPermission === "byOutboundOrder") {
+    } else if (user.dictionaryManagementPermission === 'byOutboundOrder') {
       //按待上架单中的权限设计进行越单处理
-      handleOverTakeByUserPermission({
+      warnings = handleOverTakeByUserPermission({
         timestamp: serverTimestamp,
         userID,
         userName,
         cabinetID,
         takeList,
-        returnList,
+        returnList
       });
     }
-    //保存到取用归还记录表中
-    console.log("保存到取用归还记录表中");
-    // 参数预处理
-    const sanitizedParams = {
-      operatorId: userID,
-      cabinetID: Number(cabinetID),
-      openDoorTime: openDoorTime,
-      closeDoorTime: closeDoorTime,
-      operatingRoomID: operationroomId,
-      timestamp: serverTimestamp,
-      takeList: takeList.map((item) => ({
-        ...item,
-        cabinetID: Number(cabinetID),
-      })),
-      returnList: returnList.map((item) => ({
-        ...item,
-        cabinetID: Number(cabinetID),
-      }))
-    };
-
-    // 预取各RFID当前状态与来源位置（用于 movement 的 status_from/location_from_id）
+    const stockByRfid = new Map();
     const beforeStatusMap = new Map();
     const fromLocationMap = new Map();
     const currentLocationMap = new Map();
@@ -1767,68 +1693,68 @@ function handleOverTakeBySpecifyCabinet(params) {
       }
     });
 
-    try {
-      const rfidsAll = [...new Set([
-        ...takeList.map(it => it.rfid).filter(Boolean),
-        ...returnList.map(it => it.rfid).filter(Boolean)
-      ])];
-      if (rfidsAll.length > 0) {
-        const invsBefore = Process('models.hv3.stock.inventory.Get', {
-          wheres: [{ column: 'rfid', value: rfidsAll, op: 'in' }]
-        }) || [];
-        invsBefore.forEach(inv => {
-          const rfid = String(inv.rfid || "");
-          if (!rfid) return;
-          beforeStatusMap.set(rfid, inv.status || null);
-          const loc =
-            inv.current_location_id ??
-            inv.operatingRoomID ??
-            inv.cabinetID ??
-            null;
-          fromLocationMap.set(rfid, loc);
-          if (inv.current_location_id != null) {
-            currentLocationMap.set(rfid, String(inv.current_location_id));
-          }
-        });
-
-        // 并发校验：仅针对归还明细，比较预期当前位置与实时库存当前位置
-        const conflictRfids = [];
-        expectedLocationMap.forEach((expected, rfid) => {
-          if (!currentLocationMap.has(rfid)) return;
-          const current = currentLocationMap.get(rfid);
-          if (String(expected) !== String(current)) {
-            conflictRfids.push(rfid);
-          }
-        });
-        if (conflictRfids.length > 0) {
-          // 返回409，前端可根据 data.rfids 做友好提示
-          return Process("scripts.return.RError", { rfids: conflictRfids }, 409, "位置不一致");
-        }
+    const rfidsAll = [
+      ...new Set([
+        ...takeList.map((it) => it.rfid).filter(Boolean),
+        ...returnList.map((it) => it.rfid).filter(Boolean)
+      ])
+    ];
+    if (rfidsAll.length > 0) {
+      const invsBefore = [];
+      for (let i = 0; i < rfidsAll.length; i += 200) {
+        const batch = rfidsAll.slice(i, i + 200);
+        invsBefore.push(
+          ...Process('models.hv3.stock.inventory.Get', {
+            wheres: [{ column: 'rfid', value: batch, op: 'in' }],
+            limit: batch.length
+          })
+        );
       }
-    } catch (e) {
-      log.Error('%v', '预取库存状态/位置失败(不影响后续):' + e.message);
+      invsBefore.forEach((inv) => {
+        const rfid = String(inv.rfid || '');
+        stockByRfid.set(rfid, inv);
+        if (!rfid) return;
+        beforeStatusMap.set(rfid, inv.status || null);
+        const loc = inv.current_location_id ?? inv.operatingRoomID ?? inv.cabinetID ?? null;
+        fromLocationMap.set(rfid, loc);
+        if (inv.current_location_id != null) {
+          currentLocationMap.set(rfid, String(inv.current_location_id));
+        }
+      });
+
+      // 并发校验：仅针对归还明细，比较预期当前位置与实时库存当前位置
+      const conflictRfids = [];
+      expectedLocationMap.forEach((expected, rfid) => {
+        if (!currentLocationMap.has(rfid)) return;
+        const current = currentLocationMap.get(rfid);
+        if (String(expected) !== String(current)) {
+          conflictRfids.push(rfid);
+        }
+      });
+      if (conflictRfids.length > 0) {
+        // 返回409，前端可根据 data.rfids 做友好提示
+        return Process('scripts.return.RError', { rfids: conflictRfids }, 409, '位置不一致');
+      }
     }
 
     // 为归还明细预计算“推荐归还地点”：最近一条 Take movement 的 location_from_id
     const suggestedReturnMap = new Map();
-    try {
-      const movementList = Process("models.hv3.stock.stock_movement.Get", {
-        select: ["rfid", "location_from_id", "id", "operation_type"],
-        wheres: [
-          { column: "rfid", value: [...beforeStatusMap.keys()], op: "in" },
-          { column: "operation_type", value: "Take" }
-        ],
-        orders: [{ column: "id", option: "desc" }]
-      }) || [];
-      movementList.forEach(m => {
-        const r = String(m.rfid || "");
-        if (!r) return;
-        if (suggestedReturnMap.has(r)) return; // 保留最新一条
-        if (m.location_from_id == null) return;
-        suggestedReturnMap.set(r, m.location_from_id);
-      });
-    } catch (e) {
-      log.Error("%v", "查询推荐归还地点失败(不影响主流程):" + e.message);
+    const returns = returnList.map((item) => item.rfid);
+    if (returns.length) {
+      const query = new Query('default');
+      const pg = /postgres/i.test(String(Process('utils.env.Get', 'YAO_DB_DRIVER')));
+      for (let i = 0; i < returns.length; i += 200) {
+        const batch = returns.slice(i, i + 200);
+        const marks = batch.map((_, n) => (pg ? '$' + (n + 1) : '?')).join(',');
+        const stmt =
+          'SELECT m.rfid,m.location_from_id FROM stock_movement m JOIN ' +
+          "(SELECT rfid,MAX(id) AS id FROM stock_movement WHERE operation_type='Take' " +
+          'AND location_from_id IS NOT NULL AND rfid IN (' +
+          marks +
+          ') GROUP BY rfid) latest ON m.id=latest.id';
+        for (const row of query.Get({ sql: { stmt, args: batch } }))
+          suggestedReturnMap.set(row.rfid, row.location_from_id);
+      }
     }
 
     // 构建明细级上下文（统一处理取用与归还）
@@ -1846,15 +1772,15 @@ function handleOverTakeBySpecifyCabinet(params) {
       }
       detailContexts.push({
         rfid,
-        type: "take",
+        type: 'take',
         statusBefore: beforeStatusMap.get(rfid) || null,
         fromLocationId: fromLoc,
         toLocationId: toLoc,
-        raw: item,
+        raw: item
       });
     });
 
-    returnList.forEach((item) => {
+    for (const item of returnList) {
       const rfid = item.rfid;
       if (!rfid) {
         return;
@@ -1872,153 +1798,121 @@ function handleOverTakeBySpecifyCabinet(params) {
       if (!Number.isFinite(toLoc) || toLoc <= 0) {
         if (fromLoc != null && Number.isFinite(Number(fromLoc)) && Number(fromLoc) > 0) {
           toLoc = Number(fromLoc);
-          log.Info("%v", "归还明细使用 fallback 位置: rfid=" + rfid + ", toLoc=" + toLoc);
+          log.Info('%v', '归还明细使用 fallback 位置: rfid=' + rfid + ', toLoc=' + toLoc);
         }
       }
 
       if (!Number.isFinite(toLoc) || toLoc <= 0) {
-        throw new Error(`归还明细目标地点非法: rfid=${rfid}`);
+        return { status: 409, message: '无法确定归还地点：' + rfid, data: null };
       }
       detailContexts.push({
         rfid,
-        type: "return",
+        type: 'return',
         statusBefore: beforeStatusMap.get(rfid) || null,
         fromLocationId: fromLoc,
         toLocationId: toLoc,
-        raw: item,
+        raw: item
       });
+    }
+
+    const changes = {
+      updates: [],
+      checkoutHeaders: [],
+      checkoutItems: [],
+      movements: [],
+      warnings: (warnings || []).map((w) => ({
+        ...w,
+        name: w.name || '',
+        code: w.code || '',
+        brand: w.brand || '',
+        spec: w.spec || '',
+        manufacturer: w.manufacturer || '',
+        batch: w.batch || ''
+      }))
+    };
+    const seen = new Set();
+    for (const item of detailContexts) {
+      const stock = stockByRfid.get(item.rfid);
+      const take = item.type === 'take';
+      if (
+        !stock ||
+        seen.has(item.rfid) ||
+        (take ? stock.status !== 'inStock' : !['taken', 'usedReturn'].includes(stock.status))
+      ) {
+        return { status: 409, message: '库存状态已变化或标签重复：' + item.rfid, data: null };
+      }
+      if (
+        from_location_id != null &&
+        String(stock.current_location_id) !== String(from_location_id)
+      ) {
+        return { status: 409, message: '库存位置已变化：' + item.rfid, data: null };
+      }
+      seen.add(item.rfid);
+      const targetStatus = take ? 'taken' : 'inStock';
+      changes.updates.push({
+        id: stock.id,
+        rfid: item.rfid,
+        oldStatus: stock.status,
+        oldLocation: stock.current_location_id,
+        status: targetStatus,
+        location: item.toLocationId,
+        room: Number(operationroomId) || null
+      });
+      changes.checkoutItems.push({
+        ...item.raw,
+        name: item.raw.name || '',
+        code: item.raw.code || '',
+        brand: item.raw.brand || '',
+        spec: item.raw.spec || '',
+        manufacturer: item.raw.manufacturer || '',
+        batch: item.raw.batch || '',
+        type: item.type,
+        number: 1,
+        productionDate: item.raw.productionDate || null,
+        expiryDate: item.raw.expiryDate || null
+      });
+      changes.movements.push({
+        rfid: item.rfid,
+        operation_type: take ? 'Take' : 'ReturnUnused',
+        status_from: stock.status,
+        status_to: targetStatus,
+        location_from_id: item.fromLocationId,
+        location_to_id: item.toLocationId,
+        operator_id: Number(userID)
+      });
+    }
+    changes.checkoutHeaders.push({
+      operatorId: Number(userID),
+      openDoorTime,
+      closeDoorTime,
+      isTake: hasTake ? 1 : 0,
+      isReturn: hasReturn ? 1 : 0,
+      takedNum: takeList.length,
+      returnNum: returnList.length,
+      cabinetID: Number(cabinetID),
+      created_at: serverTimestamp
     });
-
-    // 明细级更新库存位置：按 type/目标地点分组批量更新
-    try {
-      const groupedByTo = {};
-      detailContexts.forEach((ctx) => {
-        if (!Number.isFinite(ctx.toLocationId) || ctx.toLocationId <= 0) {
-          return;
-        }
-        const key = `${ctx.type}@${ctx.toLocationId}`;
-        if (!groupedByTo[key]) {
-          groupedByTo[key] = { toLocationId: ctx.toLocationId, rfids: [] };
-        }
-        groupedByTo[key].rfids.push(ctx.rfid);
-      });
-
-      Object.values(groupedByTo).forEach((group) => {
-        const rfids = group.rfids.filter(Boolean);
-        if (rfids.length === 0) return;
-        Process(
-          'models.hv3.stock.inventory.updatewhere',
-          { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] },
-          { current_location_id: Number(group.toLocationId) }
-        );
-      });
-    } catch (e) {
-      log.Error('%v', '更新库存位置失败(不影响后续):' + e.message);
-    }
-    // 调用操作记录服务（先落“取用/归还”日志以便拿到 detailId）
-    const _ret = Process(
-      "scripts.hv3.log.operation.addTakeAndReturnLog",
-      sanitizedParams
-    );
-    const _map = (_ret && _ret.data && _ret.data.detailIdsByRfid) ? _ret.data.detailIdsByRfid : {};
-
-    // 【性能优化】依据日志明细ID写 movement - 批量查重和批量插入
-    try {
-      // 1. 收集所有需要写入的 log_source_id
-      const logSourceIds = [];
-      const movementDataList = [];
-
-      detailContexts.forEach((ctx) => {
-        const rfid = ctx.rfid;
-        if (!rfid) return;
-
-        const detailId = _map?.[rfid];
-        const _src = detailId ? `take_and_return_detail&${detailId}` : null;
-
-        const prev =
-          ctx.statusBefore ||
-          (ctx.type === "take" ? "inStock" : "taken");
-        const opType = ctx.type === "take" ? "Take" : "ReturnUnused";
-        const statusTo = ctx.type === "take" ? "taken" : "inStock";
-        const fromId =
-          ctx.fromLocationId != null && Number.isFinite(Number(ctx.fromLocationId))
-            ? Number(ctx.fromLocationId)
-            : null;
-        const toId =
-          ctx.toLocationId != null && Number.isFinite(Number(ctx.toLocationId))
-            ? Number(ctx.toLocationId)
-            : null;
-
-        if (_src) {
-          logSourceIds.push(_src);
-        }
-
-        movementDataList.push({
-          rfid,
-          operation_type: opType,
-          status_from: prev,
-          status_to: statusTo,
-          location_from_id: fromId,
-          location_to_id: toId,
-          operator_id: Number(userID) || null,
-          device_id: null,
-          log_source_id: _src
-        });
-      });
-
-      // 2. 批量查重（一次性获取所有已存在的 log_source_id）
-      let existingLogSourceIds = new Set();
-      if (logSourceIds.length > 0) {
-        let IN_BATCH_SIZE = 50000;
-        try {
-          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-        } catch (e) { IN_BATCH_SIZE = 900; }
-        const existingMovements = [];
-        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
-          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
-          const part = Process('models.hv3.stock.stock_movement.Get', {
-            select: ['log_source_id'],
-            wheres: [{ column: 'log_source_id', value: chunk, op: 'in' }]
-          }) || [];
-          part.forEach((m) => existingMovements.push(m));
-        }
-        existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
+    return {
+      changes,
+      receipt: {
+        status: 200,
+        message: '操作记录创建成功',
+        data: { takeCount: takeList.length, returnCount: returnList.length }
       }
-
-      // 3. 过滤掉已存在的，批量插入新的 movement
-      const newMovements = movementDataList.filter(m =>
-        !m.log_source_id || !existingLogSourceIds.has(m.log_source_id)
-      );
-      if (newMovements.length > 0) {
-        const { columns, values } = Process('utils.arr.split', newMovements);
-        let BATCH_SIZE = 1800;
-        try {
-          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', columns.length, BATCH_SIZE);
-        } catch (e) { }
-        for (let i = 0; i < values.length; i += BATCH_SIZE) {
-          const chunk = values.slice(i, i + BATCH_SIZE);
-          Process('models.hv3.stock.stock_movement.Insert', columns, chunk);
-        }
-      }
-    } catch (e) {
-      log.Error('%v', '取用/归还 movement 写入失败:' + e.message);
-    }
-
-        return _ret;
-      }
+    };
   } catch (e) {
     log.Error(
-      "操作记录创建失败 | 用户:%s 货柜:%s | 错误:%s",
+      '操作记录创建失败 | 用户:%s 货柜:%s | 错误:%s',
       params.userID,
       params.cabinetID,
       e.message
     );
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+    return Process('scripts.return.Error', null, 500, `异常:${e.message}`);
   }
 }
 
-
 // 新增日期时间格式验证函数
+
 function isValidDateTime(dateTime) {
   const dateTimeRegex = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
   return dateTimeRegex.test(dateTime);

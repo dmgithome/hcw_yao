@@ -1153,276 +1153,37 @@ function getTaskDetail(
  */
 function submitScanBatch(payload) {
   try {
-    const {
-      taskId,
-      rfidList,
-      deviceId,
-      deviceName,
-      userId,
-      userName,
-    } = payload || {};
-
-    if (!taskId) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        400,
-        "taskId 不能为空"
-      );
+    const { taskId, rfidList, deviceId, deviceName, userId, userName } = payload || {};
+    if (!taskId || !Array.isArray(rfidList) || !rfidList.length ||
+        rfidList.some(code => typeof code !== "string" || !code.trim() || code.trim().length > 255)) {
+      return Process("scripts.return.Error", null, 400, "任务号或扫描标签无效");
     }
+    const codes = Array.from(new Set(rfidList.map(code => code.trim())));
+    const table = "models.hv3.stock.inventory_task.Get";
+    const where = { wheres: [{ column: "taskId", value: taskId }], limit: 1 };
+    const task = Process(table, where)[0];
+    if (!task) return Process("scripts.return.Error", null, 404, "盘点任务不存在");
+    if (task.status !== "running") return Process("scripts.return.Error", null, 400, "任务未在执行中");
 
-    // 采集到的唯一码列表（RFID 或扫码的唯一标识，统一按 rfidList 处理）
-    const codes = Array.isArray(rfidList)
-      ? Array.from(new Set(rfidList.filter((v) => !!v)))
-      : [];
-    if (codes.length === 0) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        400,
-        "rfidList 不能为空"
-      );
-    }
-
-    // 读取任务并校验状态
-    const tasks =
-      Process("models.hv3.stock.inventory_task.Get", {
-        wheres: [{ column: "taskId", value: taskId }],
-        limit: 1,
-      }) || [];
-    if (!tasks || tasks.length === 0) {
-      return Process(
-        "scripts.return.Error",
-        null,
-        404,
-        "盘点任务不存在"
-      );
-    }
-    const task = tasks[0];
-    if (task.status !== "running") {
-      return Process(
-        "scripts.return.Error",
-        null,
-        400,
-        `当前任务状态为 ${task.status}，不允许提交扫描批次`
-      );
-    }
-
-    const now = Process(
-      "scripts.hv3.utils.time.testCurrentTimeInTimezone"
-    );
-
-    // 写入批次记录
-    try {
-      Process("models.hv3.stock.inventory_scan_batch.Create", {
-        taskId,
-        deviceId: deviceId || "",
-        deviceName: deviceName || "",
-        userId: userId || null,
-        userName: userName || "",
-        rfidList: codes,
-        submittedAt: now,
-        created_at: now,
-        updated_at: now,
-      });
-    } catch (e) {
-      log.Error("%v", "写入盘点扫描批次失败:" + e.message);
-    }
-
-    // 批量查找已存在的明细（按 rfid）
-    let detailMap = {};
-    if (codes.length > 0) {
-      const inBatchSize = getSafeInBatchSize();
-      const codeChunks = splitToChunks(codes, inBatchSize);
-      codeChunks.forEach((chunk) => {
-        const details =
-          Process("models.hv3.stock.inventory_task_detail.Get", {
-            wheres: [
-              { column: "taskId", value: taskId },
-              { column: "rfid", value: chunk, op: "in" },
-            ],
-            limit: chunk.length,
-          }) || [];
-        details.forEach((d) => {
-          if (d.rfid) detailMap[d.rfid] = d;
-        });
-      });
-    }
-
-    // 处理已在快照中的 RFID：标记为 scanned + normal
-    const scannedRfidsInSnapshot = [];
-    codes.forEach((rfid) => {
-      const row = detailMap[rfid];
-      if (!row) return;
-      scannedRfidsInSnapshot.push(rfid);
+    Process("scripts.hv3.stock.inventory_scan.ensureInstalled");
+    const now = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const batchId = Process("models.hv3.stock.inventory_scan_batch.Create", {
+      taskId, deviceId: deviceId || "", deviceName: deviceName || "", userId: userId || null,
+      userName: userName || "", rfidList: codes, submittedAt: now, created_at: now, updated_at: now
     });
-    if (scannedRfidsInSnapshot.length > 0) {
-      const inBatchSize = getSafeInBatchSize();
-      const chunks = splitToChunks(scannedRfidsInSnapshot, inBatchSize);
-      chunks.forEach((chunk) => {
-        Process(
-          "models.hv3.stock.inventory_task_detail.UpdateWhere",
-          {
-            wheres: [
-              { column: "taskId", value: taskId },
-              { column: "rfid", value: chunk, op: "in" },
-            ],
-          },
-          {
-            scanStatus: "scanned",
-            checkStatus: "normal",
-            lastScannedAt: now,
-          }
-        );
-      });
-      // 【性能优化】首次扫描时间批量更新：收集需要更新的RFID，一次性更新
-      const rfidsNeedFirstScan = scannedRfidsInSnapshot.filter((rfid) => {
-        const row = detailMap[rfid];
-        return row && !row.firstScannedAt;
-      });
-      if (rfidsNeedFirstScan.length > 0) {
-        try {
-          const firstScanChunks = splitToChunks(rfidsNeedFirstScan, inBatchSize);
-          firstScanChunks.forEach((chunk) => {
-            Process(
-              "models.hv3.stock.inventory_task_detail.UpdateWhere",
-              {
-                wheres: [
-                  { column: "taskId", value: taskId },
-                  { column: "rfid", value: chunk, op: "in" },
-                ],
-              },
-              { firstScannedAt: now }
-            );
-          });
-        } catch (e) {
-          log.Error("%v", "批量更新首次扫描时间失败:" + e.message);
-        }
+    const summary = Process(table, where)[0];
+    if (!batchId || !summary) throw new Error("未取得已提交批次的统计");
+    const data = { taskId, batchId, acceptedRfids: codes };
+    for (const field of ["plannedCount", "scannedCount", "normalCount", "missingCount", "surplusCount"]) {
+      if (summary[field] == null || !Number.isInteger(Number(summary[field])) || Number(summary[field]) < 0) {
+        throw new Error("盘点统计缺少有效的 " + field);
       }
+      data[field] = Number(summary[field]);
     }
-
-    // 【性能优化】处理不在快照中的 RFID：批量生成盈余行
-    const overCodes = codes.filter(
-      (rfid) => !detailMap.hasOwnProperty(rfid)
-    );
-    if (overCodes.length > 0) {
-      // 批量准备盈余行数据
-      const overDataRecords = overCodes.map((code) => ({
-        taskId,
-        rfid: code,
-        code: "",
-        name: "",
-        spec: "",
-        brand: "",
-        manufacturer: "",
-        batch: "",
-        expiryDate: "",
-        unit: "",
-        price: "",
-        participateInventory: true,
-        snapshotStatus: null,
-        scanStatus: "scanned",
-        checkStatus: "overData",
-        firstScannedAt: now,
-        lastScannedAt: now,
-        diffMark: "none",
-        diffRemark: "",
-        created_at: now,
-        updated_at: now,
-      }));
-      // 批量插入
-      try {
-        const { columns, values } = Process('utils.arr.split', overDataRecords);
-        // SQLite 兼容：分批 Insert，避免 `too many SQL variables`
-        batchInsert('models.hv3.stock.inventory_task_detail.Insert', columns, values);
-      } catch (e) {
-        log.Error("%v", "批量插入盈余行失败:" + e.message);
-      }
-    }
-
-    // 暂不处理 barcodeList 对应的非 RFID 盘点，后续可按 code 聚合扩展
-
-    // 统计刷新：
-    //  plannedCount：使用任务头上已有值（创建时确定，不含盈余行）
-    //                若头表异常(<=0)，则以快照行总数为准
-    //  scannedCount：所有 scanStatus=scanned 的唯一码总数（含盈余行）
-    //                ——与 PDA 累计提交的唯一码数量保持一致
-    //  normalCount：快照行(checkStatus=normal)数量（等价于“计划内已盘且正常”的数量）
-    //  surplusCount：盈余行(snapshotStatus IS NULL AND checkStatus=overData)数量
-    //  missingCount：plannedCount - normalCount（计划内未正常的数量）
-    let plannedCount = Number(task.plannedCount || 0);
-    let scannedCount = 0;
-    let normalCount = 0;
-    let surplusCount = 0;
-    try {
-      // 计划内已扫描 + 正常数量：仅统计快照行
-      const scannedPlanned = countInventoryTaskDetails([
-        { column: "taskId", value: taskId },
-        { column: "snapshotStatus", op: "notnull" },
-        { column: "scanStatus", value: "scanned" },
-      ]);
-      normalCount = countInventoryTaskDetails([
-        { column: "taskId", value: taskId },
-        { column: "snapshotStatus", op: "notnull" },
-        { column: "checkStatus", value: "normal" },
-      ]);
-      surplusCount = countInventoryTaskDetails([
-        { column: "taskId", value: taskId },
-        { column: "snapshotStatus", op: "null" },
-        { column: "checkStatus", value: "overData" },
-      ]);
-      if (!plannedCount || plannedCount < 0) {
-        // 若任务头上 plannedCount 异常，则以快照行总数为准
-        plannedCount = countInventoryTaskDetails([
-          { column: "taskId", value: taskId },
-          { column: "snapshotStatus", op: "notnull" },
-        ]);
-      }
-      // 所有已扫描唯一码数量（含盈余）：与 PDA 提交记录保持一致
-      scannedCount = countInventoryTaskDetails([
-        { column: "taskId", value: taskId },
-        { column: "scanStatus", value: "scanned" },
-      ]) || scannedPlanned;
-    } catch (e) {
-      log.Error("%v", "统计盘点任务明细失败:" + e.message);
-    }
-    const missingCount = plannedCount > normalCount
-      ? plannedCount - normalCount
-      : 0;
-
-    // 更新任务头统计
-    try {
-      Process(
-        "models.hv3.stock.inventory_task.UpdateWhere",
-        { wheres: [{ column: "taskId", value: taskId }] },
-        {
-          plannedCount,
-          scannedCount,
-          normalCount,
-          missingCount,
-          surplusCount,
-          updated_at: now,
-        }
-      );
-    } catch (e) {
-      log.Error("%v", "更新盘点任务统计失败:" + e.message);
-    }
-
-    return Process(
-      "scripts.return.Success",
-      {
-        taskId,
-        plannedCount,
-        scannedCount,
-        normalCount,
-        missingCount,
-        surplusCount,
-      },
-      "提交盘点扫描批次成功"
-    );
+    return Process("scripts.return.Success", data, "提交盘点扫描批次成功");
   } catch (e) {
     log.Error("%v", "提交盘点扫描批次失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+    return Process("scripts.return.Error", null, 500, "盘点批次未确认，请重试");
   }
 }
 

@@ -831,3 +831,8 @@ function testException() {
     resultOBJ: [],
   };
 }
+
+// 跨脚本传递普通数组，保留子码与字典项的对应关系。
+function lookupEntries(codes) {
+  return Array.from(ensureDictionaryByCodes(codes).entries());
+}
