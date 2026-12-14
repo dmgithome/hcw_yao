@@ -11,6 +11,9 @@
   ],
   "code_refs": [
     {
+      "file": "apis/hv3/stock.http.yao"
+    },
+    {
       "file": "scripts/hv3/stock/pda_operation.js"
     },
     {
@@ -66,7 +69,7 @@
     {
       "id": "stock_pda_receipt",
       "name": "取用归还回执",
-      "description": "每个来源库的取用归还操作、库存、预警和流转明细一起提交。重复的提交返回首次生成的主单和明细编号。",
+      "description": "每个来源库的取用归还操作、库存、预警和流转明细一起提交。主单与明细共用同一次提交的北京时间。重复的提交返回首次生成的主单和明细编号。",
       "priority": "high",
       "code_ref": {
         "file": "scripts/hv3/stock/pda_operation.js",

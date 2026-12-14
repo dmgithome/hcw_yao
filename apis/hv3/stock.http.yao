@@ -20,6 +20,20 @@
       }
     },
     {
+      "label": "有单入库（回执 v2）",
+      "method": "POST",
+      "path": "/hasOrderInbound/v2",
+      "description": "有单入库",
+      "process": "scripts.hv3.stock.inbound.hasOrderAddStock",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "有单入库",
       "method": "POST",
       "path": "/hasOrderInbound",
@@ -166,6 +180,20 @@
       "path": "/stockCheck",
       "description": "库存盘点",
       "process": "scripts.hv3.stock.stock.stockCheck",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
+      "label": "创建取用/归还记录（回执 v2）",
+      "method": "POST",
+      "path": "/createTakeAndReturnLog/v2",
+      "description": "创建取用/归还记录",
+      "process": "scripts.hv3.stock.stock.createTakeAndReturnLog",
       "in": [
         ":payload"
       ],

@@ -109,6 +109,9 @@ def exercise(app, image):
         def count(sql, params=()):
             return db.execute(sql, params).fetchone()[0]
 
+        db.execute("CREATE TRIGGER pda_apply_operation_v1 AFTER INSERT ON pda_operation "
+                   "BEGIN SELECT RAISE(ABORT,'legacy trigger still active'); END")
+        db.commit()
         transfer = "transfer.submitFromPda"
         move = dict(request_id="invalid", operator_id=1, to_location_id=2, rfid_list=labels)
         send(transfer, move, 400)
@@ -130,6 +133,8 @@ def exercise(app, image):
         assert send("inbound.hasOrderAddStock", inbound, 207) == first
         assert count("SELECT count(*) FROM inboundAndReturnDetail") == 1
 
+        assert count("SELECT COUNT(*) FROM inboundAndReturnOrder o JOIN inboundAndReturnDetail d "
+                     "ON d.inboundOutboundOrderID=o.id WHERE o.time=d.created_at AND o.time=o.created_at") == 1
         checkout = "stock.createTakeAndReturnLog"
         take = dict(request_id="take", userID=1, cabinetID=1, openDoorTime="2026-01-01 08:00:00",
                     closeDoorTime="2026-01-01 08:01:00", from_location_id=2, to_location_id=1,
@@ -137,6 +142,9 @@ def exercise(app, image):
         first = send(checkout, take, 200)
         assert first["data"]["detailIdsByRfid"][labels[0]] > 0
         assert send(checkout, take, 200) == first
+        assert count("SELECT COUNT(*) FROM TakeAndReturnLog h JOIN TakeAndReturnLogDetail d "
+                     "ON d.operationRecordId=h.id JOIN stock_movement m ON m.rfid=d.rfid "
+                     "WHERE m.operation_type='Take' AND h.created_at=d.created_at AND h.created_at=m.created_at") == 1
         ret = dict(take, request_id="return", from_location_id=1, takeList=[],
                    returnList=[{"rfid": labels[0], "expected_current_location_id": 1}])
         returned = send(checkout, ret, 200)

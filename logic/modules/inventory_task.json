@@ -11,6 +11,9 @@
   ],
   "code_refs": [
     {
+      "file": "apis/hv3/inventory_task.http.yao"
+    },
+    {
       "file": "scripts/hv3/stock/inventory_task.js"
     },
     {

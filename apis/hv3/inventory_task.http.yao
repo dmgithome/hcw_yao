@@ -20,6 +20,20 @@
       }
     },
     {
+      "label": "提交盘点扫描批次（回执 v2）",
+      "method": "POST",
+      "path": "/submitScanBatch/v2",
+      "description": "提交盘点扫描批次数据，更新任务明细与统计",
+      "process": "scripts.hv3.stock.inventory_task.submitScanBatch",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "提交盘点扫描批次",
       "method": "POST",
       "path": "/submitScanBatch",

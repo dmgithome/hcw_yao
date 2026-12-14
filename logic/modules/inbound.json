@@ -12,6 +12,9 @@
   ],
   "code_refs": [
     {
+      "file": "apis/hv3/stock.http.yao"
+    },
+    {
       "file": "scripts/hv3/dictionary/all.js"
     },
     {

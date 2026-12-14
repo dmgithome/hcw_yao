@@ -34,6 +34,20 @@
       }
     },
     {
+      "label": "提交 PDA 移库（回执 v2）",
+      "method": "POST",
+      "path": "/submit_from_pda/v2",
+      "description": "提交 PDA 耗材移库请求，生成移库单并更新库存与流水",
+      "process": "scripts.hv3.stock.transfer.submitFromPda",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "提交 PDA 移库",
       "method": "POST",
       "path": "/submit_from_pda",

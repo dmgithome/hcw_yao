@@ -4,6 +4,9 @@
   "description": "库存调拨管理，支持科室间、仓库间调拨",
   "code_refs": [
     {
+      "file": "apis/hv3/transfer.http.yao"
+    },
+    {
       "file": "scripts/hv3/stock/transfer.ts"
     },
     {

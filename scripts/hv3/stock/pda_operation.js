@@ -69,13 +69,18 @@ function submit(kind, body) {
     if (!receipt || !Number.isInteger(receipt.status)) throw new Error('操作结果不完整');
     receipt.request_id = body.request_id;
     if (receipt.status >= 500 || [401, 403, 408, 429].includes(receipt.status)) return receipt;
+    // 主单、明细、预警和流水使用同一业务时间。SQLite CURRENT_TIMESTAMP 为 UTC。
+    const changes = prepared.changes || {};
+    changes.submittedAt = (changes.inboundHeaders && changes.inboundHeaders[0]?.time) ||
+      (changes.checkoutHeaders && changes.checkoutHeaders[0]?.created_at) ||
+      Process('scripts.hv3.utils.time.testCurrentTimeInTimezone');
     ensureInstalled();
     try {
       Process('models.hv3.stock.pda_operation.Create', {
         request_key: body.request_id,
         kind,
         request_body: body,
-        changes: prepared.changes || {},
+        changes,
         receipt
       });
     } catch (error) {
@@ -137,6 +142,11 @@ function triggerSQL(db) {
     ' ' +
     extra +
     ';';
+  const submittedAt = pg
+    ? "CAST(NEW.changes::jsonb->>'submittedAt' AS timestamp)"
+    : mysql
+      ? "JSON_UNQUOTE(JSON_EXTRACT(NEW.changes,'$.submittedAt'))"
+      : "json_extract(NEW.changes,'$.submittedAt')";
   const sql = [];
   const assertNone = (select) =>
     pg
@@ -202,13 +212,13 @@ function triggerSQL(db) {
         assignments
           .map(([col, k, t]) => 'i.' + q(col) + '=' + native('inventory', col, k, t))
           .join(',') +
-        ',i.updated_at=CURRENT_TIMESTAMP;'
+        ',i.updated_at=' + submittedAt + ';'
     );
   else
     sql.push(
       'UPDATE inventory SET ' +
         assignments.map(([col, k, t]) => q(col) + '=' + native('inventory', col, k, t)).join(',') +
-        ',updated_at=CURRENT_TIMESTAMP FROM ' +
+        ',updated_at=' + submittedAt + ' FROM ' +
         rows('updates') +
         ' WHERE ' +
         'inventory.id=' + field('id', 'bigint') +
@@ -227,8 +237,8 @@ function triggerSQL(db) {
     );
   }
   const stamp = {
-    created_at: 'CURRENT_TIMESTAMP',
-    updated_at: 'CURRENT_TIMESTAMP'
+    created_at: submittedAt,
+    updated_at: submittedAt
   };
   const nums = {
     id: 'bigint',
@@ -296,7 +306,7 @@ function triggerSQL(db) {
       field('cabinetID', 'bigint') +
       ' FROM ' +
       rows('pending') +
-      ' LIMIT 1), updated_at=CURRENT_TIMESTAMP WHERE deleted_at IS NULL AND rfid IN (' +
+      ' LIMIT 1), updated_at=' + submittedAt + ' WHERE deleted_at IS NULL AND rfid IN (' +
       pendingIds +
       ');'
   );
@@ -323,7 +333,7 @@ function triggerSQL(db) {
     'checkoutItems',
     'rfid name code brand spec manufacturer unit batch type number operationRecordId expiryDate productionDate created_at',
     nums,
-    { operationRecordId: checkoutID, created_at: 'CURRENT_TIMESTAMP' }
+    { operationRecordId: checkoutID, created_at: submittedAt }
   );
   const aggregate = pg ? 'jsonb_object_agg' : mysql ? 'JSON_OBJECTAGG' : 'json_group_object';
   sql.push(
@@ -334,7 +344,7 @@ function triggerSQL(db) {
       q('TakeAndReturnLogDetail') +
       ' d WHERE d.' +
       q('operationRecordId') +
-      '=h.id),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM ' +
+      '=h.id),' + submittedAt + ',' + submittedAt + ' FROM ' +
       q('TakeAndReturnLog') +
       " h WHERE NEW.kind='checkout' AND h.field1=NEW.request_key;"
   );
@@ -343,7 +353,7 @@ function triggerSQL(db) {
     'warnings',
     'name code spec brand manufacturer unit rfid batch userName userID overtakeType takeReturnType cabinetID created_at',
     { userID: 'bigint', cabinetID: 'bigint' },
-    { created_at: 'CURRENT_TIMESTAMP' }
+    { created_at: submittedAt }
   );
   const concat = (a, b) => (mysql ? 'CONCAT(' + a + ',' + b + ')' : a + ' || ' + b);
   const detailID = (table, fk, head) =>
@@ -381,7 +391,7 @@ function triggerSQL(db) {
     },
     Object.assign({ log_source_id: source }, stamp)
   );
-  const name = 'pda_apply_operation_v1';
+  const name = 'pda_apply_operation_v2';
   const event = ' AFTER INSERT ON pda_operation FOR EACH ROW ';
   if (pg)
     return [
@@ -408,13 +418,17 @@ function ensureInstalled() {
   const query = new Query('default');
   const check =
     db === 'sqlite'
-      ? "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='pda_operation' AND name='pda_apply_operation_v1'"
+      ? "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='pda_operation' AND name='pda_apply_operation_v2'"
       : db === 'mysql'
-        ? "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='pda_operation' AND trigger_name='pda_apply_operation_v1'"
-        : "SELECT tgname FROM pg_trigger WHERE tgrelid='pda_operation'::regclass AND tgname='pda_apply_operation_v1'";
+        ? "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='pda_operation' AND trigger_name='pda_apply_operation_v2'"
+        : "SELECT tgname FROM pg_trigger WHERE tgrelid='pda_operation'::regclass AND tgname='pda_apply_operation_v2'";
   const installed = () => query.Get({ sql: { stmt: check } }).length > 0;
   if (installed()) return;
   try {
+    // 仅移除旧版，避免多实例同时升级时删除刚安装的 v2。
+    const dropOld = 'DROP TRIGGER IF EXISTS pda_apply_operation_v1' +
+      (db === 'postgres' ? ' ON pda_operation' : '');
+    query.Run({ sql: { stmt: dropOld } });
     triggerSQL(db).forEach((stmt) => query.Run({ sql: { stmt } }));
   } catch (error) {
     if (!installed()) throw error;
