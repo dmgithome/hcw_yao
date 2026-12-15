@@ -201,17 +201,9 @@ function triggerViewFetch(params){
         const queryBegin = back(start, LOOKBACK_MINUTES);
         result.queryBegin.pending = queryBegin;
         // 拉取 + 规范化 + 去重
-        let rows = Process("scripts.hv3.connect_db.db.getPendingInboundOrder", queryBegin) || [];
-        const seen = new Set();
-        rows = rows
-          .map(it => ({ ...it, eventTime: norm(it.eventTime || it.createTime) }))
-          .filter(it => it.rfid && String(it.rfid).trim() && it.orderNo && it.eventTime)
-          .filter(it => { const key = `${it.orderNo}|${it.rfid}`; if (seen.has(key)) return false; seen.add(key); return true; });
-        // 推进写入
-        const payload = { rows, sysconfigId: sysId('lastupdatependingorderdate'), sysconfigName: 'lastupdatependingorderdate' };
-        Process('scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound', payload);
-        // 返回前端展示用（限制条目以免过大）
-        result.items.pending = { count: rows.length, list: rows.slice(0, 200) };
+
+        const rows=Process("scripts.hv3.connect_db.db.getPendingInboundOrder",queryBegin);
+        result.items.pending=Process("scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound",{rows});
       }
     }
 
@@ -222,11 +214,8 @@ function triggerViewFetch(params){
       if (!start){ result.items.return = { error: '缺少起始时间' }; } else {
         const queryBegin = back(start, LOOKBACK_MINUTES);
         result.queryBegin.return = queryBegin;
-        let res = Process("scripts.hv3.connect_db.db.getPendingReturnOrder", queryBegin) || [];
-        const flat = flattenReturnRows(res);
-        const payload = { items: flat, sysconfigId: sysId('last_update_pending_return_order_date'), sysconfigName: 'last_update_pending_return_order_date' };
-        Process('scripts.hv3.schedules.spdPendingOrder.TxApplyReturn', payload);
-        result.items.return = { count: flat.length, list: flat.slice(0, 200) };
+
+        result.items.return=Process("scripts.hv3.schedules.spdPendingOrder.updateReturnOrder",queryBegin);
       }
     }
 
@@ -238,11 +227,13 @@ function triggerViewFetch(params){
         const queryBegin = back(start, LOOKBACK_MINUTES);
         result.queryBegin.consume = queryBegin;
         const ret = Process('scripts.hv3.schedules.consume.TriggerOnce', queryBegin);
-        result.items.consume = ret?.data || { count: 0, list: [] };
+        if (!ret || ret.status!==200) throw new Error("消耗同步未完成");
+        result.items.consume=ret.data;
       }
     }
 
-    return Process("scripts.return.Success", result, "触发完成");
+    const held=Number(result.items.pending?.held||0)+Number(result.items.return?.held||0);
+    return Process("scripts.return.Success",result,held?"已保存异常单据，需核对 "+held+" 行":"触发完成");
   } catch(e){
     log.Error("%v", "立即触发视图拉取失败:" + e.message);
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
@@ -272,21 +263,4 @@ function subtractMinutesString(ts, minutes){
   while(total<0){ total+=24*60; const p=prevDate(Y,Mo,D); Y=p.Y; Mo=p.Mo; D=p.D; }
   H=Math.floor(total/60); Mi=total%60;
   return `${Y}-${pad2(Mo)}-${pad2(D)} ${pad2(H)}:${pad2(Mi)}:${pad2(S)}`
-}
-function flattenReturnRows(rows){
-  const items=[];
-  for(const r of (rows||[])){
-    let arr=[];
-    try {
-      if (Array.isArray(r?.rfids)) {
-        arr = r.rfids;
-      } else if (r?.rfids != null) {
-        arr = JSON.parse(String(r.rfids));
-      }
-      if (!Array.isArray(arr)) arr = [];
-    } catch (_) { arr = []; }
-    const ts = normalizeTimeString(r?.eventTime || r?.createTime);
-    for(const rf of arr){ if (rf) items.push({ orderNo: r.orderNo, rfid: rf, eventTime: ts }); }
-  }
-  return items;
 }

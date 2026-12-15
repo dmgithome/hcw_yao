@@ -1578,10 +1578,12 @@ function handleOverTakeBySpecifyCabinet(params) {
    * @returns 
    */
 function createTakeAndReturnLog(params) {
+  if (params && !params.request_id && Process("scripts.hv3.stock.pda_operation.siteRules"))
+    return prepareCheckout(params, true);
   return Process("scripts.hv3.stock.pda_operation.submit", "checkout", params);
 }
 
-function prepareCheckout(params) {
+function prepareCheckout(params, legacyClient = false) {
   try {
     const {
       userID,
@@ -1677,6 +1679,22 @@ function prepareCheckout(params) {
         returnList
       });
     }
+    if (legacyClient) {
+      // 无提交编号的现场终端按开关门事件和标签识别重试，保留原有回执。
+      let commit;
+      try {
+        commit = commitDoor(params, serverTimestamp);
+      } catch (error) {
+        return Process("scripts.return.RError", {rfids: takeList.concat(returnList).map(x => x.rfid)},
+          409, "请核对取还状态、重复请求和库位");
+      }
+      if (!commit.old && warnings && warnings.length) {
+        try { Process("scripts.hv3.warning.overtake.addOvertakeLog", warnings); }
+        catch (error) { log.Error("%v", "取还已提交，越权告警写入失败"); }
+      }
+      return commit.result;
+    }
+
     const stockByRfid = new Map();
     const beforeStatusMap = new Map();
     const fromLocationMap = new Map();
@@ -1749,7 +1767,9 @@ function prepareCheckout(params) {
         const stmt =
           'SELECT m.rfid,m.location_from_id FROM stock_movement m JOIN ' +
           "(SELECT rfid,MAX(id) AS id FROM stock_movement WHERE operation_type='Take' " +
-          'AND location_from_id IS NOT NULL AND rfid IN (' +
+          // 只回到本次入库后的取用来源，避免跨入库周期回到旧库位。
+          "AND location_from_id IS NOT NULL AND id > COALESCE((SELECT MAX(z.id) FROM stock_movement z " +
+          "WHERE z.rfid=stock_movement.rfid AND z.operation_type='Inbound'),0) AND rfid IN (" +
           marks +
           ') GROUP BY rfid) latest ON m.id=latest.id';
         for (const row of query.Get({ sql: { stmt, args: batch } }))
@@ -1847,6 +1867,9 @@ function prepareCheckout(params) {
       ) {
         return { status: 409, message: '库存位置已变化：' + item.rfid, data: null };
       }
+      if (item.raw.expected_current_location_id != null &&
+          Number(item.raw.expected_current_location_id) !== Number(stock.current_location_id))
+        return { status: 409, message: '期望库位与当前库位不同', data: null };
       seen.add(item.rfid);
       const targetStatus = take ? 'taken' : 'inStock';
       changes.updates.push({
@@ -2603,100 +2626,31 @@ function getTakeAndReturnConfirmList(params) {
  * @param {*} type get or update  get:获取退库单数据，update:更新退库单数据
  * @returns 
  */
-function getReturnStockOrder(type = "get") {
+function getReturnStockOrder(type="get") {
   try {
-
-    if (type == "update") {
-      console.log("开始更新退库单");
-      Process("scripts.hv3.schedules.spdPendingOrder.updateReturnOrder")
+    if(String(type).toLowerCase()==="update") Process("scripts.hv3.schedules.spdPendingOrder.updateReturnOrder");
+    const rows=new Query("default").Get({sql:{stmt:
+      "SELECT h.id AS hid,h.orderNo AS doc,h.created_at AS stamp,h.destination AS dest,c.tag,c.reason,c.requested,c.units,"+
+      "(SELECT json_extract(d.value,'$.unit') FROM legacy_spd_inbox b,json_each(b.body,'$.items') d "+
+      "WHERE b.kind='out' AND b.order_no=h.orderNo AND b.reason='' AND json_extract(d.value,'$.rfid')=c.tag LIMIT 1) AS requested_unit,"+
+      "i.id,i.name,i.code,i.spec,i.manufacturer,i.brand,i.unit,i.batch FROM returnOrder h "+
+      "LEFT JOIN legacy_return_check c ON c.id=h.id LEFT JOIN inventory i ON i.id=c.inventory_id "+
+      "WHERE h.type='pending' ORDER BY h.id"}})||[];
+    const orders=new Map();
+    for(const row of rows) {
+      if(!orders.has(row.hid)) orders.set(row.hid,{orderNo:row.doc,create_At:row.stamp,warehouse:row.dest||"",
+        requiresReview:false,items:[]});
+      const order=orders.get(row.hid);
+      if (!row.tag || row.reason) order.requiresReview=true;
+      if (!row.tag) continue;
+      order.items.push({rfid:row.tag,id:row.id||0,name:row.name||"未知耗材",code:row.code||"",spec:row.spec||"",
+        batch:row.batch||"",brand:row.brand||"",unit:row.unit||"",manufacturer:row.manufacturer||"",
+        requestedUnit:row.requested_unit||"",number:row.units==null?null:Number(row.units),requestedQuantity:row.requested==null?null:Number(row.requested),
+        requiresReview:!!row.reason,reviewReason:row.reason||""});
     }
-
-    const query = new Query("default");
-
-    const returnOrderList = Process("models.hv3.stock.return_order.Get", {
-      wheres: [
-        {
-          column: "type",
-          value: "pending",
-        },
-      ],
-    });
-
-    if (returnOrderList.length === 0) {
-      return Process("scripts.return.Success", [], "暂无处理退库单");
-    }
-
-    // 【性能优化】收集所有RFID，批量查询库存，替代N+1逐条查询
-    const allRfids = [];
-    returnOrderList.forEach((order) => {
-      let rfids = order.rfids;
-      if (!Array.isArray(rfids)) {
-        try { rfids = JSON.parse(rfids); } catch (e) { rfids = []; }
-      }
-      if (Array.isArray(rfids)) {
-        rfids.forEach(rfid => { if (rfid) allRfids.push(rfid); });
-      }
-    });
-
-    // 批量查询所有RFID的库存信息
-    let inventoryMap = new Map();
-    if (allRfids.length > 0) {
-      const uniqueRfids = [...new Set(allRfids)];
-      const inventoryItems = Process("models.hv3.stock.inventory.Get", {
-        wheres: [{ column: "rfid", value: uniqueRfids, op: "in" }],
-        limit: uniqueRfids.length
-      }) || [];
-      inventoryItems.forEach(item => {
-        if (item.rfid) inventoryMap.set(item.rfid, item);
-      });
-    }
-
-    // 组装返回数据（使用预取的库存信息）
-    let data = [];
-    returnOrderList.forEach((order) => {
-      let arrGoods = [];
-      let rfids = order.rfids;
-
-      if (!Array.isArray(rfids)) {
-        try { rfids = JSON.parse(rfids); } catch (e) { rfids = []; }
-      }
-
-      if (Array.isArray(rfids)) {
-        rfids.forEach((rfid) => {
-          const inboundDetail = inventoryMap.get(rfid);
-
-          arrGoods.push({
-            id: inboundDetail?.id || 0,
-            rfid: rfid,
-            batch: inboundDetail?.batch || "",
-            code: inboundDetail?.code || "",
-            name: inboundDetail?.name || "未知耗材",
-            spec: inboundDetail?.spec || "",
-            manufacturer: inboundDetail?.manufacturer || "",
-            brand: inboundDetail?.brand || "",
-            unit: inboundDetail?.unit || "",
-            number: 1,
-          });
-        });
-      }
-
-      data.push({
-        orderNo: order.orderNo || "",
-        create_At: order.created_at || "",
-        warehouse: order.destination || "",
-        items: arrGoods,
-      });
-    });
-
-    return Process("scripts.return.Success", data, "退库单数据获取成功");
-  } catch (e) {
-    log.Error("%v", "获取退库单数据失败:" + e.message);
-    return Process(
-      "scripts.return.Error",
-      e.message,
-      500,
-      "获取退库单数据失败"
-    );
+    return Process("scripts.return.Success",Array.from(orders.values()),"退库单数据获取成功");
+  } catch(e) {
+    return Process("scripts.return.Error",null,500,"退库单读取失败，请检查同步结果");
   }
 }
 
@@ -2714,148 +2668,8 @@ function hasOrderOutbound(params) {
     if (params.type && params.type !== "hasOrder") {
       throw new Error("参数错误：type有误，只能处理有单退库");
     }
-    // 目标位置（供应商/逻辑位置）可选：
-    // - 若提供 target_location_id，则作为退库目标位置写入账本；
-    // - 若缺省，则默认使用当前库存所在地点，确保不会因缺少地点导致退库失败。
-    // 验证订单有效性
-    const order = Process("models.hv3.stock.return_order.Get", {
-      wheres: [{ column: "orderNo", value: params.orderNo }],
-      limit: 1,
-    })[0];
-    console.log("order:", order);
 
-    if (!order) {
-      throw new Error(`订单${params.orderNo}不存在`);
-    }
-    //比较订单号中的RFIDS与items的RFIDS是否一致
-    // order.rfids 是"["RFID001234567890"]"
-    const orderRfids = JSON.parse(order.rfids);
-    // items 是[{ rfid: "RFID001234567890", cabinetID: 1 }]将rfid 提取出来
-    const itemsRfids = params.items.reduce((prev, cur) => {
-      return prev.concat(cur.rfid);
-    }, []);
-
-    //比较两个数组是否完全相同
-    compareRfidLists(orderRfids, itemsRfids);
-    const cabinetID = params.items[0].cabinetID || 0;
-
-    Process("models.hv3.stock.return_order.Update", order.id, {
-      cabinetID: cabinetID,
-      type: "completed",
-      operatorID: params.userID,
-    });
-    // 统一使用服务器时间
-    const created_at = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-
-    //构造出库记录{ userID, orderType, items, cabinetID, operationType, reason = "" }
-
-    const records = Process("models.hv3.log.inbound_and_return_detail.Get", {
-      wheres: [{ column: "rfid", value: orderRfids, op: "in" }],
-      limit: orderRfids.length
-    });
-
-    // 优化点2：使用Map加速查找
-    const rfidMap = new Map(records.map(item => [item.rfid, item]));
-
-    // 优化点3：单次遍历验证
-    const items = orderRfids.map(rfid => {
-      const item = rfidMap.get(rfid);
-      if (!item) {
-        throw new Error(`rfid:${rfid} 耗材在有单退库中不存在，无法处理没有上架的耗材`);
-      }
-      return item;
-    });
-
-    const data = {
-      userID: params.userID,
-      orderType: 1, //hasOrder
-      items: items,
-      cabinetID: cabinetID,
-      operationType: "return",
-      closeDoorTime: created_at,
-      openDoorTime: created_at,
-      reason: "",
-      created_at
-    };
-
-    // 批量创建出库记录
-    const res = Process(
-      "scripts.hv3.log.operation.addInBoundAndReturnLog",
-      data
-    );
-    const _map = (res && res.data && res.data.detailIdsByRfid) ? res.data.detailIdsByRfid : {};
-
-    // 归档 + 账本 + 删除库存
-    const rfids = items.map(item => item.rfid).filter(Boolean);
-    if (rfids.length > 0) {
-      // 读取快照
-      const stocks = Process('models.hv3.stock.inventory.Get', { wheres: [{ column: 'rfid', value: rfids, op: 'in' }] })
-      const map = new Map((stocks||[]).map(s => [s.rfid, s]))
-      items.forEach(item => {
-        const snap = map.get(item.rfid) || {}
-        try {
-          const fromLocStr = String(snap.current_location_id || snap.operatingRoomID || snap.cabinetID || '');
-          const toLocStr = (params.target_location_id != null && String(params.target_location_id).trim().length > 0)
-            ? String(params.target_location_id)
-            : fromLocStr;
-
-          Process('models.hv3.stock.inventory_archive.Create', {
-            rfid: item.rfid,
-            name: snap.name || item.name || '',
-            code: snap.code || item.code || '',
-            batch: snap.batch || item.batch || '',
-            manufacturer: snap.manufacturer || item.manufacturer || '',
-            brand: snap.brand || item.brand || '',
-            unit: snap.unit || item.unit || '',
-            archived_at: created_at,
-            location_from_id: fromLocStr,
-            location_to_id: toLocStr,
-            operator_id: Number(params.userID) || null,
-            device_id: null,
-            snapshot: JSON.stringify(snap)
-          })
-          // movement：ReturnSupplier，log_source_id 指向 inbound_and_return_detail&detailId
-          const _src = _map?.[item.rfid] ? `inbound_and_return_detail&${_map[item.rfid]}` : null;
-          if (_src) {
-            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-            if (existed) return;
-          }
-          Process('models.hv3.stock.stock_movement.Create', {
-            rfid: item.rfid,
-            operation_type: 'ReturnSupplier',
-            status_from: snap.status || snap.type || 'inStock',
-            status_to: 'returnedToSupplier',
-            location_from_id: fromLocStr,
-            location_to_id: toLocStr,
-            operator_id: Number(params.userID) || null,
-            device_id: null,
-            log_source_id: _src
-          })
-        } catch (e) {
-          log.Error('有单退库归档/账本写入失败: %v', e.message)
-        }
-      })
-      Process("models.hv3.stock.inventory.DestroyWhere", {
-        wheres: [{ column: "rfid", value: rfids, op: "in" }]
-      });
-    }
-
-    // 向spd 提交有单退库数据（根据业务策略关闭）
-    try {
-      const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
-      const disabled = (cfg.disableHasOrderSpdPush === true) || (cfg.disableHasOrderSpdPush === 1) || (cfg.disableHasOrderSpdPush === "true");
-      if (disabled || cfg.disableHasOrderSpdPush === undefined) {
-        log.Info("%v", "有单退库SPD推送已关闭，跳过外部上报");
-      } else {
-        // 占位：如需恢复时再补回具体构造与调用
-        log.Info("%v", "有单退库SPD推送开关为开启，但根据策略当前不推送（占位）");
-      }
-    } catch (e) {
-      log.Error("有单退库SPD推送关闭检查异常:%v", e.message);
-    }
-
-
-    return Process("scripts.return.Success", "退库操作成功");
+    return Process("scripts.hv3.stock.outbound.submitSupplier",Object.assign({},params,{type:"hasOrder"}));
   } catch (e) {
     log.Error(`提交有单退库失败:${e.message}`);
     console.log(e.message);
@@ -2898,4 +2712,62 @@ function wzhTest() {
     },
   });
   console.log("ok");
+}
+
+// Keep the terminal's event identity independent of mutable inventory and
+// metadata. Replaying an old take after a return must return its original IDs.
+function commitDoor(params,stamp) {
+  const actor=Number(params.userID), cab=Number(params.cabinetID);
+  const opened=params.openDoorTime, closed=params.closeDoorTime;
+  const room=Number(params.operationroomId)||null;
+  const batch=[], tags=new Set(), db=new Query("default");
+  function add(row,kind) {
+    const rfid=String(row.rfid||"").trim();
+    if (!rfid || tags.has(rfid)) throw new Error("空标签或重复标签");
+    tags.add(rfid);
+    const expected=row.expected_current_location_id==null?null:Number(row.expected_current_location_id);
+    if(expected!==null && !(expected>0)) throw new Error("期望位置无效");
+    batch.push({rfid,kind,expected,dest:kind==="take"?Number(params.to_location_id):null});
+  }
+  (params.takeList||[]).forEach(row=>add(row,"take"));
+  (params.returnList||[]).forEach(row=>add(row,"return"));
+  batch.sort((a,b)=>a.rfid<b.rfid?-1:a.rfid>b.rfid?1:0);
+  const key="legacy-door-"+Process("yao.crypto.hash","SHA256",JSON.stringify([actor,cab,opened,closed,room,batch]));
+  function prior() {
+    const rows=db.Get({sql:{
+      stmt:"SELECT h.id AS rid,h.takedNum AS nt,h.returnNum AS nr,d.rfid AS tag,d.id AS did "+
+        "FROM TakeAndReturnLog h JOIN TakeAndReturnLogDetail d ON d.operationRecordId=h.id "+
+        "WHERE h.field1 GLOB 'legacy-door-*' AND h.field1=? ORDER BY d.id",args:[key]}})||[];
+    if(!rows.length) return null;
+    const links=Object.create(null);
+    rows.forEach(r=>{links[r.tag]=r.did;});
+    if(rows.length!==batch.length || batch.some(r=>!links[r.rfid])) throw new Error("取还回执不完整");
+    return Process("scripts.return.Success",{recordId:rows[0].rid,takeCount:rows[0].nt,
+      returnCount:rows[0].nr,detailIdsByRfid:links},"操作记录创建成功");
+  }
+  const old=prior();
+  if(old) return {old:true,result:old};
+  const back=batch.filter(x=>x.kind==="return");
+  if (back.length) {
+    const locations=new Map();
+    const rows=db.Get({sql:{
+      stmt:"SELECT i.rfid AS tag, i.current_location_id AS current_loc,coalesce((SELECT m.location_from_id "+
+           "FROM stock_movement m INDEXED BY stock_movement_rfid_index WHERE m.rfid=i.rfid "+
+           "AND m.operation_type='Take' AND m.id>coalesce((SELECT max(id) FROM stock_movement z "+
+           "INDEXED BY stock_movement_rfid_index WHERE z.rfid=i.rfid AND z.operation_type='Inbound'),0) "+
+           "ORDER BY m.id DESC LIMIT 1),i.current_location_id) AS dest FROM inventory i "+
+           "WHERE i.rfid IN (SELECT value FROM json_each(?))",args:[JSON.stringify(back.map(x=>x.rfid))]}});
+    rows.forEach(r=>locations.set(r.tag,r));
+    back.forEach(r=>{
+      const loc=locations.get(r.rfid);
+      if (!loc || (r.expected!==null && r.expected!==Number(loc.current_loc))) throw new Error("位置不一致");
+      r.expected=Number(loc.current_loc);
+      r.dest=Number(loc.dest);
+    });
+  }
+  db.Run({sql:{stmt:"INSERT INTO legacy_door(batch,actor,cab,opened,closed,room,stamp,receipt) VALUES(?,?,?,?,?,?,?,?)",
+      args:[JSON.stringify(batch),actor,cab,opened,closed,room,stamp,key]}});
+  const result=prior();
+  if(!result) throw new Error("未能确认取还结果");
+  return {old:false,result};
 }

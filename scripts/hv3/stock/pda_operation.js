@@ -55,7 +55,7 @@ function submit(kind, body) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       return { status: 400, message: '请求格式错误', data: null };
     if (!body.request_id) body.request_id = Process('utils.str.UUID');
-    if (!/^[a-zA-Z0-9-]{1,48}$/.test(body.request_id))
+    if (typeof body.request_id !== "string" || !/^[a-zA-Z0-9-]{1,48}$/.test(body.request_id))
       return { status: 400, message: '提交编号格式错误', data: null };
     const prior = previous(kind, body);
     if (prior) return prior;
@@ -74,7 +74,18 @@ function submit(kind, body) {
     changes.submittedAt = (changes.inboundHeaders && changes.inboundHeaders[0]?.time) ||
       (changes.checkoutHeaders && changes.checkoutHeaders[0]?.created_at) ||
       Process('scripts.hv3.utils.time.testCurrentTimeInTimezone');
-    ensureInstalled();
+    if (siteRules()) {
+      const conflict = siteChanges(kind, body, changes);
+      if (conflict) return conflict;
+      const triggers = new Query("default").Get({sql: {
+        stmt: "SELECT name FROM sqlite_master WHERE type='trigger' AND " +
+          "(tbl_name='pda_operation' OR name IN ('legacy_apply_door','legacy_apply_inbound','legacy_apply_transfer'))"
+      }}).map(row => row.name);
+      if (triggers.length !== 4 || !triggers.includes('pda_apply_site_v1'))
+        throw new Error('现场回执规则未正确安装');
+    } else {
+      ensureInstalled();
+    }
     try {
       Process('models.hv3.stock.pda_operation.Create', {
         request_key: body.request_id,
@@ -92,7 +103,7 @@ function submit(kind, body) {
   } catch (error) {
     log.Error('库存提交未确认 %v', error.message);
     return {
-      status: 503,
+      status: 503, request_id: body && body.request_id,
       message: '库存提交待确认，请使用原提交编号重试',
       data: null
     };
@@ -433,4 +444,45 @@ function ensureInstalled() {
   } catch (error) {
     if (!installed()) throw error;
   }
+}
+
+// 有现场核对表的 SQLite 库必须经过已安装的单据规则。缺少规则时禁止降级写入。
+function siteRules() {
+  if (!/sqlite/i.test(String(Process('utils.env.Get', 'YAO_DB_DRIVER')))) return false;
+  const rows = new Query('default').Get({sql: {
+    stmt: "SELECT name FROM sqlite_master WHERE type='table' AND name='legacy_spd_inbox'"
+  }});
+  return rows.length === 1;
+}
+
+function siteChanges(kind, body, changes) {
+  if (kind === 'inbound' && changes.inboundHeaders && changes.inboundHeaders.length) {
+    const h = changes.inboundHeaders[0];
+    changes.doc = {
+      no: h.orderNo, cab: h.cabinetID,
+      items: changes.inboundItems.map(item => ({
+        ...item, qty: item.number, orderNo: item.sourceOrderNo
+      }))
+    };
+  }
+  if (kind === 'transfer' && changes.transferHeaders) {
+    const byOrder = new Map(changes.transferHeaders.map(h =>
+      [h.orderNo, {src: h.from_location_id, no: h.orderNo, tags: []}]));
+    changes.transferItems.forEach(row => byOrder.get(row.orderNo).tags.push(row.rfid));
+    changes.docs = Array.from(byOrder.values());
+  }
+  if (kind === 'checkout' && changes.checkoutHeaders && changes.checkoutHeaders.length) {
+    changes.batch = changes.updates.map(row => ({
+      rfid: row.rfid, kind: row.status === 'taken' ? 'take' : 'return',
+      expected: row.oldLocation, dest: row.location
+    }));
+    const stale = new Query('default').Get({sql: {
+      stmt: "SELECT i.rfid FROM inventory i JOIN json_each(?) j ON i.rfid=json_extract(j.value,'$.rfid') " +
+        "WHERE json_extract(j.value,'$.kind')='return' AND i.status='usedReturn' AND " +
+        "(SELECT type FROM consumableLog WHERE rfid=i.rfid ORDER BY creat_time DESC,id DESC LIMIT 1)=0 LIMIT 1",
+      args: [JSON.stringify(changes.batch)]
+    }});
+    if (stale.length) return {status: 409, request_id: body.request_id, message: '耗材已消耗，禁止归还', data: null};
+  }
+  return null;
 }

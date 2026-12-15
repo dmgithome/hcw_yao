@@ -173,10 +173,13 @@ function ensureCenterLocation(target_location_id) {
  * @returns {object} 操作结果
  */
 function hasOrderAddStock(params) {
+  // 旧客户端只能识别整单成功或失败。带提交编号的客户端支持逐标签回执。
+  if (params && !params.request_id && Process("scripts.hv3.stock.pda_operation.siteRules"))
+    return prepareSubmission(params, true);
   return Process("scripts.hv3.stock.pda_operation.submit", "inbound", params);
 }
 
-function prepareSubmission(params) {
+function prepareSubmission(params, legacyClient = false) {
   try {
     const { userID, type, items, target_location_id, bindingId } = params;
 
@@ -240,6 +243,29 @@ function prepareSubmission(params) {
       return Process('scripts.return.Error', null, 400, e.message || '入库明细补齐失败');
     }
 
+    const checked = enrichedItems.map(item => ({
+      ...item, orderNo: item.orderNo || params.orderNo || ""
+    }));
+    if (checked.some(item => params.orderNo && item.orderNo !== params.orderNo))
+      return Process("scripts.return.Error", null, 409, "明细和主单的待入库单号不一致");
+    if (legacyClient || Process("scripts.hv3.stock.pda_operation.siteRules")) {
+      const review = new Query("default").Get({ sql: {
+        stmt: "SELECT DISTINCT j.value AS tag FROM json_each(?) j JOIN consumableLog c ON c.rfid=j.value",
+        args: [JSON.stringify(checked.map(x => x.rfid))]
+      }});
+      if (review.length)
+        return Process("scripts.return.RError", {rfids: review.map(r => r.tag), committed: 0},
+          409, "整批未入库。请移除已消耗或退费的标签，核对后单独提交其余标签");
+    }
+    if (legacyClient) {
+      try {
+        submitInbound([{cabinetID: bindingId, items: checked}], userID, type, target_location_id);
+        return buildResultResponse(checked.length, []);
+      } catch (error) {
+        return Process("scripts.return.Error", null, 409, "入库未确认，请核实标签、件数和待办后重试");
+      }
+    }
+
     // 批量查询库存数据，避免N次单独查询
     const allRfids = enrichedItems.map((item) => item.rfid).filter((rfid) => rfid);
 
@@ -285,21 +311,28 @@ function prepareSubmission(params) {
       movements: []
     };
     const seen = new Set();
-    for (const item of enrichedItems) {
+    for (const item of checked) {
       if (seen.has(item.rfid))
         return { status: 400, message: '单内标签重复：' + item.rfid, data: null };
       seen.add(item.rfid);
       const stock = existingInventoryMap[item.rfid];
-      if (stock && (type === 'noOrder' || stock.status === 'inStock' || stock.status === 'taken')) {
+      if (stock) {
         rejected.push({ rfid: item.rfid, reason: '已存在库存中' });
         continue;
       }
+      const quantities = [item.quantity, item.number, item.num]
+        .filter(v => v != null && v !== '').map(Number);
+      const qty = quantities.length ? quantities[0] : 1;
+      if (!Number.isSafeInteger(qty) || qty <= 0 || quantities.some(value => value !== qty))
+        return { status: 409, message: '件数无效或不一致', data: null };
       accepted.push(item.rfid);
       const row = {
         ...item,
         orderNo,
         cabinetID,
-        number: item.quantity || item.number || 1,
+        number: qty,
+        sourceOrderNo: String(item.orderNo || ''),
+        dictionaryID: item.dictionaryID || 0,
         price: item.price || 0,
         name: item.name || '',
         code: item.code || '',
@@ -311,23 +344,9 @@ function prepareSubmission(params) {
         productionDate: item.productionDate || '',
         expiryDate: item.expiryDate || ''
       };
-      if (stock)
-        changes.updates.push({
-          id: stock.id,
-          rfid: item.rfid,
-          oldStatus: stock.status,
-          oldLocation: stock.current_location_id,
-          status: 'inStock',
-          location,
-          room: stock.operatingRoomID
-        });
-      else
-        changes.inserts.push({
-          ...row,
-          status: 'inStock',
-          current_location_id: location,
-          expiryStatus: 'normal'
-        });
+      changes.inserts.push({
+        ...row, status: 'inStock', current_location_id: location, expiryStatus: 'normal'
+      });
       if (type === 'hasOrder') changes.pending.push({ rfid: item.rfid, cabinetID });
       changes.inboundItems.push(row);
       changes.movements.push({
@@ -362,6 +381,50 @@ function prepareSubmission(params) {
   }
 }
 
+// Use the same quantities and labels for the stock row, detail and movement.
+// A single statement also covers all cabinets in a no-order submission.
+function submitInbound(groups, userID, type, target) {
+  const seen = new Set();
+  const docs = groups.map(g=>{
+    const cab = Number(g.cabinetID);
+    if (!Number.isInteger(cab) || cab<=0) throw new Error("仓库无效");
+    const items = g.items.map(item=>{
+      const rfid = String(item.rfid || "").trim();
+      const code = String(item.code || "").trim();
+      if (!rfid || !code || seen.has(rfid)) throw new Error("空标签、缺少编码或标签重复");
+      seen.add(rfid);
+      const values = [item.quantity,item.number,item.num].filter(v=>v!=null && v!=="").map(Number);
+      const qty = values.length ? values[0] : 1;
+      if (!Number.isSafeInteger(qty) || qty<=0 || values.some(x=>x!==qty))
+        throw new Error("件数无效或不同字段件数不符");
+      return {rfid,code,qty,orderNo:String(item.orderNo||""),price:item.price||0,unit:item.unit||"",spec:item.spec||"",name:item.name||"",
+        brand:item.brand||"",manufacturer:item.manufacturer||"",batch:item.batch||"",
+        dictionaryID:item.dictionaryID||0,expiryDate:item.expiryDate||"",productionDate:item.productionDate||""};
+    });
+    return {cab,items,no:Process("scripts.hv3.log.operation.generateOrderNo","inbound")};
+  });
+  const stamp = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+  new Query("default").Run({sql:{
+    stmt:"INSERT INTO legacy_inbound(doc,actor,loc,mode,stamp) SELECT value,?,?,?,? FROM json_each(?)",
+    args:[Number(userID),Number(target),type,stamp,JSON.stringify(docs)]}});
+}
+
+function buildResultResponse(success, errors) {
+  if (errors.length > 0) {
+    return Process(
+      "scripts.return.Error",
+      JSON.stringify(errors),
+      200,
+      `${success}个耗材入库成功，失败${errors.length}个`
+    );
+  }
+  return Process(
+    "scripts.return.Success",
+    `${success}个耗材入库成功`,
+    "操作成功"
+  );
+}
+
 // 按货柜进行分类 返回格式{ cabinetID: 1，list: []}
 function classifyByCabinet(items) {
   // 初始化一个空对象，用于存储按货柜分类的结果
@@ -392,7 +455,7 @@ function noOrderAddStock(params) {
   let systemConfig = Process("models.hv3.setting.business.Get", {
     select: ["onShelfInboundMethod"],
   })[0];
-  if (systemConfig.onShelfInboundMethod !== "noOrder" && type !== "noOrder") {
+  if (systemConfig.onShelfInboundMethod !== "noOrder" || type !== "noOrder") {
     return Process(
       "scripts.return.Error",
       `当前系统设置的入库方式是：${systemConfig.onShelfInboundMethod === "hasOrder"
@@ -450,7 +513,7 @@ function noOrderAddStock(params) {
             batch: stock.batch,
             brand: stock.brand,
             manufacturer: stock.manufacturer,
-            num: stock.num,
+            num: stock.num, number: stock.number,
             productionDate: stock.productionDate,
             rfid: stock.rfid,
             serialNumber: stock.serialNumber,
@@ -498,73 +561,26 @@ function noOrderAddStock(params) {
     }
   });
 
-  // 如果没有有效数据，直接返回
-  if (allItemsToInsert.length === 0) {
-    if (errorItems.length > 0) {
-      return Process(
-        "scripts.return.Success",
-        `0 个耗材入库成功，入库失败耗材具体详情：${JSON.stringify(errorItems)}`,
-        "请求成功"
-      );
-    }
-    return Process("scripts.return.Success", "0 个耗材入库成功", "请求成功");
-  }
 
-  // 交互写入：直接写入，失败由上层重试
-  {
-  // 第二阶段：批量入库
-  const MAX_TX_ITEMS = 500;
-  for (let i = 0; i < allItemsToInsert.length; i += MAX_TX_ITEMS) {
-    const chunk = allItemsToInsert.slice(i, i + MAX_TX_ITEMS);
-    Process('scripts.hv3.stock.inbound.TxNoOrderInbound', {
-      itemsToInsert: chunk,
-      target_location_id: Number(target_location_id)
-    });
-    successCount += chunk.length;
-  }
+  if (!allItemsToInsert.length)
+    return Process("scripts.return.Error",null,409,"SPD 未返回完整的无单入库数据，未入库");
 
-  // 第三阶段：事务外记录日志和movement（日志失败不影响入库结果）
+
   try {
-    itemsByCabinet.forEach((group) => {
-      let recordParams = {
-        userID,
-        orderType: 2,
-        items: group.originalSpdItems,
-        operationType: "inbound",
-        cabinetID: group.cabinetID,
-        created_at
-      };
-      const _ret2 = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", recordParams);
-      const _map2 = (_ret2 && _ret2.data && _ret2.data.detailIdsByRfid) ? _ret2.data.detailIdsByRfid : {};
-      // 写 movement：Inbound
-      group.originalSpdItems.forEach((s) => {
-        try {
-          const _src = _map2?.[s.rfid] ? `inbound_and_return_detail&${_map2[s.rfid]}` : null;
-          if (_src) {
-            const existed = Process('models.hv3.stock.stock_movement.Get', { wheres: [{ column: 'log_source_id', value: _src }], limit: 1 })[0];
-            if (existed) return;
-          }
-          Process('models.hv3.stock.stock_movement.Create', {
-            rfid: s.rfid,
-            operation_type: 'Inbound',
-            status_from: null,
-            status_to: 'inStock',
-            location_from_id: null,
-            location_to_id: Number(target_location_id),
-            operator_id: Number(userID) || null,
-            device_id: null,
-            log_source_id: _src
-          });
-        } catch (e) { log.Error('无单入库movement失败:%v', e.message); }
-      });
-    });
-    // 更新耗材表所有信息
+    if (errorItems.length) return Process("scripts.return.Error",null,409,"SPD 返回不完整，整单未入库");
+    const wanted = items.reduce((out,it)=>out.concat(it.codeList),[]).map(String).sort();
+    const got = allItemsToInsert.map(it=>String(it.rfid)).sort();
+    if (JSON.stringify(wanted)!==JSON.stringify(got))
+      return Process("scripts.return.Error",null,409,"SPD 标签清单不匹配，整单未入库");
+    submitInbound(itemsByCabinet,userID,"noOrder",target_location_id);
+    successCount=got.length;
+  } catch(e) {
+    return Process("scripts.return.Error",null,409,"无单入库未确认，请核对待办和库存");
+  }
+  try {
     Process("scripts.hv3.stock.stock.checkDictionaryID");
     Process("scripts.hv3.stock.stock.updateExpiryStatus");
-  } catch (logError) {
-    log.Error('无单入库日志记录失败（入库已成功）: %v', logError.message);
-  }
-  }
+  } catch(e) {log.Error("%v","入库已提交，字典或效期刷新失败");}
 
   if (failCount > 0) {
     return Process(
@@ -584,55 +600,7 @@ function noOrderAddStock(params) {
 
 // 无单入库事务函数：批量插入库存记录
 // 注意：只使用 inventory 表实际存在的字段
-function TxNoOrderInbound(payload) {
-  const { itemsToInsert = [], target_location_id } = payload || {};
 
-  if (!Array.isArray(itemsToInsert) || itemsToInsert.length === 0) {
-    return true;
-  }
-
-  // inventory 表实际存在的字段（参考 inventory.mod.yao）
-  const insertColumns = [
-    'rfid', 'name', 'code', 'unit', 'number', 'price', 'spec', 'brand',
-    'manufacturer', 'cabinetID', 'status', 'current_location_id', 'expiryStatus',
-    'batch', 'expiryDate', 'productionDate', 'dictionaryID'
-  ];
-
-  let BATCH_SIZE = 1800;
-  try {
-    BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', insertColumns.length, BATCH_SIZE);
-  } catch (e) { }
-  for (let i = 0; i < itemsToInsert.length; i += BATCH_SIZE) {
-    const chunk = itemsToInsert.slice(i, i + BATCH_SIZE);
-    const insertValues = chunk.map(item => [
-      item.rfid || '',
-      item.name || '',
-      item.code || '',
-      item.unit || '',
-      item.num || item.number || item.quantity || 1,  // SPD返回的可能是num或quantity
-      item.price || 0,
-      item.spec || '',
-      item.brand || '',
-      item.manufacturer || '',
-      item.cabinetID || 0,  // 这里是传入的cabinetID，来自item.cabinetID
-      'inStock',
-      Number(target_location_id),
-      'normal',
-      item.batch || '',
-      item.expiryDate || null,
-      item.productionDate || null,
-      item.dictionaryID || 0
-    ]);
-    Process('models.hv3.stock.inventory.insert', insertColumns, insertValues);
-    console.log(`(Tx-NoOrder) 批量插入第 ${Math.floor(i / BATCH_SIZE) + 1} 批：${chunk.length} 条记录成功`);
-  }
-
-  return true;
-}
-
-// 需要盘点到一个标签，调用一次接口，从待上架订单中获取到这个标签的信息，然后返回给前端
-
-// 根据耗材唯一码获取耗材信息
 function getSingleStockByRfid(rfid, bindingId) {
   try {
     if (!rfid) {

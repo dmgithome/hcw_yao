@@ -5,232 +5,33 @@
  */
 
 // 创建退库单 （调一次接口，生成一个出库单记录）
-function createReturnOrder(params) {
+function createReturnOrder(params) { return submitSupplier(params); }
+// No external calls. Validate the pending order, archive the actual stock row,
+// add all journal entries and finish the order in the same SQLite statement.
+function submitSupplier(params) {
   try {
-    console.log("params", params);
-    const { list, type, userID, reason = "", target_location_id = null } = params;
-    if (!list || !type || !userID) {
-      throw new Error("缺少必要参数");
-    }
-    // 退库目标位置可选：
-    // - 若提供 target_location_id，则作为退库目标位置写入账本；
-    // - 若缺省，则默认使用当前库存所在地点。
-    let username = "";
-    const user = Process("models.admin.user.Get", {
-      wheres: [{ column: "id", value: userID }]
-    })[0];
-    if (!user) {
-      throw new Error("用户不存在");
-    }
-    username = user.name;
-    console.log("list", list);
-    //list是数组，转换在"rfids":"20001,20002,20003", 逗号分隔
-    const arrRfids = list.map(item => item.rfid);
-    const rfids = arrRfids.join(",");
-    console.log("rfids", rfids);
-    // 【性能优化】批量获取所有耗材库存信息，替代逐条查询
-    let IN_BATCH_SIZE = 50000;
-    try {
-      IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-    } catch (e) { IN_BATCH_SIZE = 900; }
-    const inventoryItems = [];
-    for (let i = 0; i < arrRfids.length; i += IN_BATCH_SIZE) {
-      const chunk = arrRfids.slice(i, i + IN_BATCH_SIZE);
-      const part = Process("models.hv3.stock.inventory.Get", {
-        wheres: [
-          { column: "rfid", value: chunk, op: "in" },
-          { column: "status", value: ["inStock", "usedReturn"], op: "in" }
-        ],
-      }) || [];
-      part.forEach((row) => inventoryItems.push(row));
-    }
-    // 构建 rfid -> inventory 映射，用于检查每个RFID是否存在
-    const inventoryMap = new Map(inventoryItems.map(item => [item.rfid, item]));
-    // 检查是否所有RFID都有对应的库存记录
-    for (const rfid of arrRfids) {
-      if (!inventoryMap.has(rfid)) {
-        throw new Error(`耗材 ${rfid} 不存在或状态不允许退库，仅支持 inStock/usedReturn`);
-      }
-    }
-
-    console.log("inventoryItems", inventoryItems);
-    if (inventoryItems.length !== list.length) {
-      throw new Error("库存表中部分耗材不存在或RFID无效,请检查退库数据，只有在库耗材才退库");
-    }
-    console.log("inventoryItems", inventoryItems);
-    // 准备退库单明细
-    let cabinetID = inventoryItems[0].cabinetID;
-    const cabinetIDs = [
-      ...new Set(inventoryItems.map((item) => item.cabinetID)),
-    ];
-
-    if (cabinetIDs.length > 1) {
-      cabinetID = cabinetIDs; // 取第一个作为主货柜ID
-    }
-    // 统一使用服务器时间
-    const serverTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
-    let addData = {
-      userID: Number(userID),
-      orderType: type === "hasOrder" ? 1 : 2, // 转换为operation.js需要的数字类型
-      items: inventoryItems,
-      operationType: "return", // 明确操作类型为退库
-      cabinetID: cabinetID,
-      reason,
-      created_at: serverTime,
-    };
-    console.log("addData", addData);
-    // 交互写入：直接写入，失败由上层重试
-    {
-      // 调用退库日志方法（根据operation.js参数结构调整）
-      const result = Process("scripts.hv3.log.operation.addInBoundAndReturnLog", addData);
-      if (result.status !== 200) {
-        return result; // 直接返回错误响应，不进行后续处理或updat
-      }
-      const _map = (result && result.data && result.data.detailIdsByRfid) ? result.data.detailIdsByRfid : {};
-
-      // 【性能优化】归档 + 账本 + 删除库存 - 批量处理替代逐条操作
-      try {
-        const currentTime = serverTime;
-
-      // 1. 准备归档数据和movement数据
-      const archiveRecords = [];
-      const movementRecords = [];
-      const inventoryIdsToDelete = [];
-      const logSourceIds = [];
-
-      inventoryItems.forEach((item) => {
-        const fromLoc = Number(item.current_location_id || item.operatingRoomID || item.cabinetID || 0) || null;
-        const toLoc = (target_location_id != null && String(target_location_id).trim().length > 0)
-          ? Number(target_location_id)
-          : fromLoc;
-
-        // 归档记录
-        archiveRecords.push({
-          rfid: item.rfid,
-          name: item.name || '',
-          code: item.code || '',
-          batch: item.batch || '',
-          manufacturer: item.manufacturer || '',
-          brand: item.brand || '',
-          unit: item.unit || '',
-          archived_at: currentTime,
-          location_from_id: fromLoc,
-          location_to_id: toLoc,
-          operator_id: Number(userID) || null,
-          device_id: null,
-          snapshot: JSON.stringify(item)
-        });
-
-        // movement记录
-        const _src = _map?.[item.rfid] ? `inbound_and_return_detail&${_map[item.rfid]}` : null;
-        if (_src) {
-          logSourceIds.push(_src);
-        }
-        movementRecords.push({
-          rfid: item.rfid,
-          operation_type: 'ReturnSupplier',
-          status_from: item.status || 'inStock',
-          status_to: 'returnedToSupplier',
-          location_from_id: fromLoc,
-          location_to_id: toLoc,
-          operator_id: Number(userID) || null,
-          device_id: null,
-          log_source_id: _src
-        });
-
-        inventoryIdsToDelete.push(item.id);
-      });
-
-      // 2. 批量插入归档记录
-      if (archiveRecords.length > 0) {
-        const { columns: archiveCols, values: archiveVals } = Process('utils.arr.split', archiveRecords);
-        let BATCH_SIZE = 1800;
-        try {
-          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', archiveCols.length, BATCH_SIZE);
-        } catch (e) { }
-        for (let i = 0; i < archiveVals.length; i += BATCH_SIZE) {
-          const chunk = archiveVals.slice(i, i + BATCH_SIZE);
-          Process('models.hv3.stock.inventory_archive.Insert', archiveCols, chunk);
-        }
-      }
-
-      // 3. 批量查重movement（一次性获取所有已存在的log_source_id）
-      let existingLogSourceIds = new Set();
-      if (logSourceIds.length > 0) {
-        let IN_BATCH_SIZE = 50000;
-        try {
-          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-        } catch (e) { IN_BATCH_SIZE = 900; }
-        const existingMovements = [];
-        for (let i = 0; i < logSourceIds.length; i += IN_BATCH_SIZE) {
-          const chunk = logSourceIds.slice(i, i + IN_BATCH_SIZE);
-          const part = Process('models.hv3.stock.stock_movement.Get', {
-            select: ['log_source_id'],
-            wheres: [{ column: 'log_source_id', value: chunk, op: 'in' }]
-          }) || [];
-          part.forEach((m) => existingMovements.push(m));
-        }
-        existingLogSourceIds = new Set(existingMovements.map(m => m.log_source_id));
-      }
-
-      // 4. 过滤掉已存在的movement，批量插入新的
-      const newMovements = movementRecords.filter(m =>
-        !m.log_source_id || !existingLogSourceIds.has(m.log_source_id)
-      );
-      if (newMovements.length > 0) {
-        const { columns: moveCols, values: moveVals } = Process('utils.arr.split', newMovements);
-        let BATCH_SIZE = 1800;
-        try {
-          BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInsertBatchSize', moveCols.length, BATCH_SIZE);
-        } catch (e) { }
-        for (let i = 0; i < moveVals.length; i += BATCH_SIZE) {
-          const chunk = moveVals.slice(i, i + BATCH_SIZE);
-          Process('models.hv3.stock.stock_movement.Insert', moveCols, chunk);
-        }
-      }
-
-      // 5. 批量删除库存记录
-      if (inventoryIdsToDelete.length > 0) {
-        let IN_BATCH_SIZE = 50000;
-        try {
-          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-        } catch (e) { IN_BATCH_SIZE = 900; }
-        for (let i = 0; i < inventoryIdsToDelete.length; i += IN_BATCH_SIZE) {
-          const chunk = inventoryIdsToDelete.slice(i, i + IN_BATCH_SIZE);
-          Process('models.hv3.stock.inventory.DeleteWhere', {
-            wheres: [{ column: 'id', value: chunk, op: 'in' }]
-          });
-        }
-      }
-      } catch (e) {
-        log.Error('退库归档/账本批量写入失败: %v', e.message);
-      }
-
-    //向spd提交无单退库记录（根据业务策略关闭）
-    if (type != "hasOrder") {
-      try {
-        const cfg = Process("models.hv3.setting.business.Get", {})[0] || {};
-        const disabled = (cfg.disableNoOrderSpdPush === true) || (cfg.disableNoOrderSpdPush === 1) || (cfg.disableNoOrderSpdPush === "true");
-        if (disabled || cfg.disableNoOrderSpdPush === undefined) {
-          log.Info("%v", "无单退库SPD推送已关闭，跳过外部上报");
-        } else {
-          log.Info("%v", "无单退库SPD推送开关为开启，但根据策略当前不推送（占位）");
-        }
-      } catch (e) {
-        log.Error("无单退库SPD推送关闭检查异常:%v", e.message);
-      }
-    }
-      return Process(
-        "scripts.return.Success",
-        `退库单号 ${result.data.orderNo} ,退库耗材数量 ${inventoryItems.length}`,
-        "退库单创建成功"
-      );
-    }
-  } catch (e) {
-    log.Error("%v", "创建退库单失败:" + e.message);
-    return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
+    const tagged = params.type==="hasOrder";
+    const items = params.items || params.list;
+    if (!Array.isArray(items) || !items.length || !params.userID ||
+        (tagged ? !params.orderNo : params.type!=="noOrder" || params.orderNo))
+      return Process("scripts.return.Error",null,400,"退库单参数不完整");
+    const tags=items.map(it=>String(it.rfid || "").trim());
+    if (tags.some(x=>!x) || new Set(tags).size!==tags.length)
+      return Process("scripts.return.Error",null,400,"退库标签为空或重复");
+    const no=Process("scripts.hv3.log.operation.generateOrderNo","return");
+    const stamp=Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const dest=params.target_location_id?Number(params.target_location_id):null;
+    if(dest!==null && (!Number.isInteger(dest) || dest<=0)) throw new Error("退库目标错误");
+    new Query("default").Run({sql:{
+      stmt:"INSERT INTO legacy_supplier(tags,actor,doc,source,reason,dest,stamp) VALUES(?,?,?,?,?,?,?)",
+      args:[JSON.stringify(tags),Number(params.userID),no,tagged?String(params.orderNo):null,
+            params.reason||null,dest,stamp]}});
+    return Process("scripts.return.Success",tagged?"退库操作成功":"退库单号 "+no+" ,退库耗材数量 "+tags.length,"退库单创建成功");
+  } catch(e) {
+    return Process("scripts.return.Error",null,409,"退库未确认，请核实待办和库存");
   }
 }
+
 function wzh() {
   let list = ["s1", "s2", "s3"];
   let str = list.join(",")

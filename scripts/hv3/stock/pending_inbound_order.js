@@ -70,51 +70,10 @@ function updatePendingInboundOrder(startDate) {
 
     // 从视图获取
     var resp = getPendingInboundOrderFromView(startDate);
-    if (resp.status !== 200 || !resp.data || resp.data.length === 0) {
-      return Process("scripts.return.Success", [], "暂无需要新的待上架单数据");
-    }
 
-    // 规范化 + 去重
-    var seen = new Set();
-    var rows = [];
-
-    for (var i = 0; i < resp.data.length; i++) {
-      var it = resp.data[i];
-      it.eventTime = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
-
-      if (!it.rfid || !String(it.rfid).trim()) continue;
-      if (!it.orderNo || !it.rfid) continue;
-
-      var key = it.orderNo + "|" + it.rfid;
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      rows.push(it);
-    }
-
-    if (rows.length === 0) {
-      return Process("scripts.return.Success", { inserted: 0 }, "待上架单无有效条目");
-    }
-
-    // 批量写入（分批执行）
-    rows.sort(function (a, b) {
-      var at = a && a.eventTime ? String(a.eventTime) : "";
-      var bt = b && b.eventTime ? String(b.eventTime) : "";
-      return at === bt ? 0 : at < bt ? -1 : 1;
-    });
-
-    var MAX_TX_ROWS = 500;
-    for (var x = 0; x < rows.length; x += MAX_TX_ROWS) {
-      var chunk = rows.slice(x, x + MAX_TX_ROWS);
-      var payload = {
-        rows: chunk,
-        sysconfigId: cursor.id,
-        sysconfigName: "lastupdatependingorderdate"
-      };
-      Process("scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound", payload);
-    }
-
-    return Process("scripts.return.Success", { inserted: rows.length }, "待上架单入库完成");
+    if(!resp || resp.status!==200 || !Array.isArray(resp.data)) throw new Error("SPD 待入库查询失败");
+    const result=Process("scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound",{rows:resp.data});
+    return Process("scripts.return.Success",result,result.held?"待入库单有明细需核对":"待入库同步完成");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);
     return Process("scripts.return.Error", null, 500, "异常:" + e.message);
@@ -137,11 +96,11 @@ function getPendingInboundOrder(type) {
       if (!lastTime) {
         lastTime = spdUtilsCall("getViewBeginTime");
         if (!lastTime) {
-          lastTime = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+          throw new Error("未设置待上架同步时间");
         }
       }
 
-      var updateResult = updatePendingInboundOrder(lastTime);
+      var updateResult = updatePendingInboundOrder(spdUtilsCall("getQueryBegin",lastTime,5));
       if (updateResult.status !== 200) {
         throw { message: updateResult.message, code: updateResult.status };
       }
@@ -186,6 +145,7 @@ function getPendingInboundOrder(type) {
     var summaryByOrder = buildOrderSummary(orderNos);
 
     // 数据分组处理
+    markPendingReview(filteredOrders);
     var formattedData = processAndGroupPendingOrders(filteredOrders, summaryByOrder);
 
     return Process("scripts.return.Success", formattedData, "获取未上架的待上架单成功");
@@ -369,7 +329,8 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
       brand: item.brand || "",
       unit: item.unit || "",
       number: item.quantity || 1,
-      isShelfed: false
+      isShelfed: false,
+      requiresReview: !!item.requiresReview, reviewReason: item.reviewReason || ""
     });
   }
 
@@ -389,6 +350,7 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
       shelfedNumber: order.shelfedNumber,
       rpNameTo: order.rpNameTo,  // SPD仓库名称
       rpCodeTo: order.rpCodeTo,  // SPD仓库编码
+      reviewCount: childrenArray.reduce((n,g)=>n+g.children.filter(x=>x.requiresReview).length,0),
       children: childrenArray
     });
   }
@@ -444,5 +406,22 @@ function clearPendingInboundOrder() {
   } catch (e) {
     log.Error("%v", "清空待上架表数据失败:" + e.message);
     return Process("scripts.return.Error", null, 500, "异常:" + e.message);
+  }
+}
+
+// Do not complete orders or invent an inbound movement for direct delivery.
+// Old clients can ignore the extra flag. The write guard runs again in SQLite.
+function markPendingReview(rows) {
+  const db=new Query("default");
+  for (let offset=0;offset<rows.length;offset+=250) {
+    const batch=rows.slice(offset,offset+250);
+    const hits=db.Get({sql:{
+      stmt:"SELECT j.value AS tag, CASE WHEN EXISTS (SELECT 1 FROM consumableLog l WHERE l.rfid=j.value) "+
+        "THEN '已有消耗或退费记录' WHEN EXISTS(SELECT 1 FROM pendingInboundOrder p JOIN legacy_spd_inbox b "+
+        "ON b.kind='in' AND b.order_no=p.orderNo AND b.reason<>'' WHERE p.rfid=j.value AND p.type='pending' "+
+        "AND p.deleted_at IS NULL) THEN 'SPD 明细冲突' ELSE '' END AS reason FROM json_each(?) j",
+      args:[JSON.stringify(batch.map(row=>String(row.rfid)))]}})||[];
+    const review=new Map(hits.map(row=>[row.tag,row.reason]));
+    batch.forEach(row=>{row.reviewReason=review.get(String(row.rfid))||"";row.requiresReview=!!row.reviewReason;});
   }
 }

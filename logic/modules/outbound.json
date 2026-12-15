@@ -104,11 +104,11 @@
     {
       "id": "rule_return_status",
       "name": "退库状态校验规则",
-      "description": "只有状态为inStock或usedReturn的耗材才能退库",
+      "description": "只允许在库或已退费的耗材退库。已退费标签若末笔记录仍为消耗，拒绝退库。",
       "priority": "high",
       "category": "校验",
       "constraints": [
-        "status必须是inStock或usedReturn"
+        "status 为 inStock，或为 usedReturn 且末笔消耗记录的 type 不为 0"
       ],
       "effects": [
         "状态不符合则抛出异常"
@@ -126,10 +126,10 @@
         ]
       },
       "code_ref": {
-        "file": "scripts/hv3/stock/outbound.js",
-        "line": 42
+        "file": "tools/legacy/legacy.sql",
+        "line": 287
       },
-      "condition": "status必须是inStock或usedReturn",
+      "condition": "status 为 inStock，或为 usedReturn 且末笔消耗记录的 type 不为 0",
       "effect": "状态不符合则抛出异常"
     }
   ],

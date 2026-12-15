@@ -74,10 +74,10 @@ function addInBoundAndReturnLog(params) {
           item.unit || '',
           item.manufacturer || '',
           item.spec || '',
-          Number(item.num ? item.num : item.number) || 1,
+          Number(operationType === "inbound" ? (item.quantity ?? item.number ?? item.num ?? 1) : (item.number ?? item.num ?? 1)),
           item.rfid || '',
           item.batch || '',
-          item.cabinetID || Number(cabinetID),
+          operationType === "inbound" ? Number(cabinetID) : item.cabinetID || Number(cabinetID),
           mainOrder,
           item.expiryDate || null,
           item.productionDate || null,
@@ -97,6 +97,7 @@ function addInBoundAndReturnLog(params) {
     try {
       const details = Process("models.hv3.log.inbound_and_return_detail.Get", {
         select: ["id", "rfid"],
+        limit: items.length,
         wheres: [{ column: "inboundOutboundOrderID", value: Number(mainOrder) }]
       }) || [];
       details.forEach(d => { if (d.rfid) detailIdsByRfid[d.rfid] = d.id; });
@@ -131,7 +132,7 @@ function generateOrderNo(operationType) {
     .replace(/[-:T]/g, "")
     .slice(0, 14) // 取年月日时分秒
     .replace(/\.\d+Z$/, "");
-  return `${prefix}${timePart}`;
+  return prefix + timePart + Process("utils.str.UUID").replace(/-/g,"");
 }
 
 /** 创建取用/归还操作记录
@@ -275,6 +276,7 @@ function generateOrderNo(operationType) {
     try {
       const details = Process("models.hv3.log.take_and_return_detail.Get", {
         select: ["id", "rfid"],
+        limit: allDetailItems.length,
         wheres: [{ column: "operationRecordId", value: Number(mainRecord) }]
       }) || [];
       details.forEach(d => { if (d.rfid) detailIdsByRfid[d.rfid] = d.id; });
@@ -359,4 +361,13 @@ function testAddTakeAndReturnLog() {
 }
 function test() {
   return Process("models.hv3.log.inbound_and_return_detail.get", {});
+}
+
+function submitTransfers(payload) {
+  const docs=payload.docs;
+  const stamp=Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+  new Query("default").Run({sql:{
+    stmt:"INSERT INTO legacy_transfer(doc,dest,actor,device,reason,stamp) SELECT value,?,?,?,?,? FROM json_each(?)",
+    args:[Number(payload.dest),Number(payload.actor)||null,payload.device||null,payload.reason||"",stamp,JSON.stringify(docs)]}});
+  return true;
 }

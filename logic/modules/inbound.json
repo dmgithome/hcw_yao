@@ -12,6 +12,9 @@
   ],
   "code_refs": [
     {
+      "file": "scripts/hv3/stock/pending_inbound_order.js"
+    },
+    {
       "file": "apis/hv3/stock.http.yao"
     },
     {

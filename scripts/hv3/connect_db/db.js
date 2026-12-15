@@ -58,10 +58,17 @@ function getConsumableLog(lastTime) {
     });
 
     return data;
-  } catch (e) {
-    console.log("e:", e.message);
-  }
+  } catch (e) { throw new Error("SPD 消耗查询失败"); }
 }
+
 
 // 【已迁移】mockData 和 test_getPendingInboundOrder 已迁移到 scripts/hv3/tools/spd_test_data.js
 // 调用方式: yao run scripts.hv3.tools.spd_test_data.mockData
+
+// Keep quantities and order membership. The original grouped API remains available to clients.
+function getPendingReturnLines(startDate) {
+  return new Query("spd_view").Get({sql:{
+    stmt:"SELECT ORDER_CODE AS orderNo,RFID AS rfid,CODE AS code,BATCH AS batch,NUM AS quantity,UNIT AS unit,"+
+      "CREATE_DATE AS eventTime FROM spd_view_return_stock_order_forhcw WHERE CREATE_DATE > ? ORDER BY ORDER_CODE,CREATE_DATE,RFID",
+    args:[startDate]}});
+}

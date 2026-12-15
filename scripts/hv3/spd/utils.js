@@ -92,11 +92,11 @@ function getQueryBegin(lastTime, lookbackMinutes) {
  * 推进游标（更新 sysconfig）
  */
 function advanceCursor(configName, newValue, existingId) {
-  if (existingId) {
-    Process('models.hv3.setting.sysconfig.Update', existingId, { value: newValue });
-  } else {
-    Process('models.hv3.setting.sysconfig.Create', { name: configName, value: newValue });
-  }
+
+  const db=new Query("default");
+  db.Run({sql:{stmt:"INSERT INTO sysconfig(name,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM sysconfig WHERE name=?)",
+    args:[configName,newValue,configName]}});
+  db.Run({sql:{stmt:"UPDATE sysconfig SET value=? WHERE name=? AND value<?",args:[newValue,configName,newValue]}});
 }
 
 /**

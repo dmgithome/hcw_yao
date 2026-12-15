@@ -54,7 +54,8 @@ function updatePendingInbound() {
 
     log.Info("更新上架单时间到，开始更新");
     const queryBegin = spdUtilsCall("getQueryBegin", lastTime, 5);
-    Process("scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder", queryBegin);
+    const result=Process("scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",queryBegin);
+    if(!result || result.status!==200) throw new Error("待上架同步失败");
     log.Info("待上架单更新完成");
 
   } catch (e) {
@@ -124,264 +125,87 @@ function update() {
 // 退库单更新（从视图获取）
 // ============================================================
 
-function updateReturnOrder(startDate) {
-  try {
-    const cursor = spdUtilsCall("getCursorConfig", "last_update_pending_return_order_date");
-
-    // 从视图获取退库单
-    const rows = Process("scripts.hv3.connect_db.db.getPendingReturnOrder", startDate);
-
-    if (!rows || rows.length === 0) {
-      console.log("没有需要更新的退库单");
-      return;
-    }
-
-    console.log("获取到的退库单", rows);
-
-    // 扁平化（视图返回的是聚合格式：orderNo + rfids JSON数组）
-    const items = flattenReturnRows(rows);
-    if (items.length === 0) {
-      console.log("退库单无有效条目");
-      return;
-    }
-
-    // 批量写入（分批执行）
-    items.sort(function (a, b) {
-      var at = a && a.eventTime ? String(a.eventTime) : "";
-      var bt = b && b.eventTime ? String(b.eventTime) : "";
-      return at === bt ? 0 : at < bt ? -1 : 1;
-    });
-    const MAX_TX_ITEMS = 500;
-    for (let i = 0; i < items.length; i += MAX_TX_ITEMS) {
-      const chunk = items.slice(i, i + MAX_TX_ITEMS);
-      const payload = {
-        items: chunk,
-        sysconfigId: cursor.id,
-        sysconfigName: "last_update_pending_return_order_date"
-      };
-      Process("scripts.hv3.schedules.spdPendingOrder.TxApplyReturn", payload);
-    }
-
-    return true;
-  } catch (e) {
-    console.log("退库单更新执行中报错:" + e.message);
-    log.Error("退库单更新执行中报错:" + e.message);
+// Process each source order as one unit. Never silently skip a failed row.
+// Persist unverifiable input separately, including the other lines of a partial order.
+function normalizeSource(rows, direction) {
+  if (!Array.isArray(rows)) throw new Error("SPD 返回格式异常，未推进同步时间");
+  const groups=new Map();
+  let last="";
+  const text=s=>s==null?"":String(s).trim();
+  for(const item of rows) {
+    const row=item||{};
+    const no=text(row.orderNo), tag=text(row.rfid);
+    const at=String(spdUtilsCall("normalizeTimeString",row.eventTime||row.createTime)||"");
+    if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(at) ||
+        !Number.isFinite(Date.parse(at.replace(" ","T")+"Z")) ||
+        new Date(at.replace(" ","T")+"Z").toISOString().slice(0,19).replace("T"," ")!==at)
+      throw new Error("SPD 时间无效，未推进同步时间");
+    if (last<at) last=at;
+    if(!groups.has(no)) groups.set(no,{no,at,reason:"",items:[],seen:new Map()});
+    const group=groups.get(no);
+    if(group.at<at) group.at=at;
+    const x=Object.assign({},row,{orderNo:no,rfid:tag,eventTime:at,code:text(row.code),batch:text(row.batch),
+      unit:text(row.unit),quantity:Number(row.quantity)});
+    const signature=JSON.stringify([x.code,x.batch,x.unit,x.quantity,row.productionDate,row.expiryDate,row.rpCodeTo]);
+    if(!no || !tag) group.reason="缺单号或标签";
+    else if(!x.code || !x.unit || !Number.isSafeInteger(x.quantity) || x.quantity<=0 ||
+        (direction==="in" && (!text(x.name)||!x.productionDate||!x.expiryDate)))
+      group.reason="缺少商品信息或数量无效";
+    else if(group.seen.has(tag) && group.seen.get(tag)!==signature) group.reason="同一标签明细冲突";
+    group.seen.set(tag,signature);
+    group.items.push(x);
   }
-}
-
-// ============================================================
-// 事务函数：上架单写入 + 游标推进
-// ============================================================
-
-function TxApplyPendingInbound(payload) {
-  const rows = payload.rows;
-  const sysconfigId = payload.sysconfigId;
-  const sysconfigName = payload.sysconfigName;
-
-  if (!Array.isArray(rows) || rows.length === 0) return true;
-
-  // 去重 key: orderNo|rfid
-  const seen = new Set();
-  const toCreate = [];
-
-  for (var i = 0; i < rows.length; i++) {
-    var it = rows[i];
-    if (!it || !it.orderNo || !it.rfid) {
-      log.Warn && log.Warn("TxApplyPendingInbound skip invalid row (orderNo/rfid missing)");
-      continue;
-    }
-
-    var ts = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
-    if (!ts) {
-      log.Warn && log.Warn("TxApplyPendingInbound skip invalid row (eventTime missing)");
-      continue;
-    }
-
-    var key = it.orderNo + "|" + it.rfid;
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    toCreate.push({ row: it, ts: ts });
-  }
-
-  if (toCreate.length === 0) return true;
-
-  // 写入
-  for (var j = 0; j < toCreate.length; j++) {
-    var item = toCreate[j];
-    var row = item.row;
-
-    try {
-      // 幂等校验：按 (orderNo, rfid) 查询是否已存在
-      var existed = Process("models.hv3.stock.pending_inbound_order.Get", {
-        wheres: [
-          { column: "orderNo", value: row.orderNo },
-          { column: "rfid", value: row.rfid }
-        ],
-        select: ["id", "type"],
-        limit: 1
-      })[0];
-
-      if (existed) {
-        // 已存在则跳过，保持幂等
-        continue;
-      }
-
-      var data = {
-        orderNo: row.orderNo,
-        name: row.name,
-        rfid: row.rfid,
-        spec: row.spec || "",
-        batch: row.batch || "",
-        code: row.code || "",
-        quantity: row.quantity || 1,
-        unit: row.unit || "",
-        productionDate: row.productionDate || null,
-        expiryDate: row.expiryDate || null,
-        type: "pending",
-        consumePermission: row.consumePermission || null,
-        rpNameTo: row.rpNameTo || null,
-        rpCodeTo: row.rpCodeTo || null
-      };
-      Process("models.hv3.stock.pending_inbound_order.Create", data);
-    } catch (e) {
-      log.Error && log.Error("%v", "TxApplyPendingInbound create failed: " + (e.message || e));
-    }
-  }
-
-  // 推进游标到最大事件时间
-  var allTs = toCreate.map(function(x) { return x.ts; });
-  // ts 统一为 "YYYY-MM-DD HH:mm:ss"，字符串字典序即时间序
-  allTs.sort();
-  var maxTs = allTs[allTs.length - 1];
-
-  if (maxTs) {
-    spdUtilsCall("advanceCursor", sysconfigName || "lastupdatependingorderdate", maxTs, sysconfigId);
-  }
-
-  return true;
-}
-
-// ============================================================
-// 事务函数：退库单写入 + 游标推进
-// ============================================================
-
-function TxApplyReturn(payload) {
-  const items = payload.items;
-  const sysconfigId = payload.sysconfigId;
-  const sysconfigName = payload.sysconfigName;
-
-  if (!Array.isArray(items) || items.length === 0) return true;
-
-  // 聚合到单据头
-  const orderMap = new Map();
-
-  for (var i = 0; i < items.length; i++) {
-    var it = items[i];
-    if (!it.orderNo || !it.rfid) {
-      throw new Error("缺少orderNo或rfid");
-    }
-
-    var ts = spdUtilsCall("normalizeTimeString", it.eventTime || it.createTime);
-    if (!ts) {
-      throw new Error("缺少事件时间");
-    }
-
-    if (!orderMap.has(it.orderNo)) {
-      orderMap.set(it.orderNo, { rfids: new Set(), tsMax: ts });
-    }
-
-    var rec = orderMap.get(it.orderNo);
-    rec.rfids.add(it.rfid);
-    // ts 统一为 "YYYY-MM-DD HH:mm:ss"，字符串字典序即时间序
-    if (rec.tsMax < ts) {
-      rec.tsMax = ts;
-    }
-  }
-
-  // 写入每张单据
-  var entries = Array.from(orderMap.entries());
-  for (var j = 0; j < entries.length; j++) {
-    var orderNo = entries[j][0];
-    var info = entries[j][1];
-
-    var existing = Process("models.hv3.stock.return_order.Get", {
-      wheres: [{ column: "orderNo", value: orderNo }],
-      limit: 1
-    })[0];
-
-    var rfidsArray = Array.from(info.rfids);
-
-    if (existing) {
-      var merged = [];
-      try {
-        var existingRfids = JSON.parse(existing.rfids || "[]");
-        var mergedSet = new Set(existingRfids.concat(rfidsArray));
-        merged = Array.from(mergedSet);
-      } catch (e) {
-        merged = rfidsArray;
-      }
-      Process("models.hv3.stock.return_order.Update", existing.id, {
-        rfids: JSON.stringify(merged),
-        type: "pending"
-      });
+  const docs=[];
+  for(const g of groups.values()) {
+    delete g.seen;
+    if (g.reason) {
+      // Keep all raw members including blank and repeated rows for review.
+      g.source=rows.filter(r=>text(r && r.orderNo)===g.no);
     } else {
-      Process("models.hv3.stock.return_order.Create", {
-        orderNo: orderNo,
-        rfids: JSON.stringify(rfidsArray),
-        type: "pending"
-      });
+      const byTag=new Map();
+      for(const r of g.items) byTag.set(r.rfid,r);
+      g.items=Array.from(byTag.values());
     }
+    docs.push(g);
   }
-
-  // 推进游标到所有items的最大时间
-  var allTs = items.map(function(x) {
-    return spdUtilsCall("normalizeTimeString", x.eventTime || x.createTime);
-  }).filter(Boolean);
-  // ts 统一为 "YYYY-MM-DD HH:mm:ss"，字符串字典序即时间序
-  allTs.sort();
-  var maxTs = allTs[allTs.length - 1];
-
-  if (maxTs) {
-    spdUtilsCall("advanceCursor", sysconfigName || "last_update_pending_return_order_date", maxTs, sysconfigId);
-  }
-
-  return true;
+  return {docs,last};
 }
 
-// ============================================================
-// 工具函数
-// ============================================================
+// Yao transports maps through Go and does not preserve key order.
+function stableSource(doc) {
+  return JSON.stringify(doc,(key,value)=>{
+    if (!value || typeof value!=="object" || Array.isArray(value)) return value;
+    const sorted=Object.create(null);
+    Object.keys(value).sort().forEach(k=>{sorted[k]=value[k];});
+    return sorted;
+  });
+}
 
-// 扁平化退库单行（视图返回 rfids 是 JSON 数组聚合）
-function flattenReturnRows(rows) {
-  var items = [];
-
-  for (var i = 0; i < rows.length; i++) {
-    var r = rows[i];
-    var arr = [];
-
-    try {
-      if (Array.isArray(r.rfids)) {
-        arr = r.rfids;
-      } else if (r.rfids != null) {
-        arr = JSON.parse(String(r.rfids));
-      }
-      if (!Array.isArray(arr)) arr = [];
-    } catch (e) {
-      console.warn("flattenReturnRows: rfids parse failed for orderNo=", r.orderNo, "err=", e.message);
-      arr = [];
-    }
-
-    var ts = spdUtilsCall("normalizeTimeString", r.eventTime || r.createTime);
-
-    for (var j = 0; j < arr.length; j++) {
-      var rf = arr[j];
-      if (rf) {
-        items.push({ orderNo: r.orderNo, rfid: rf, eventTime: ts });
-      }
+function applySource(rows, direction) {
+  const data=normalizeSource(rows,direction);
+  const db=new Query("default");
+  const result={count:0,held:0,list:[]};
+  for (const doc of data.docs) {
+    db.Run({sql:{stmt:"INSERT INTO legacy_source(kind,doc) VALUES(?,?)",args:[direction,stableSource(doc)]}});
+    const blocked=db.Get({sql:{stmt:"SELECT 1 AS flag FROM legacy_spd_inbox WHERE kind=? AND order_no=? AND reason<>'' LIMIT 1",
+      args:[direction,doc.no]}});
+    if(blocked.length) result.held+=doc.items.length;
+    else {
+      result.count+=doc.items.length;
+      result.list=result.list.concat(doc.items.slice(0,200-result.list.length));
     }
   }
+  if(data.last) spdUtilsCall("advanceCursor",direction==="in"?"lastupdatependingorderdate":"last_update_pending_return_order_date",data.last);
+  if(result.held) log.Warn("%v","SPD 存在待核对的单据行："+result.held);
+  return result;
+}
 
-  return items;
+function TxApplyPendingInbound(payload) {return applySource(payload.rows,"in");}
+function TxApplyReturn(payload) {return applySource(payload.items,"out");}
+function updateReturnOrder(startDate) {
+  const cursor=spdUtilsCall("getCursorConfig","last_update_pending_return_order_date");
+  const since=startDate || spdUtilsCall("getQueryBegin",cursor.value||spdUtilsCall("getViewBeginTime"),5);
+  if (!since) throw new Error("未设置退库同步开始时间");
+  const rows=Process("scripts.hv3.connect_db.db.getPendingReturnLines",since);
+  return TxApplyReturn({items:rows});
 }

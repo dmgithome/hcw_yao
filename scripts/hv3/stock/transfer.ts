@@ -192,7 +192,7 @@ export function prepareSubmission(payload: SubmitFromPdaPayload) {
     const rfids = Array.from(
       new Set((rfid_list || []).map((r) => String(r || '').trim()).filter((r) => r.length > 0))
     );
-    if (rfids.length === 0) {
+    if (rfids.length !== rfid_list.length || rfids.length === 0) {
       return Process('scripts.return.Error', null, 400, 'rfid_list 中无有效 RFID');
     }
 
@@ -374,16 +374,18 @@ export function list(query: any) {
 /** 移库明细查询 */
 export function detail(query: any) {
   try {
-    const orderNo = query?.order_no || query?.orderNo;
-    if (!orderNo) {
-      return Process('scripts.return.Error', null, 400, '移库单号不能为空');
-    }
 
-    // 查询移库单主表
-    const orders = Process('models.hv3.stock.transfer_order.Get', {
-      wheres: [{ column: 'orderNo', value: String(orderNo) }],
-      limit: 1
-    }) as any[];
+    const orderNo=query?.order_no || query?.orderNo;
+    const id=Number(query?.id || query?.order_id);
+    if (!orderNo && !Number.isSafeInteger(id)) return Process('scripts.return.Error',null,400,'缺少移库单号或内部编号');
+    const wheres:any[]=[];
+    if(orderNo) wheres.push({column:'orderNo',value:String(orderNo)});
+    if(query?.id || query?.order_id) {
+      if(!Number.isSafeInteger(id)||id<1) return Process('scripts.return.Error',null,400,'移库内部编号无效');
+      wheres.push({column:'id',value:id});
+    }
+    const orders=Process('models.hv3.stock.transfer_order.Get',{wheres,limit:2}) as any[];
+    if(orders && orders.length>1) return Process('scripts.return.RError',{requiresReview:true},409,'同号移库单有多张，请指定内部编号');
     if (!orders || orders.length === 0) {
       return Process('scripts.return.Error', null, 404, '移库单不存在');
     }
@@ -410,6 +412,7 @@ export function detail(query: any) {
 
     // 查询明细
     const items = Process('models.hv3.stock.transfer_order_item.Get', {
+      limit: 100000,
       wheres: [{ column: 'transfer_order_id', value: order.id }],
       orders: [{ column: 'id', option: 'asc' }]
     }) as any[];

@@ -8,6 +8,12 @@
   ],
   "code_refs": [
     {
+      "file": "scripts/hv3/connect_db/db.js"
+    },
+    {
+      "file": "scripts/hv3/spd/utils.js"
+    },
+    {
       "file": "scripts/hv3/spd/spd.js"
     }
   ],

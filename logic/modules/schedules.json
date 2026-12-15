@@ -2,6 +2,11 @@
   "id": "schedules",
   "name": "定时任务",
   "description": "系统定时任务管理，包括数据同步、效期扫描、库存预警等",
+  "code_refs": [
+    {
+      "file": "scripts/hv3/schedules/spdPendingOrder.js"
+    }
+  ],
   "flows": [
     {
       "id": "schedules.spd_sync",

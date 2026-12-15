@@ -11,6 +11,12 @@
   ],
   "code_refs": [
     {
+      "file": "scripts/hv3/log/operation.js"
+    },
+    {
+      "file": "scripts/hv3/setting/system.js"
+    },
+    {
       "file": "apis/hv3/stock.http.yao"
     },
     {
