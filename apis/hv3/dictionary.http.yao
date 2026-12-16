@@ -35,7 +35,7 @@
             "description": "同步spd 所有在用耗材字典信息",
             "process": "scripts.hv3.dictionary.all.syncGoodsFromSpd",
             "in": [
-                "$query.startDate"
+                "$query.startDate", "$query.mode"
             ],
             "out": {
                 "status": 200,

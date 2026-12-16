@@ -1,144 +1,25 @@
 // 所有耗材字典信息相关操作
 
-/**
- * 按子码列表确保字典数据存在：
- * - 先从本地字典查询已有记录；
- * - 对缺失的子码尝试通过 SPD 同步补齐；
- * - 最终返回 subCode -> 字典记录 的 Map。
- *
- * 说明：该函数仅做“按需补齐”，不会抛异常阻断主流程，
- * 调用方需自行处理未命中字典的场景。
- *
- * @param {string[]} codes
- * @returns {Map<string, any>}
- */
+// 入库只查本地字典。缺码按本批 RFID 查 SPD，不在请求内同步整个字典。
 function ensureDictionaryByCodes(codes) {
   const result = new Map();
-  try {
-    if (!Array.isArray(codes) || codes.length === 0) {
-      return result;
-    }
-
-    // 去重并过滤空值
-    const uniqueCodes = Array.from(
-      new Set(
-        codes
-          .filter((c) => c !== null && c !== undefined)
-          .map((c) => String(c).trim())
-          .filter((c) => c.length > 0)
-      )
-    );
-    if (uniqueCodes.length === 0) {
-      return result;
-    }
-
-    // 查询本地已有字典
-    let existing = [];
-    try {
-      let IN_BATCH_SIZE = 50000;
-      try {
-        IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-      } catch (e) { IN_BATCH_SIZE = 900; }
-      for (let i = 0; i < uniqueCodes.length; i += IN_BATCH_SIZE) {
-        const chunk = uniqueCodes.slice(i, i + IN_BATCH_SIZE);
-        const part =
-          Process("models.hv3.dictionary.all.Get", {
-            select: [
-              "id",
-              "subCode",
-              "name",
-              "specifiacation",
-              "brand",
-              "manufacturer",
-              "unit",
-              "salePrice",
-              "dictionaryStatus",
-            ],
-            wheres: [{ column: "subCode", value: chunk, op: "in" }],
-            limit: chunk.length,
-          }) || [];
-        part.forEach((row) => existing.push(row));
-      }
-    } catch (e) {
-      log.Error("%v", "ensureDictionaryByCodes 查询本地字典失败:" + e.message);
-      existing = [];
-    }
-
-    const existingMap = new Map();
-    existing.forEach((d) => {
-      if (d && d.subCode) {
-        existingMap.set(d.subCode, d);
-        result.set(d.subCode, d);
-      }
+  if (!Array.isArray(codes)) return result;
+  const unique = Array.from(new Set(codes.map(c => String(c ?? "").trim()).filter(Boolean)));
+  const batch = 400;
+  for (let at=0; at<unique.length; at+=batch) {
+    const chunk = unique.slice(at,at+batch);
+    const rows = Process("models.hv3.dictionary.all.Get", {
+      select:["id","spsId","subCode","name","specifiacation","brand","manufacturer","unit","salePrice","dictionaryStatus"],
+      wheres:[{column:"subCode",value:chunk,op:"in"}],
+      limit:chunk.length+1
     });
-
-    const missingCodes = uniqueCodes.filter((c) => !existingMap.has(c));
-    if (missingCodes.length === 0) {
-      return result;
+    if (!Array.isArray(rows)) throw new Error("本地字典查询失败");
+    for (const row of rows) {
+      if (result.has(row.subCode)) throw new Error("字典编码重复");
+      result.set(row.subCode,row);
     }
-
-    // 对缺失子码尝试通过 SPD 同步（增量方式）
-    try {
-      log.Info(
-        "%v",
-        "ensureDictionaryByCodes: 准备按需补齐子码字典，数量=" + missingCodes.length
-      );
-      try {
-        // 这里复用现有的增量同步能力；若配置未启用会在内部记录日志
-        syncGoodsFromSpd();
-      } catch (e2) {
-        log.Error(
-          "%v",
-          "ensureDictionaryByCodes 调用 syncGoodsFromSpd 失败:" + e2.message
-        );
-      }
-
-      // 同步后再次查询缺失子码
-      let refreshed = [];
-      try {
-        let IN_BATCH_SIZE = 50000;
-        try {
-          IN_BATCH_SIZE = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', IN_BATCH_SIZE);
-        } catch (e) { IN_BATCH_SIZE = 900; }
-        for (let i = 0; i < missingCodes.length; i += IN_BATCH_SIZE) {
-          const chunk = missingCodes.slice(i, i + IN_BATCH_SIZE);
-          const part =
-            Process("models.hv3.dictionary.all.Get", {
-              select: [
-                "id",
-                "subCode",
-                "name",
-                "specifiacation",
-                "brand",
-                "manufacturer",
-                "unit",
-                "salePrice",
-                "dictionaryStatus",
-              ],
-              wheres: [{ column: "subCode", value: chunk, op: "in" }],
-              limit: chunk.length,
-            }) || [];
-          part.forEach((row) => refreshed.push(row));
-        }
-      } catch (e3) {
-        log.Error(
-          "%v",
-          "ensureDictionaryByCodes 同步后查询字典失败:" + e3.message
-        );
-        refreshed = [];
-      }
-
-      refreshed.forEach((d) => {
-        if (d && d.subCode) {
-          result.set(d.subCode, d);
-        }
-      });
-    } catch (e) {
-      log.Error("%v", "ensureDictionaryByCodes 同步缺失字典失败:" + e.message);
-    }
-  } catch (e) {
-    log.Error("%v", "ensureDictionaryByCodes 执行异常:" + e.message);
   }
+  if (result.size<unique.length) log.Info("%v","本批未命中字典子码数="+(unique.length-result.size));
   return result;
 }
 
@@ -178,133 +59,150 @@ function updateParticipateInventory(params) {
   }
 }
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
-function syncGoodsFromSpd(startDate = null) {
-  log.Info("开始同步更新spd 耗材字典信息");
-  console.log("开始同步更新spd 耗材字典信息,参数："+startDate);
-  const [status, url] = Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
-  console.warn("status", status);
-  console.warn("url", url);
-  if (!url) {
-    return Process(
-      "scripts.return.Error",
-      null,
-      404,
-      "请求失败,请先配置spd服务器地址"
-    );
-  }
+function syncGoodsFromSpd(startDate = null, mode = "") {
+  if (mode && !["missing","previewMissing"].includes(mode))
+    return Process("scripts.return.Error",null,400,"字典同步模式无效");
+  let lock;
   try {
-    if(!status){
-      throw new Error("耗材字典地址未启用");
+    const [enabled,url]=Process("scripts.hv3.interface.getSpdUrlByName", "耗材字典");
+    if(!enabled || !url) return Process("scripts.return.Error",null,503,"耗材字典未配置或未启用");
+    if(startDate) {
+      if(startDate.length===10) startDate+=" 00:00:00";
+      const d=new Date(startDate.replace(" ","T")+"Z");
+      if(!Number.isFinite(d.getTime()) || d.toISOString().slice(0,19).replace("T"," ")!==startDate)
+        return Process("scripts.return.Error",null,400,"字典增量时间格式错误");
     }
-    if (startDate) {
-      //如果格式是 2024-09-11 这样，后添加00:00:00
-      if (startDate.length === 10) {
-        startDate += " 00:00:00";
-      }
-      const datePattern = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
-      if (!datePattern.test(startDate)) {
-        throw new Error(
-          "startDate 参数格式错误，请使用 yyyy-MM-dd HH:mm:ss 格式,如:2024-09-11 00:00:00"
-        );
-      }
-    }
-    // 调用诺浦接口
-    let response = getGoodsDictionaryMethod1(url, startDate);
-    console.warn("response:::", response);
-    const errorMsgList = [];
-    if (response?.code && response.code === 200) {
-      // 这里添加数据库更新逻辑（根据实际数据结构调整）
-      const dbRecords = Process("models.hv3.dictionary.all.Get", {
-        select: ["id", "subCode", "dictionaryStatus"],
-        limit: 100000,
-      });
-  
-      // 构建数据库子编码映射
-      const dbSubCodes = new Map(dbRecords.map((r) => [r.subCode, r]));
-      // 过滤商品字典中的重复的子编码
-      const seenSubCodes = new Set();
-      const uniqueItems = response.data.filter((item) => {
-        if (seenSubCodes.has(item.subCode)) {
-          return false;
-        }
-        item.id = null;
-        seenSubCodes.add(item.subCode);
-        return true;
-      });
-      // 处理接口返回数据
-      uniqueItems.forEach((item) => {
-        // 根据subCode查找现有记录
-        const existing = dbSubCodes.has(item.subCode);
-        // 添加空值处理和类型转换
-        const updateData = {
-          ...item,
-          dictionaryStatus: "enable",
-        };
-        //console.log(updateData);
-        // 如果存在，更新记录；如果不存在，添加新记录
-        if (existing) {
-          const dbid = dbSubCodes.get(item.subCode).id;
-          console.log(`更新记录 ID:${dbid} 子编码:${item.subCode}`);
-          updateData.id = dbid;
-          Process("models.hv3.dictionary.all.save", { ...updateData });
-          dbSubCodes.delete(item.subCode); // 移除已处理记录
-        } else {
-          console.log(`添加记录 子编码:${item.subCode}`);
-  
-          try {
-            updateData.id = null;
-            Process("models.hv3.dictionary.all.Create", updateData);
-          } catch (e) {
-            errorMsgList.push({ subCode: item.subCode, errorMsg: e.message });
-            log.Error("%v", "新增一条同步数据失败:" + item.subCode);
-          }
-        }
-      });
-  
-      // 处理数据库中未返回的数据（认为是停用）
-      dbSubCodes.forEach((value, subCode) => {
-        // 添加空值检查
-        if (value) {
-          Process("models.hv3.dictionary.all.Update", value.id, {
-            dictionaryStatus: "stop",
-          });
-        } else {
-          log.Error("未找到对应记录 subCode:%s", subCode);
-        }
-      });
-  
-      return Process(
-        "scripts.return.Success",
-        "更新所有耗材字典信息成功",
-        "请求成功"
-      );
-    } else {
-      // 记录错误日志
-      log.Error(
-        "%v",
-        "spd 同步更新耗材字典信息接口返回错误信息:" + response.resultMsg
-      );
-  
-      // 保存到异常记录表
-      let writeLogRs = Process("scripts.hv3.log.error.addErrorLog", {
-        reason:
-          "spd 同步更新耗材字典信息接口返回错误信息:" + response.resultMsg,
-        type: "spdException",
-        status: response.resultCode,
-        position: "spd 同步更新耗材字典信息接口",
-      });
-      return Process(
-        "scripts.return.Error",
-        null,
-        response.resultCode,
-        "spd 同步更新耗材字典信息接口返回错误信息:" + response.resultMsg
-      );
-    }
-  } catch (e) {
-    console.log("更新所有耗材字典信息方法调用异常:", e.message);
-    log.Error("%v", "更新所有耗材字典信息方法调用异常:" + e.message);
-    return Process("scripts.return.Error", null, 404, `异常: ${e.message}`);
+    lock=Process("scripts.hv3.spd.utils.claimJob","dictionary");
+    if(!lock) return Process("scripts.return.Error",null,409,"字典同步正在运行");
+    const response=getGoodsDictionaryMethod1(url, startDate);
+    if(!response || response.code!==200 || !Array.isArray(response.data) || !response.data.length)
+      return Process("scripts.return.Error",null,503,"SPD字典为空或未确认，保留原字典");
+    if(!Process("scripts.hv3.spd.utils.ownsJob",lock)) throw new Error("同步已失效");
+    return mergeGoods(response.data,!startDate,mode);
+  } catch(e) {
+    log.Error("%v","字典同步失败 "+e.message);
+    return Process("scripts.return.Error",null,503,"SPD 字典未完成同步，请核对");
+  } finally {
+    if(lock) Process("scripts.hv3.spd.utils.finishJob",lock,false);
   }
+}
+
+function invalidGoods(row,prev) {
+  for(const field of ["name","subCode","specifiacation","manufacturer","unit","sellPkgSpec"]) {
+    if(!String(row[field]||"").trim() &&
+       (!prev || prev[field]!==row[field] || field==="unit" || field==="manufacturer"))
+      return "缺少 "+field;
+  }
+  for(const field of ["spsId","spmId","sellPkgUnitNum"]) {
+    if(!/^\d+$/.test(String(row[field])) || !Number.isSafeInteger(Number(row[field])) || Number(row[field])<1)
+      return "无效 "+field;
+  }
+  for(const field of ["biddingPrice","salePrice"]) {
+    const v=row[field];
+    if(v!=null && (v==="" || !Number.isFinite(Number(v)) || Number(v)<0)) return "无效 "+field;
+  }
+  return "";
+}
+
+// 只有显式选择补缺时才允许跳过有问题的编码，原同步仍按整批校验。
+function mergeGoods(items,full,mode) {
+  const onlyNew=mode==="missing" || mode==="previewMissing";
+  const db=new Query("default");
+  const result={read:items.length,unique:0,duplicates:0,inserted:0,updated:0,unchanged:0,
+    conflicts:0,failed:0,issues:[],absent:[]};
+  const issue=(subCode,reason)=>{ result.failed++;result.issues.push({subCode,reason}); };
+  const fields=db.Get({sql:{stmt:"SELECT name FROM pragma_table_info('AllConsumablesDictionary') "+
+    "WHERE name NOT IN ('id','created_at','updated_at','deleted_at','__restore_data','participateInventory','dictionaryStatus') ORDER BY cid"}})
+    .map(r=>r.name);
+  if(!fields.length || fields.some(k=>!/^[A-Za-z_][A-Za-z_0-9]*$/.test(k))) throw new Error("字典结构异常");
+  const snapshot=db.Get({sql:{stmt:"SELECT * FROM AllConsumablesDictionary ORDER BY id"}});
+  const local=new Map(), ambiguous=new Set(), seen=new Map(), changes=[];
+  for(const row of snapshot) {
+    const code=String(row.subCode);
+    if(local.has(code) || row.deleted_at) ambiguous.add(code);
+    local.set(code,row);
+  }
+  const owners=new Map(), collisions=new Set();
+  if(onlyNew) for(const row of snapshot.concat(items)) {
+    const id=Number(row?.spsId), code=String(row?.subCode||"").trim();
+    if(!Number.isSafeInteger(id) || id<1 || !code) continue;
+    if(owners.has(id) && owners.get(id)!==code) collisions.add(id);
+    owners.set(id,code);
+  }
+  for(const raw of items) {
+    const code=typeof raw?.subCode==="string" ? raw.subCode.trim() : "";
+    if(!code){issue(code,"缺少子码");continue;}
+    const invalidType=["name","brand","specifiacation","manufacturer","unit","sellPkgSpec","sellPkgUnit"]
+      .find(k=>raw[k]!=null && typeof raw[k]!=="string");
+    if(invalidType) {issue(code,"无效 "+invalidType);continue;}
+    const old=local.get(code);
+    const row={brand:"",sellPkgUnit:""};
+    for(const key of fields) {
+      if(old && old[key]!=null) row[key]=old[key];
+      const v=typeof raw[key]==="string"?raw[key].trim():raw[key];
+      if(v==null || ((key==="brand" || key==="sellPkgUnit") && v==="")) continue;
+      row[key]=typeof v==="object"?JSON.stringify(v):v;
+    }
+    row.subCode=code;
+    const signature=JSON.stringify(row);
+    if(seen.has(code)) {
+      result.duplicates++;
+      if(seen.get(code)!==signature){result.conflicts++;issue(code,"同码内容冲突");}
+      continue;
+    }
+    seen.set(code,signature);
+    if(ambiguous.has(code)){result.conflicts++;issue(code,"本地重复或已删除");continue;}
+    if(onlyNew && old) {result.unchanged++;continue;}
+    if(onlyNew && collisions.has(Number(row.spsId))) {
+      result.conflicts++;issue(code,"同一 spsId 对应多个子码");continue;
+    }
+    const reason=invalidGoods(row,old);
+    if(reason){issue(code,reason);continue;}
+    if(old && fields.every(k=>String(row[k]??"")===String(old[k]??""))) {
+      result.unchanged++;continue;
+    }
+    row.id=old?old.id:null;
+    if(row.isImport==null) row.isImport=0;
+    changes.push(row);
+  }
+  result.unique=seen.size;
+  if(full && !onlyNew) for(const r of snapshot) {
+    if(!r.deleted_at && r.dictionaryStatus==="enable" && !seen.has(String(r.subCode))) result.absent.push(r.subCode);
+  }
+  if(onlyNew) {
+    const held=new Set(result.issues.map(i=>i.subCode));
+    for(let i=changes.length-1;i>=0;i--) if(held.has(changes[i].subCode)) changes.splice(i,1);
+    result.plannedCodes=changes.map(r=>r.subCode);
+    if(mode==="previewMissing")
+      return Process("scripts.return.Success",result,"仅预览缺码，未写入字典");
+  }
+  if(result.failed && !onlyNew) return {status:409,message:"字典含缺项或冲突，整批未写入，请核对差异清单",data:result};
+  if(result.failed && !changes.length) return {status:409,message:"没有可安全新增的编码，请核对差异清单",data:result};
+  if(!changes.length) return Process("scripts.return.Success",result,"字典无变化");
+  // A single SQLite statement is atomic. Abort via the NOT NULL subCode
+  // constraint on a stale match. Local flags and created_at stay untouched.
+  const values=fields.map(k=>k==="subCode"?
+    "CASE WHEN (SELECT bad FROM guard)=0 THEN json_extract(j.value,'$.subCode') END":
+    "json_extract(j.value,'$."+k+"')");
+  const updates=fields.map(k=>k+"=excluded."+k);
+  const stamp=Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+  const stmt="WITH incoming AS MATERIALIZED (SELECT value FROM json_each(?)), "+
+    "guard AS MATERIALIZED (SELECT count(*) AS bad FROM incoming j LEFT JOIN AllConsumablesDictionary d "+
+    "ON d.subCode=json_extract(j.value,'$.subCode') WHERE d.id IS NOT json_extract(j.value,'$.id') OR d.deleted_at IS NOT NULL) "+
+    "INSERT OR ABORT INTO AllConsumablesDictionary(id,"+fields.join(",")+",created_at,updated_at) "+
+    "SELECT json_extract(j.value,'$.id'),"+values.join(",")+",?,? FROM incoming j WHERE 1 "+
+    "ON CONFLICT(id) DO UPDATE SET "+updates.join(",")+",updated_at=excluded.updated_at";
+  try {
+    db.Run({sql:{stmt,args:[JSON.stringify(changes),stamp,stamp]}});
+  } catch(e) {
+    result.failed=changes.length;
+    log.Error("%v","字典整批回滚 "+e.message);
+    return {status:503,message:"字典已变化或保存失败，整批回滚",data:result};
+  }
+  result.inserted=changes.filter(r=>!r.id).length;
+  result.updated=changes.length-result.inserted;
+  if(result.failed) return {status:207,message:"已新增合规编码，异常编码未写入",data:result};
+  return Process("scripts.return.Success",result,"耗材字典同步成功");
 }
 
 function getGoodsDictionaryMethod2(url, startDate) {
@@ -321,10 +219,10 @@ function getGoodsDictionaryMethod2(url, startDate) {
 }
 function getGoodsDictionaryMethod1(url, startDate) {
   if (startDate) {
-    url = `${url}?startDate=${startDate}`;
+    url = `${url}?startDate=${encodeURIComponent(startDate)}`;
   }
   const response = Process("http.get", url);
-  if(response.code==200){
+  if(response.code===200 && response.data && response.data.resultSuccess!==false && response.data.success!==false && !(Number(response.data.resultCode)>=400) && !(Number(response.data.code)>=400) && !(Number(response.data.status)>=400)){
     return {
       code:200,
       data: response.data.resultOBJ||[],

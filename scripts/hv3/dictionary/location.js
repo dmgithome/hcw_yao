@@ -321,6 +321,13 @@ function importLocalStockDict(targetModel) {
 
     let successCount = 0;
 
+    if(targetModel==="stock") {
+      const invalid="trim(coalesce(brand,''))='' OR trim(coalesce(sellPkgSpec,''))='' OR trim(coalesce(sellPkgUnit,''))='' OR coalesce(sellPkgUnitNum,0)<1";
+      const rows=new Query("default").Get({sql:{stmt:"SELECT id FROM LocationDictionary d WHERE deleted_at IS NULL "+
+        "AND NOT EXISTS(SELECT 1 FROM stockWarning w WHERE w.code=d.subCode) AND ("+invalid+
+        " OR EXISTS(SELECT 1 FROM AllConsumablesDictionary a WHERE a.subCode=d.subCode AND a.deleted_at IS NULL AND ("+invalid+"))) LIMIT 1"}});
+      if(rows.length) return Process("scripts.return.Error",null,409,"请先补齐字典品牌及销售包装信息，未导入预警");
+    }
     localConsumables.forEach((consumable) => {
       // 检查目标表是否存在该耗材
       const existing = Process(`models.${modelMap[targetModel]}.Get`, {
@@ -328,6 +335,7 @@ function importLocalStockDict(targetModel) {
         limit: 1,
       });
 
+      if(existing.length) return; // 导入只新增，保留本地设置
       // 公共字段映射
       const baseFields = {
         name: consumable.name,

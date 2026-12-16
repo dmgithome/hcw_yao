@@ -36,6 +36,7 @@ function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
       rfid,
       code,
       // 这三个字段只允许由字典或 SPD 补齐，前端值一律丢弃
+      dictionaryID: 0,
       manufacturer: null,
       brand: null,
       unit: null,
@@ -47,7 +48,7 @@ function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
     new Set(cleaned.map((it) => it.code).filter((c) => !!c))
   );
   const dictHitCodes = new Set();
-  const dictRecords = {};
+  const dictRecords = Object.create(null);
 
   if (uniqueCodes.length > 0) {
     try {
@@ -61,7 +62,7 @@ function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
         });
       }
     } catch (e) {
-      log.Error("%v", "enrichInboundItemsWithDictAndSpd 按 code 查询字典失败:" + e.message);
+      throw new Error("本地字典暂不可用或子码重复，请核对");
     }
   }
 
@@ -85,26 +86,33 @@ function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
   // 第三步：仅对“字典完全没有记录的 code”调用 SPD 唯一码查询兜底
   const needSpdItems = items.filter((it) => !dictHitCodes.has(it.code));
   if (needSpdItems.length > 0) {
-    const rfids = needSpdItems.map((it) => it.rfid);
-    const rfidsStr = rfids.join(",");
-    let spdRes = null;
-    try {
-      spdRes = Process("scripts.hv3.spd.spd.queryStock", rfidsStr, bindingId || null);
-    } catch (e) {
-      throw new Error("SPD 查询失败:" + e.message);
+    const rfids = needSpdItems.map(it=>it.rfid);
+    if(new Set(rfids).size!==rfids.length || rfids.some(r=>r.includes(",")))
+      throw new Error("单内标签重复或格式错误");
+    const binding = () => {
+      const row = new Query("default").Get({sql:{
+        stmt:"SELECT rpId,groupType FROM SmartCabinetBinding WHERE id=?",args:[Number(bindingId)]}})[0];
+      if(!row || !/^[1-9]\d*(\.0+)?$/.test(String(row.rpId)) || !(Number(row.groupType)>0))
+        throw new Error("请核对 SPD 仓库绑定");
+      return JSON.stringify([row.rpId,row.groupType]);
+    };
+    const before = binding();
+    const spdMap = Object.create(null);
+    const started = Date.now();
+    for(let at=0; at<rfids.length; at+=200) {
+      const part=rfids.slice(at,at+200);
+      let response;
+      try { response=Process("scripts.hv3.spd.spd.queryStock",part.join(","),bindingId); }
+      catch(e) { throw new Error("SPD 唯一码查询暂不可用，请使用原提交编号重试"); }
+      if(!response || response.status!==200 || !Array.isArray(response.data?.items) || Date.now()-started>8000)
+        throw new Error("SPD 唯一码查询暂不可用，请使用原提交编号重试");
+      for(const item of response.data.items) {
+        const tag=String(item?.rfid||"").trim();
+        if(!part.includes(tag) || spdMap[tag]) throw new Error("SPD 返回的标签无效或重复，请核对");
+        spdMap[tag]=item;
+      }
     }
-    if (!spdRes || spdRes.status !== 200) {
-      throw new Error((spdRes && spdRes.message) ? spdRes.message : "SPD 查询失败");
-    }
-    const spdItems = (spdRes.data && spdRes.data.items) || [];
-    const spdMap = {};
-    if (Array.isArray(spdItems)) {
-      spdItems.forEach((s) => {
-        if (s && s.rfid) {
-          spdMap[String(s.rfid)] = s;
-        }
-      });
-    }
+    if(before!==binding()) throw new Error("SPD 仓库已变更，请使用原提交编号重试");
 
     // 任意一个 RFID 未命中 SPD，则视为整单失败
     const missing = rfids.filter((r) => !spdMap[String(r)]);
@@ -117,20 +125,25 @@ function enrichInboundItemsWithDictAndSpd(rawItems, bindingId) {
         // 字典已命中，严格按照“字典优先”原则，不再被 SPD 覆盖
         return item;
       }
-      const s = spdMap[String(item.rfid)] || {};
+      const s = spdMap[String(item.rfid)];
+      if([s.code,s.subCode].some(c=>c!=null && String(c).trim() && String(c).trim()!==item.code))
+        throw new Error("SPD 子码不符，整批未入库："+item.rfid);
+      const qty=[item.quantity,item.number,item.num].find(v=>v!=null && v!=="") ?? 1;
+      if([s.quantity,s.number,s.num].some(n=>n!=null && n!=="" && Number(n)!==Number(qty)))
+        throw new Error("SPD 数量不符，整批未入库："+item.rfid);
       return {
         ...item,
         name: s.name || item.name || "",
         spec: s.spec || item.spec || "",
-        unit: s.unit || item.unit || null,
-        manufacturer: s.manufacturer || item.manufacturer || null,
-        brand: s.brand || item.brand || null,
+        unit: String(s.unit||"").trim(),
+        manufacturer: String(s.manufacturer||"").trim(),
+        brand: String(s.brand||"").trim(),
       };
     });
   }
 
   // 第四步：最终校验——厂家和单位为必填，品牌可选
-  const invalid = items.filter((it) => !it.manufacturer || !it.unit);
+  const invalid = items.filter(it => !String(it.manufacturer||"").trim() || !String(it.unit||"").trim());
   if (invalid.length > 0) {
     const badRfids = invalid.map((it) => it.rfid).join(",");
     throw new Error("以下 RFID 厂家或单位缺失，已阻止入库: " + badRfids);
@@ -240,7 +253,8 @@ function prepareSubmission(params, legacyClient = false) {
     try {
       enrichedItems = enrichInboundItemsWithDictAndSpd(items, bindingId);
     } catch (e) {
-      return Process('scripts.return.Error', null, 400, e.message || '入库明细补齐失败');
+      const transient=/暂不可用|已变更|SPD 返回的标签|超时|timeout|database is locked/i.test(e.message);
+      return Process("scripts.return.Error",null,transient?503:400,e.message || "入库明细补齐失败");
     }
 
     const checked = enrichedItems.map(item => ({
@@ -257,6 +271,8 @@ function prepareSubmission(params, legacyClient = false) {
         return Process("scripts.return.RError", {rfids: review.map(r => r.tag), committed: 0},
           409, "整批未入库。请移除已消耗或退费的标签，核对后单独提交其余标签");
     }
+    const missing = unresolvedDictionary(checked);
+    if (missing) return missing;
     if (legacyClient) {
       try {
         submitInbound([{cabinetID: bindingId, items: checked}], userID, type, target_location_id);
@@ -332,7 +348,7 @@ function prepareSubmission(params, legacyClient = false) {
         cabinetID,
         number: qty,
         sourceOrderNo: String(item.orderNo || ''),
-        dictionaryID: item.dictionaryID || 0,
+        dictionaryID: Number(item.dictionaryID),
         price: item.price || 0,
         name: item.name || '',
         code: item.code || '',
@@ -383,6 +399,16 @@ function prepareSubmission(params, legacyClient = false) {
 
 // Use the same quantities and labels for the stock row, detail and movement.
 // A single statement also covers all cabinets in a no-order submission.
+// SPD.id / spsId 是外部标识，inventory.dictionaryID 只能引用本地字典主键。
+// 返回可重试状态，不保存失败回执。字典独立补齐后可按原请求编号重试。
+function unresolvedDictionary(items) {
+  const codes=Array.from(new Set(items.filter(i=>!Number.isSafeInteger(Number(i.dictionaryID)) ||
+    Number(i.dictionaryID)<1).map(i=>i.code)));
+  if (!codes.length) return null;
+  return {status:503, message:"本地耗材字典缺码，整单未入库。请独立补齐字典后重试原单（"+
+    codes.slice(0,5).join("、")+"，共 "+codes.length+" 个编码）",data:{missingCodes:codes,committed:0}};
+}
+
 function submitInbound(groups, userID, type, target) {
   const seen = new Set();
   const docs = groups.map(g=>{
@@ -399,7 +425,7 @@ function submitInbound(groups, userID, type, target) {
         throw new Error("件数无效或不同字段件数不符");
       return {rfid,code,qty,orderNo:String(item.orderNo||""),price:item.price||0,unit:item.unit||"",spec:item.spec||"",name:item.name||"",
         brand:item.brand||"",manufacturer:item.manufacturer||"",batch:item.batch||"",
-        dictionaryID:item.dictionaryID||0,expiryDate:item.expiryDate||"",productionDate:item.productionDate||""};
+        dictionaryID:Number(item.dictionaryID),expiryDate:item.expiryDate||"",productionDate:item.productionDate||""};
     });
     return {cab,items,no:Process("scripts.hv3.log.operation.generateOrderNo","inbound")};
   });
@@ -572,13 +598,24 @@ function noOrderAddStock(params) {
     const got = allItemsToInsert.map(it=>String(it.rfid)).sort();
     if (JSON.stringify(wanted)!==JSON.stringify(got))
       return Process("scripts.return.Error",null,409,"SPD 标签清单不匹配，整单未入库");
+    const dict = new Map(Process("scripts.hv3.dictionary.all.lookupEntries", allItemsToInsert.map(i=>i.code)));
+    for (const item of allItemsToInsert) {
+      const row=dict.get(String(item.code||"").trim());
+      if (!row) continue;
+      if ((item.spsId && String(item.spsId)!==String(row.spsId)) ||
+          ["manufacturer","unit"].some(k=>String(item[k]||"").trim()!==String(row[k]||"").trim()) ||
+          (item.spec && row.specifiacation && item.spec.trim()!==row.specifiacation.trim()))
+        return Process("scripts.return.Error",null,409,"SPD 标签与本地字典不符，整单未入库");
+      item.dictionaryID=row.id;
+    }
+    const missing=unresolvedDictionary(allItemsToInsert);
+    if(missing) return missing;
     submitInbound(itemsByCabinet,userID,"noOrder",target_location_id);
     successCount=got.length;
   } catch(e) {
     return Process("scripts.return.Error",null,409,"无单入库未确认，请核对待办和库存");
   }
   try {
-    Process("scripts.hv3.stock.stock.checkDictionaryID");
     Process("scripts.hv3.stock.stock.updateExpiryStatus");
   } catch(e) {log.Error("%v","入库已提交，字典或效期刷新失败");}
 

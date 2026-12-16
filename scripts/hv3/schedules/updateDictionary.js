@@ -99,12 +99,14 @@ function IsIncrementTime() {
 
 function FullUpdate() {
   log.Info("开始执行字典全量更新");
-  Process("scripts.hv3.dictionary.all.syncGoodsFromSpd");
+  const result=Process("scripts.hv3.dictionary.all.syncGoodsFromSpd");
+  if(!result || result.status!==200) throw new Error("字典同步未确认，保留进度");
   log.Info("开始执行字典全量更新完成");
 }
 function IncrementUpdate(startDate = null) {
   log.Info("开始执行字典增量更新");
-  Process("scripts.hv3.dictionary.all.syncGoodsFromSpd", startDate);
+  const result=Process("scripts.hv3.dictionary.all.syncGoodsFromSpd", startDate);
+  if(!result || result.status!==200) throw new Error("字典同步未确认，保留进度");
   log.Info("开始执行字典增量更新完成");
 }
 

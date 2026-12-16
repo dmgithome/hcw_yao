@@ -3,50 +3,54 @@
 // 注册/重新绑定新 nfc 卡号信息
 function registerNfcInfo(params) {
     try {
-        // 参数校验
-        if (!params.cardNumber || !params.userId) {
-            return Process('scripts.return.Error', null, 400, "缺少必要参数");
+        const card = typeof params?.cardNumber === 'string' ? params.cardNumber : '';
+        const userId = Number(params?.userId);
+        const id = params?.id == null ? null : Number(params.id);
+        if (!card.trim() || !/^[\x20-\x7e]+$/.test(card) || !Number.isSafeInteger(userId) || userId <= 0 ||
+            (id !== null && (!Number.isSafeInteger(id) || id <= 0))) {
+            return Process('scripts.return.Error', null, 400, "卡号或用户信息无效");
         }
 
-        const encryptedCard = Process("encoding.base64.Encode", params.cardNumber);
-
-        let option = {
-            wheres: [{ column: 'cardNumber', value: encryptedCard },
-
-            ],
-        }
-        if (!params.id) {
-            option.wheres.push({ column: 'userId', value: params.userId })
-        }
-        // 检查卡号是否已存在
-        const existingCard = Process('models.hv3.nfc.nfc_card_recognition_data.Get', option);
-
-        if (existingCard && existingCard.length > 0) {
-            return Process('scripts.return.Error', null, 404, "卡号已存在或该用户已经绑定了其他卡号");
-        }
-        if (params.id) {
-            let _rs = Process('models.hv3.nfc.nfc_card_recognition_data.update', params.id, { cardNumber: params.cardNumber })
-            return Process('scripts.return.Success', _rs, "NFC卡号信息更新成功");
+        // 先核对绑定关系。换卡仅能修改该用户已有的那条记录。
+        const bindings = Process('models.hv3.nfc.nfc_card_recognition_data.Get', {
+            select: ['id'],
+            wheres: [{ column: 'userId', value: userId }]
+        }) || [];
+        const canBind = id === null
+            ? bindings.length === 0
+            : bindings.length === 1 && Number(bindings[0].id) === id;
+        if (!canBind) {
+            return Process('scripts.return.Error', null, 409, "绑定信息已变化，请刷新用户列表后重试");
         }
 
-        // 插入新的 nfc 信息
-        const newNfc = Process('models.hv3.nfc.nfc_card_recognition_data.Create', {
-            cardNumber: encryptedCard,
-            userId: params.userId
-        })
-        return Process('scripts.return.Success', newNfc, "请求成功");
+        // 同一卡号可能以旧摘要、旧换卡明文或 Base64 出现。只查重，不更改其他用户的绑定。
+        const encoded = Process('encoding.base64.Encode', card);
+        const legacy = Process('yao.crypto.hash', 'SHA1', card);
+        const existing = Process('models.hv3.nfc.nfc_card_recognition_data.Get', {
+            select: ['id'],
+            wheres: [{ column: 'cardNumber', op: 'in', value: [encoded, legacy, card] }]
+        });
+        if (existing && existing.length) {
+            return Process('scripts.return.Error', null, 409, "卡号已存在，无法被多次注册");
+        }
 
+        if (id !== null) {
+            const updated = Process('models.hv3.nfc.nfc_card_recognition_data.Update', id, { cardNumber: encoded });
+            return Process('scripts.return.Success', updated, "NFC卡号信息更新成功");
+        }
+        const created = Process('models.hv3.nfc.nfc_card_recognition_data.Create', {
+            cardNumber: encoded,
+            userId
+        });
+        return Process('scripts.return.Success', created, "请求成功");
     } catch (e) {
-        // 如果错误信息包含UNIQUE constraint failed: NfcCardRecognitionData.cardNumber，说明卡号已存在
-        if (e.message.includes('UNIQUE constraint failed: NfcCardRecognitionData.cardNumber')) {
-            return Process('scripts.return.Error', null, 404, "卡号已存在，无法被多次注册");
+        if (String(e.message).includes('UNIQUE constraint failed: NfcCardRecognitionData.cardNumber')) {
+            return Process('scripts.return.Error', null, 409, "卡号已存在，无法被多次注册");
         }
-        log.Error('%v', '注册 nfc 卡号信息异常:' + e);
-        return Process('scripts.return.Error', e.message, 404, "注册 nfc 卡号信息失败");
+        log.Error('%v', '注册 NFC 卡号信息失败');
+        return Process('scripts.return.Error', null, 500, "注册 NFC 卡号信息失败");
     }
 }
-
-
 
 // 根据用户ID 获取 nfc 卡号信息
 function getNfcInfoByUserID(userID) {
@@ -73,30 +77,10 @@ function getNfcInfoByUserID(userID) {
 
 // 根据用户ID 修改 nfc 卡号信息
 function updateNfcInfoByUserID(params) {
-    try {
-        // 参数校验
-        if (!params.cardNumber || !params.userID) {
-            return Process('scripts.return.Error', null, 400, "缺少必要参数");
-        }
-        // 检查卡号是否已存在
-        const existingCard = Process('models.hv3.nfc.nfc_card_recognition_dataGet', {
-            wheres: [{ column: 'cardNumber', value: params.cardNumber }]
-        });
-
-        if (existingCard && existingCard.length > 0) {
-            return Process('scripts.return.Error', null, 404, "卡号已存在,无法被多次注册");
-        }
-        // 更新 nfc 信息
-        const updateNfc = Process('models.hv3.nfc.nfc_card_recognition_dataUpdate', params.nfcID, {
-            cardNumber: params.cardNumber,
-            userID: params.userID
-        })
-        return Process('scripts.return.Success', "NFC修改成功", "请求成功");
-
-    } catch (e) {
-        log.Error('%v', '根据用户ID 修改 nfc 卡号信息异常:' + e);
-        return Process('scripts.return.Error', e.message, 404, "根据用户ID 修改 nfc 卡号信息失败");
+    if (!params?.nfcID || !params.userID) {
+        return Process('scripts.return.Error', null, 400, "缺少必要参数");
     }
+    return registerNfcInfo({ id: params.nfcID, userId: params.userID, cardNumber: params.cardNumber });
 }
 
 // 根据用户ID 删除 nfc 卡号信息

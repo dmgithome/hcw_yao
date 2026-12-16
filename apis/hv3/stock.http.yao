@@ -82,7 +82,7 @@
       "description": "获取所有待上架单列表",
       "process": "scripts.hv3.stock.pending_inbound_order.getPendingInboundOrder",
       "in": [
-        "$query.type"
+        "$query.type", "$query.includeResolved"
       ],
       "out": {
         "status": 200,

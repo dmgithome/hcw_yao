@@ -87,6 +87,24 @@ function createUser(params) {
   }
 }
 
+// 仅用于列表展示。旧换卡接口写入过十进制明文，不能把它当作新的登录匹配方式。
+function displayNfcCardNumber(stored) {
+  if (typeof stored !== "string" || !stored) return null;
+  // 读卡器上报的 32 位卡号转十进制后长度不固定，不能通过数字转换丢失前导零。
+  if (/^[0-9]{1,10}$/.test(stored)) return stored;
+  // 旧 SHA-1 摘要包含合法的 Base64 字符，但不能还原为原卡号。
+  if (/^[a-f0-9]{40}$/i.test(stored) || stored.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(stored)) return null;
+  try {
+    const card = Process("encoding.base64.Decode", stored);
+    if (typeof card !== "string" || !card.trim() || !/^[\x20-\x7e]+$/.test(card)) return null;
+    return Process("encoding.base64.Encode", card) === stored ? card : null;
+  } catch (_) {
+    // 单条旧记录损坏时仍保留绑定 ID，允许管理员换卡，不影响其余用户。
+    return null;
+  }
+}
+
 // 获取用户账号列表
 function getUserList(page, pagesize, name, dictionaryManagementPermission) {
   try {
@@ -163,13 +181,13 @@ function getUserList(page, pagesize, name, dictionaryManagementPermission) {
         ...user,
         faceId: user.faceID,
         nfcID: user.nfc?.user_id || null,
-        role: { name: user.role?.name, id: user.role.id },
+        role: { name: user.role?.name, id: user.role?.id },
         dept: { name: user.dept?.name },
         createdAt: user.created_at,
         updatedAt: user.updated_at,
-        nfc:{
-          id:user.nfc?.id,
-          cardNumber:Process("encoding.base64.Decode", user.nfc?.cardNumber) || null,
+        nfc: {
+          id: user.nfc?.id ?? null,
+          cardNumber: displayNfcCardNumber(user.nfc?.cardNumber),
         }
       })),
     };

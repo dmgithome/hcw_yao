@@ -2362,6 +2362,25 @@ function getTakeOrReturnConfirm(params) {
     return Process("scripts.return.Error", null, 500, `异常:${e.message}`);
   }
 }
+function confirmationRows(ids) {
+  if (!Array.isArray(ids) || new Set(ids.map(String)).size!==ids.length)
+    throw new Error("确认单明细编号无效");
+  const rows=[];
+  for(let at=0;at<ids.length;at+=400) {
+    const chunk=ids.slice(at,at+400);
+    const page=Process("models.hv3.log.take_and_return_detail.Get",{
+      wheres:[{column:"id",value:chunk,op:"in"}],
+      withs:{operationRecord:{query:{withs:{user:{query:{select:["id","name"]}}}}}},
+      limit:chunk.length
+    });
+    if(!page || page.length!==chunk.length) throw new Error("取还明细不完整，请核对确认单");
+    for(const item of page) {
+      item.user=item.user || item.operationRecord?.user || {id:0,name:""};
+      rows.push(item);
+    }
+  }
+  return rows;
+}
 function getTakeOrReturnConfirmRecordDetailByID(id) {
   try {
     // 参数校验
@@ -2378,25 +2397,7 @@ function getTakeOrReturnConfirmRecordDetailByID(id) {
     if (!Array.isArray(ids)) {
       throw new Error("保存取用归还id字段不是数组");
     }
-    const takeReturnList = Process(
-      "models.hv3.log.take_and_return_detail.Get",
-      {
-        wheres: [{ column: "id", value: ids, op: "in" }],
-        withs: {
-          operationRecord: {
-            query: {
-              withs: {
-                user: { query: { select: ["name"] } },
-              },
-              select: ["id"],
-            },
-          },
-        },
-        limit: 10000,
-      }
-    );
-    console.log("takeReturnList:", takeReturnList);
-
+    const takeReturnList = confirmationRows(ids);
     const data = {
       items: takeReturnList.map((item) => {
         return {
@@ -2487,8 +2488,6 @@ function getTakeAndReturnConfirmList(params) {
     //     value: endDate,
     //   },
     // ];
-    // 查询操作日志
-    const res = Process("models.hv3.log.inbound_and_return_detail.get", {});
 
     const confirmItem = Process("models.hv3.log.TakeConfirm.Get", {
       wheres: [
@@ -2503,32 +2502,13 @@ function getTakeAndReturnConfirmList(params) {
     }
     const id = confirmItem.id;
     const ids = confirmItem.consumeConsumables || [];
-    const list = Process("models.hv3.log.take_and_return_detail.get", {
-      wheres: [
-        {
-          column: "id",
-          value: ids,
-          op: "in",
-        },
-      ],
-      withs: {
-        operationRecord: {
-          query: {
-            withs: {
-              user: { query: { select: ["id", "name"] } },
-            },
-          },
-        },
-      },
-      limit: 20000,
-    });
+    const list = confirmationRows(ids);
     //分组
     const groupMap = new Map();
     list.forEach((item) => {
       // 安全取值操作符防止undefined
       const key = `${item.user?.id ?? 0}_${item.code}_${item.batch}_${item.type ?? "default"
         }`;
-      console.log("key:", key);
       if (!groupMap.has(key)) {
         groupMap.set(key, {
           rfid: item.rfid,

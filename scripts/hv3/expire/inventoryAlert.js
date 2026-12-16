@@ -38,6 +38,17 @@ function addStockWarningConsumables(params) {
     if (!params || !params.list || params.list.length === 0) {
       return Process("scripts.return.Error", null, 400, "缺少必要参数 list");
     }
+    for(const item of params.list) {
+      const missing=["name","code","spec","brand","manufacturer","unit","sellPkgSpec","sellPkgUnit"]
+        .filter(k=>!String(item[k]||"").trim());
+      if(!Number.isSafeInteger(Number(item.sellPkgUnitNum)) || Number(item.sellPkgUnitNum)<1) missing.push("sellPkgUnitNum");
+      if(missing.length) return Process("scripts.return.Error",null,400,"库存预警缺少 "+missing.join(",")+"，请先补齐字典");
+    }
+    const incomplete=new Query("default").Get({sql:{
+      stmt:"SELECT subCode FROM AllConsumablesDictionary WHERE deleted_at IS NULL AND subCode IN (SELECT value FROM json_each(?)) "+
+        "AND (trim(coalesce(brand,''))='' OR trim(coalesce(sellPkgUnit,''))='' OR trim(coalesce(sellPkgSpec,''))='' OR coalesce(sellPkgUnitNum,0)<1) LIMIT 1",
+      args:[JSON.stringify(params.list.map(r=>r.code))]}});
+    if(incomplete.length) return Process("scripts.return.Error",null,409,"请先补齐字典品牌及销售包装信息");
     params.list.forEach((item) => {
       const {
         name,
@@ -50,30 +61,6 @@ function addStockWarningConsumables(params) {
         sellPkgUnit,
         sellPkgUnitNum,
       } = item;
-      if (
-        !name ||
-        !code ||
-        !spec ||
-        !brand ||
-        !manufacturer ||
-        !unit ||
-        !sellPkgSpec ||
-        !sellPkgUnit ||
-        !sellPkgUnitNum
-      ) {
-        errorItems.push({
-          name: item.name,
-          reason:
-            "缺少必要参数[每个条目都需要包含 name、code、spec、brand、manufacturer、unit、sellPkgSpec、sellPkgUnit 和 sellPkgUnitNum]",
-        });
-        return Process(
-          "scripts.return.Error",
-          null,
-          400,
-          "每个条目都需要包含 name、code、spec、brand、manufacturer、unit、sellPkgSpec、sellPkgUnit 和 sellPkgUnitNum"
-        );
-      }
-
       // 判断是否存在相同的耗材
       const existingConsumable = Process("models.hv3.setting.stock.Get", {
         wheres: [{ column: "code", value: code }],

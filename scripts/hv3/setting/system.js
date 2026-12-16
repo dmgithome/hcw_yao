@@ -189,7 +189,11 @@ function triggerViewFetch(params){
 
     const norm = normalizeTimeString;
     const back = subtractMinutesString;
-    const effStart = (cursor)=> norm((fromOverride || cursor || beginTime));
+    const effStart = (cursor) => {
+      const since=norm(fromOverride || cursor || beginTime);
+      if(fromOverride && cursor && since>norm(cursor)) throw new Error("不能越过业务游标");
+      return since;
+    };
 
     const result = { queryBegin: {}, items: {} };
 
@@ -202,8 +206,9 @@ function triggerViewFetch(params){
         result.queryBegin.pending = queryBegin;
         // 拉取 + 规范化 + 去重
 
-        const rows=Process("scripts.hv3.connect_db.db.getPendingInboundOrder",queryBegin);
-        result.items.pending=Process("scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound",{rows});
+        const pending=Process("scripts.hv3.stock.pending_inbound_order.updatePendingInboundOrder",queryBegin);
+        if(!pending || pending.status!==200) throw new Error("待入库同步未完成");
+        result.items.pending=pending.data;
       }
     }
 
@@ -226,7 +231,7 @@ function triggerViewFetch(params){
       if (!start){ result.items.consume = { error: '缺少起始时间' }; } else {
         const queryBegin = back(start, LOOKBACK_MINUTES);
         result.queryBegin.consume = queryBegin;
-        const ret = Process('scripts.hv3.schedules.consume.TriggerOnce', queryBegin);
+        const ret = Process('scripts.hv3.schedules.consume.TriggerOnce', start);
         if (!ret || ret.status!==200) throw new Error("消耗同步未完成");
         result.items.consume=ret.data;
       }

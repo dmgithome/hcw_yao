@@ -76,13 +76,12 @@ function submit(kind, body) {
       Process('scripts.hv3.utils.time.testCurrentTimeInTimezone');
     if (siteRules()) {
       const conflict = siteChanges(kind, body, changes);
-      if (conflict) return conflict;
-      const triggers = new Query("default").Get({sql: {
-        stmt: "SELECT name FROM sqlite_master WHERE type='trigger' AND " +
-          "(tbl_name='pda_operation' OR name IN ('legacy_apply_door','legacy_apply_inbound','legacy_apply_transfer'))"
-      }}).map(row => row.name);
-      if (triggers.length !== 4 || !triggers.includes('pda_apply_site_v1'))
-        throw new Error('现场回执规则未正确安装');
+      if (conflict) {
+        // 确定性拒绝与成功回执都保存。瞬时数据库异常仍交由外层返回待确认。
+        Object.assign(receipt, conflict);
+        for (const key of Object.keys(changes)) if (key !== 'submittedAt') delete changes[key];
+      }
+      assertSiteTriggers();
     } else {
       ensureInstalled();
     }
@@ -416,7 +415,28 @@ function triggerSQL(db) {
   return ['CREATE TRIGGER ' + name + event + 'BEGIN ' + sql.join('\n') + ' END'];
 }
 
+function assertSiteTriggers() {
+  const expected = {
+    pda_apply_site_v1: 'pda_operation',
+    legacy_apply_door: 'legacy_door',
+    legacy_apply_inbound: 'legacy_inbound',
+    legacy_apply_transfer: 'legacy_transfer'
+  };
+  const triggers = new Query('default').Get({sql: {
+    stmt: "SELECT name,tbl_name AS target FROM sqlite_master WHERE type='trigger' " +
+      "AND tbl_name IN ('pda_operation','legacy_door','legacy_inbound','legacy_transfer')"
+  }});
+  const inbox = new Query('default').Get({sql: {
+    stmt: "SELECT name FROM sqlite_master WHERE type='table' AND name='legacy_spd_inbox'"
+  }});
+  if (!inbox.length || triggers.length !== Object.keys(expected).length ||
+      triggers.some(row => expected[row.name] !== row.target))
+    throw new Error('现场回执规则未正确安装');
+}
+
 function ensureInstalled() {
+  // 现场回执和通用回执不能叠加。现场库只核对，不执行任何 DDL。
+  if (siteRules()) return assertSiteTriggers();
   const driver = String(Process('utils.env.Get', 'YAO_DB_DRIVER'));
   const db = /sqlite/i.test(driver)
     ? 'sqlite'
@@ -450,7 +470,7 @@ function ensureInstalled() {
 function siteRules() {
   if (!/sqlite/i.test(String(Process('utils.env.Get', 'YAO_DB_DRIVER')))) return false;
   const rows = new Query('default').Get({sql: {
-    stmt: "SELECT name FROM sqlite_master WHERE type='table' AND name='legacy_spd_inbox'"
+    stmt: "SELECT name FROM sqlite_master WHERE name IN ('legacy_spd_inbox','pda_apply_site_v1','legacy_apply_inbound','legacy_apply_transfer','legacy_apply_door') LIMIT 1"
   }});
   return rows.length === 1;
 }
@@ -464,6 +484,25 @@ function siteChanges(kind, body, changes) {
         ...item, qty: item.number, orderNo: item.sourceOrderNo
       }))
     };
+  }
+  if (kind === 'inbound' && changes.doc) {
+    // 预检只负责给出明确回执。现场事务触发器仍在写入时重新核对全部条件。
+    const mismatch = new Query('default').Get({ sql: {
+      stmt: "WITH lines AS (SELECT json_extract(value,'$.rfid') tag,json_extract(value,'$.orderNo') source," +
+        "json_extract(value,'$.code') code,json_extract(value,'$.batch') batch,json_extract(value,'$.unit') unit," +
+        "json_extract(value,'$.qty') qty FROM json_each(?)) " +
+        "SELECT 1 AS mismatch FROM lines j LEFT JOIN pendingInboundOrder p ON p.rfid=j.tag AND p.type='pending' AND p.deleted_at IS NULL " +
+        "WHERE (?='hasOrder' AND j.source<>'' AND p.orderNo IS NOT j.source) OR (p.id IS NOT NULL AND (" +
+        "?='noOrder' OR p.code IS NOT j.code OR p.batch IS NOT j.batch OR p.quantity IS NOT j.qty " +
+        "OR coalesce(p.unit,'')<>coalesce(j.unit,'') OR p.cabinetID<>? " +
+        "OR (coalesce(p.rpNameTo,'')<>'' AND NOT EXISTS(SELECT 1 FROM SmartCabinetBinding b WHERE b.id=? AND b.rpName=p.rpNameTo)) " +
+        "OR EXISTS(SELECT 1 FROM pendingInboundOrder x WHERE x.rfid=p.rfid AND x.id<>p.id AND x.type='pending' AND x.deleted_at IS NULL) " +
+        "OR EXISTS(SELECT 1 FROM legacy_spd_inbox b WHERE b.kind='in' AND b.order_no=p.orderNo AND b.reason<>'') " +
+        "OR EXISTS(SELECT 1 FROM warehousingExclusion e WHERE e.orderNo=p.orderNo AND e.deleted_at IS NULL AND e.isRestored=0 AND " +
+        "(e.exclusionType='order' OR (e.exclusionType='code' AND e.code=p.code) OR (e.exclusionType='rfid' AND e.rfid=p.rfid))))) LIMIT 1",
+      args: [JSON.stringify(changes.doc.items),body.type,body.type,changes.doc.cab,changes.doc.cab]
+    }});
+    if (mismatch.length) return {status: 409, request_id: body.request_id, message: '待办件数、单位、编码、批次或仓库不符，整批未入库', data: null};
   }
   if (kind === 'transfer' && changes.transferHeaders) {
     const byOrder = new Map(changes.transferHeaders.map(h =>

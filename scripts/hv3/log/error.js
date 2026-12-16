@@ -9,6 +9,16 @@ function addErrorLog(params) {
             throw new Error("type参数错误");
         }
 
+        // 旧 Web 在状态更新后还会发送同一条离线告警。只兼容这类重复请求，保留接口鉴权。
+        if (type === "hardwareCommunicationException" && reason === "设备离线" && status === "400"
+            && params.datetime && Number.isSafeInteger(cabinetID) && cabinetID > 0) {
+            const logged = new Query("default").Get({sql: {
+                stmt: "SELECT id FROM SystemExceptionRecords WHERE cabinetID=? AND type=? AND reason=? AND status=? AND position=? AND time >= datetime('now','+8 hours','-2 minutes') LIMIT 1",
+                args: [cabinetID, type, JSON.stringify(reason), status, position]
+            }});
+            if (logged.length) return { success: true, message: "设备离线已记录" };
+        }
+
         // 统一使用服务器时间
         let time = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone")
 

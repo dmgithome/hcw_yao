@@ -47,7 +47,7 @@ function updatePendingInbound() {
       return false;
     }
 
-    if (!spdUtilsCall("shouldUpdate", lastTime, interval)) {
+    if (!spdUtilsCall("shouldUpdate", "pending", interval)) {
       console.log("没有到更新时间");
       return false;
     }
@@ -94,7 +94,7 @@ function updateReturn() {
       return false;
     }
 
-    if (!spdUtilsCall("shouldUpdate", lastTime, interval)) {
+    if (!spdUtilsCall("shouldUpdate", "return", interval)) {
       console.log("没有到更新时间");
       return false;
     }
@@ -135,7 +135,8 @@ function normalizeSource(rows, direction) {
   for(const item of rows) {
     const row=item||{};
     const no=text(row.orderNo), tag=text(row.rfid);
-    const at=String(spdUtilsCall("normalizeTimeString",row.eventTime||row.createTime)||"");
+    // Keep normalization in the batch; a separate Yao call per RFID is expensive.
+    const at=String(row.eventTime||row.createTime||"").replace("T"," ").slice(0,19);
     if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(at) ||
         !Number.isFinite(Date.parse(at.replace(" ","T")+"Z")) ||
         new Date(at.replace(" ","T")+"Z").toISOString().slice(0,19).replace("T"," ")!==at)
@@ -182,11 +183,12 @@ function stableSource(doc) {
 }
 
 function applySource(rows, direction) {
+  const started=Date.now();
   const data=normalizeSource(rows,direction);
   const db=new Query("default");
   const result={count:0,held:0,list:[]};
   for (const doc of data.docs) {
-    db.Run({sql:{stmt:"INSERT INTO legacy_source(kind,doc) VALUES(?,?)",args:[direction,stableSource(doc)]}});
+    spdUtilsCall("runBusySafe","INSERT INTO legacy_source(kind,doc) VALUES(?,?)",[direction,stableSource(doc)]);
     const blocked=db.Get({sql:{stmt:"SELECT 1 AS flag FROM legacy_spd_inbox WHERE kind=? AND order_no=? AND reason<>'' LIMIT 1",
       args:[direction,doc.no]}});
     if(blocked.length) result.held+=doc.items.length;
@@ -196,6 +198,7 @@ function applySource(rows, direction) {
     }
   }
   if(data.last) spdUtilsCall("advanceCursor",direction==="in"?"lastupdatependingorderdate":"last_update_pending_return_order_date",data.last);
+  log.Info("%v","SPD "+direction+" orders="+data.docs.length+" rows="+rows.length+" apply_ms="+(Date.now()-started));
   if(result.held) log.Warn("%v","SPD 存在待核对的单据行："+result.held);
   return result;
 }
@@ -206,6 +209,15 @@ function updateReturnOrder(startDate) {
   const cursor=spdUtilsCall("getCursorConfig","last_update_pending_return_order_date");
   const since=startDate || spdUtilsCall("getQueryBegin",cursor.value||spdUtilsCall("getViewBeginTime"),5);
   if (!since) throw new Error("未设置退库同步开始时间");
-  const rows=Process("scripts.hv3.connect_db.db.getPendingReturnLines",since);
-  return TxApplyReturn({items:rows});
+  const lock=spdUtilsCall("claimJob","return");
+  if (!lock) throw new Error("退库同步正在运行");
+  let success=false;
+  try {
+    const rows=Process("scripts.hv3.connect_db.db.getPendingReturnLines",since);
+    if (!spdUtilsCall("ownsJob",lock)) throw new Error("退库任务已失效");
+    log.Info("%v","SPD return read_ms="+(Date.now()-lock.start));
+    const result=TxApplyReturn({items:rows});
+    success=true;
+    return result;
+  } finally { spdUtilsCall("finishJob",lock,success); }
 }

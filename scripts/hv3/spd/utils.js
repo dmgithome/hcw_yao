@@ -70,11 +70,57 @@ function daysInMonth(Y, Mo) {
 /**
  * 判断是否到达更新时间
  */
-function shouldUpdate(lastTime, intervalMinutes) {
-  if (!lastTime || !intervalMinutes) return false;
-  var lastUpdate = new Date(lastTime);
-  var nextUpdate = new Date(lastUpdate.getTime() + intervalMinutes * 60000);
-  return new Date() >= nextUpdate;
+function shouldUpdate(job, intervalMinutes) {
+  if (!(Number(intervalMinutes) > 0)) return false;
+  const prior = Number(getCursorConfig("hcw_poll_" + job).value);
+  const elapsed = Date.now() - prior;
+  // The view cursor is a business timestamp in a different clock domain.
+  return !prior || elapsed < 0 || elapsed >= Number(intervalMinutes) * 60000;
+}
+
+// Independent Yao JS contexts cannot share a module-global mutex. A short
+// SQLite statement claims the lease. Never hold a writer across SPD I/O.
+function claimJob(job) {
+  const name = "hcw_job_" + job;
+  const token = String(Process("utils.str.UUID"));
+  const start = Date.now();
+  runBusySafe("DELETE FROM sysconfig WHERE name=? AND CAST(remark AS INTEGER)<?",[name,start-900000]);
+  runBusySafe("INSERT INTO sysconfig(name,value,remark) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM sysconfig WHERE name=?)",
+    [name,token,String(start),name]);
+  const lock = {name,token,start,job};
+  return ownsJob(lock) ? lock : null;
+}
+
+function ownsJob(lock) {
+  const rows = new Query("default").Get({sql:{
+    stmt:"SELECT value FROM sysconfig WHERE name=?",args:[lock.name]}});
+  return rows.length === 1 && rows[0].value === lock.token;
+}
+
+function finishJob(lock, success) {
+  if (!lock) return;
+  try {
+    if (success && ownsJob(lock)) {
+      const key = "hcw_poll_" + lock.job;
+      runBusySafe("INSERT INTO sysconfig(name,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM sysconfig WHERE name=?)",
+        [key,String(lock.start),key]);
+      runBusySafe("UPDATE sysconfig SET value=? WHERE name=?", [String(lock.start),key]);
+    }
+  } finally {
+    runBusySafe("DELETE FROM sysconfig WHERE name=? AND value=?",[lock.name,lock.token]);
+    log.Info("%v","SPD "+lock.job+" success="+success+" elapsed_ms="+(Date.now()-lock.start));
+  }
+}
+
+// Only replay one atomic SQLite statement after a definite busy rejection.
+function runBusySafe(stmt,args) {
+  const db = new Query("default");
+  for (let i=0; i<3; i++) {
+    try { db.Run({sql:{stmt,args}}); return true; }
+    catch(e) {
+      if (i===2 || !/SQLITE_BUSY|database is locked/i.test(String(e.message))) throw e;
+    }
+  }
 }
 
 /**

@@ -59,7 +59,7 @@ function GoodsTypeTop4() {
                b.picture,
                b.salePrice
              FROM inventory a
-             LEFT JOIN LocationDictionary b ON a.dictionaryID = b.id
+             LEFT JOIN LocationDictionary b ON b.id = (SELECT min(d.id) FROM LocationDictionary d WHERE d.subCode=a.code AND d.deleted_at IS NULL HAVING count(*)=1)
              WHERE a.status = 'inStock'
              GROUP BY a.code, a.name, a.unit, b.picture, b.salePrice
              ORDER BY COUNT(*) DESC`,

@@ -1,0 +1,16 @@
+{
+  "name": "通道门库存状态",
+  "version": "1.0.0",
+  "group": "gate",
+  "guard": "-",
+  "paths": [
+    {
+      "label": "按本批 RFID 查询库存状态",
+      "method": "POST",
+      "path": "/stock-status",
+      "process": "scripts.hv3.stock.gate.lookup",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
+    }
+  ]
+}

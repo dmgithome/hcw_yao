@@ -125,6 +125,55 @@ function getAllCabinetList() {
   }
 }
 
+// SQLite 由同一条 UPDATE 同时提交状态和告警，重试和并发上报都只记录一次。
+// 切换 Go 服务时会逐字校验该触发器的定义。
+const offlineTrigger = `CREATE TRIGGER hcw_cabinet_offline_v1 AFTER UPDATE OF status ON cabinet
+WHEN OLD.status = 'online' AND NEW.status = 'offline'
+BEGIN
+  INSERT INTO SystemExceptionRecords(cabinetID,time,reason,status,type,position,created_at,updated_at)
+  VALUES(NEW.id,datetime('now','+8 hours'),'"设备离线"','400','hardwareCommunicationException',NEW.name,
+         datetime('now','+8 hours'),datetime('now','+8 hours'));
+END`;
+
+function ensureOfflineTrigger(query) {
+  const catalog = "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='hcw_cabinet_offline_v1'";
+  const installed = () => query.Get({sql: {stmt: catalog}})[0];
+  let row = installed();
+  if (!row) {
+    query.Run({sql: {stmt: offlineTrigger.replace("CREATE TRIGGER ", "CREATE TRIGGER IF NOT EXISTS ")}});
+    row = installed();
+  }
+  if (!row || row.sql !== offlineTrigger) throw new Error("设备离线触发器定义不匹配");
+}
+
+// 登录页也要同步设备状态，只允许更新已登记的 ID 和读卡器对应的一列。
+function reportDeviceStatus(params) {
+  const {id, macAddress, status} = params || {};
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof macAddress !== "string" ||
+      !macAddress.trim() || macAddress.length > 255 || !["online", "offline"].includes(status) ||
+      Object.keys(params).length !== 3) {
+    return Process("scripts.return.Error", null, 400, "设备状态参数错误");
+  }
+  try {
+    const query = new Query("default");
+    const args = [id, macAddress];
+    const missing = () => Process("scripts.return.Error", null, 404, "设备不存在或标识不匹配");
+    if (status === "offline") {
+      if (!query.Get({sql: {stmt: "SELECT id FROM cabinet WHERE id=? AND macAddress=?", args}}).length) return missing();
+      ensureOfflineTrigger(query);
+    }
+    const rows = query.Get({sql: {
+      stmt: "UPDATE cabinet SET status=? WHERE id=? AND macAddress=? RETURNING id",
+      args: [status, id, macAddress]
+    }});
+    if (!rows.length) return missing();
+    return Process("scripts.return.Success", true, "设备状态已同步");
+  } catch (error) {
+    log.Error("%v", "设备状态同步失败: " + error.message);
+    return Process("scripts.return.Error", null, 503, "设备状态同步失败，请重试");
+  }
+}
+
 // 根据货柜ID 编辑货柜信息
 function updateCabinetInfoByID(params) {
   try {
@@ -135,7 +184,7 @@ function updateCabinetInfoByID(params) {
     let { id, cabinetGroupID, name, type, status, ipAddress, macAddress } =
       params;
 
-    // 先判断耗材是否存在
+    // 先检查设备是否存在
     const cabinet = Process("models.hv3.cabinet.cabinet.Get", {
       wheres: [
         { column: "id", value: id }, // 根据条件筛选
@@ -150,6 +199,8 @@ function updateCabinetInfoByID(params) {
     if (cabinetGroupID) updateData.cabinetGroupID = cabinetGroupID;
     if (name) updateData.name = name;
     if (type) updateData.type = type;
+    // 旧 Web 升级前仍使用此入口。
+    if (status === "offline") ensureOfflineTrigger(new Query("default"));
     if (status) updateData.status = status;
     if (ipAddress) updateData.ipAddress = ipAddress;
     if (macAddress) updateData.macAddress = macAddress;

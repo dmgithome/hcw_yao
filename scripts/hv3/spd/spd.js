@@ -228,7 +228,7 @@ function queryStock(rfids, bindingId) {
 
     var res = SpdhttpPost(body, url, "application/x-www-form-urlencoded");
 
-    if (res.code === 200 || res.success) {
+    if (res.code === 200 && res.success !== false && res.data) {
       log.Info("院内码获取耗材信息成功");
       var data = {
         items: res.data.data ? res.data.data : res.data
@@ -274,9 +274,9 @@ function SpdhttpPost(params, url, contentType) {
 
   try {
     var response = Process("http.post", url, body, null, null, headers);
-    log.Info("spd返回请求结果", response);
 
-    if (response && response.code == 200) {
+
+    if (response && response.code == 200 && response.data && response.data.success!==false && !(Number(response.data.resultCode)>=400) && !(Number(response.data.code)>=400) && !(Number(response.data.status)>=400)) {
       return {
         message: response.data.resultMsg,
         success: response.data.resultSuccess,

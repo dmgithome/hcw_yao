@@ -65,26 +65,30 @@ function getPendingInboundOrderFromView(startDate) {
 // ============================================================
 
 function updatePendingInboundOrder(startDate) {
+  let lock,success=false;
   try {
-    var cursor = spdUtilsCall("getCursorConfig", "lastupdatependingorderdate") || { id: null, value: null };
-
+    lock=spdUtilsCall("claimJob","pending");
+    if(!lock) return Process("scripts.return.Error",null,409,"待上架同步正在运行");
     // 从视图获取
     var resp = getPendingInboundOrderFromView(startDate);
 
     if(!resp || resp.status!==200 || !Array.isArray(resp.data)) throw new Error("SPD 待入库查询失败");
+    if(!spdUtilsCall("ownsJob",lock)) throw new Error("待上架任务已失效");
+    log.Info("%v","SPD pending read_ms="+(Date.now()-lock.start));
     const result=Process("scripts.hv3.schedules.spdPendingOrder.TxApplyPendingInbound",{rows:resp.data});
+    success=true;
     return Process("scripts.return.Success",result,result.held?"待入库单有明细需核对":"待入库同步完成");
   } catch (e) {
     log.Error("%v", "更新待上架单记录:" + e.message);
     return Process("scripts.return.Error", null, 500, "异常:" + e.message);
-  }
+  } finally { if(lock) spdUtilsCall("finishJob",lock,success); }
 }
 
 // ============================================================
 // 获取未上架的待上架单
 // ============================================================
 
-function getPendingInboundOrder(type) {
+function getPendingInboundOrder(type, includeResolved) {
   if (type === undefined) type = "Get";
 
   try {
@@ -148,6 +152,7 @@ function getPendingInboundOrder(type) {
     markPendingReview(filteredOrders);
     var formattedData = processAndGroupPendingOrders(filteredOrders, summaryByOrder);
 
+    if (String(includeResolved)!=="1") formattedData=formattedData.filter(order=>order.children.length);
     return Process("scripts.return.Success", formattedData, "获取未上架的待上架单成功");
   } catch (e) {
     log.Error("%v", "获取未上架的待上架单:" + e.message);
@@ -295,6 +300,7 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
         orderNo: orderNo,
         number: summary.total || 0,
         shelfedNumber: summary.completed || 0,
+        pendingNumber: 0, consumedWithoutInboundNumber: 0, consumedWithoutInbound: [],
         rpNameTo: item.rpNameTo || null,  // SPD仓库名称（同一订单内相同）
         rpCodeTo: item.rpCodeTo || null,  // SPD仓库编码（同一订单内相同）
         children: new Map()
@@ -303,6 +309,16 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
 
     var orderGroup = orderMap.get(orderNo);
 
+    // 核销只改变待上架数量。原单、实上架数量和库存流水都保持原样。
+    if (item.consumption) {
+      orderGroup.consumedWithoutInboundNumber += Number(item.quantity);
+      orderGroup.consumedWithoutInbound.push({
+        id:item.id, rfid:item.rfid, code:item.code, name:item.name, number:Number(item.quantity),
+        statusText:"未入库已消耗", consumeLogId:item.consumption.logId, consumedAt:item.consumption.consumedAt
+      });
+      continue;
+    }
+    orderGroup.pendingNumber += Number(item.quantity || 1);
     if (!orderGroup.children.has(nameKey)) {
       var orderSummary = summaryByOrder[orderNo] || {};
       var nameSummary = (orderSummary.perName && orderSummary.perName[nameKey]) || {};
@@ -348,6 +364,9 @@ function processAndGroupPendingOrders(pendingOrders, summaryByOrder) {
       orderNo: order.orderNo,
       number: order.number,
       shelfedNumber: order.shelfedNumber,
+      pendingNumber: order.pendingNumber,
+      consumedWithoutInboundNumber: order.consumedWithoutInboundNumber,
+      consumedWithoutInbound: order.consumedWithoutInbound,
       rpNameTo: order.rpNameTo,  // SPD仓库名称
       rpCodeTo: order.rpCodeTo,  // SPD仓库编码
       reviewCount: childrenArray.reduce((n,g)=>n+g.children.filter(x=>x.requiresReview).length,0),
@@ -409,19 +428,35 @@ function clearPendingInboundOrder() {
   }
 }
 
-// Do not complete orders or invent an inbound movement for direct delivery.
-// Old clients can ignore the extra flag. The write guard runs again in SQLite.
+// 消耗记录是唯一核销依据。退费、重复或冲突不能据此核销。
 function markPendingReview(rows) {
   const db=new Query("default");
   for (let offset=0;offset<rows.length;offset+=250) {
     const batch=rows.slice(offset,offset+250);
     const hits=db.Get({sql:{
-      stmt:"SELECT j.value AS tag, CASE WHEN EXISTS (SELECT 1 FROM consumableLog l WHERE l.rfid=j.value) "+
-        "THEN '已有消耗或退费记录' WHEN EXISTS(SELECT 1 FROM pendingInboundOrder p JOIN legacy_spd_inbox b "+
-        "ON b.kind='in' AND b.order_no=p.orderNo AND b.reason<>'' WHERE p.rfid=j.value AND p.type='pending' "+
-        "AND p.deleted_at IS NULL) THEN 'SPD 明细冲突' ELSE '' END AS reason FROM json_each(?) j",
-      args:[JSON.stringify(batch.map(row=>String(row.rfid)))]}})||[];
-    const review=new Map(hits.map(row=>[row.tag,row.reason]));
-    batch.forEach(row=>{row.reviewReason=review.get(String(row.rfid))||"";row.requiresReview=!!row.reviewReason;});
+      stmt:`SELECT p.id AS pid,l.id AS logId,CAST(l.creat_time AS TEXT) AS consumedAt,
+       CASE WHEN p.type='pending' AND p.deleted_at IS NULL AND p.quantity=1
+ AND trim(p.rfid)<>'' AND trim(p.code)<>'' AND l.type=0 AND l.code=p.code
+ AND datetime(l.creat_time)>=datetime(p.created_at)
+ AND NOT EXISTS(SELECT 1 FROM consumableLog c WHERE c.rfid=p.rfid AND c.id<>l.id)
+ AND NOT EXISTS(SELECT 1 FROM pendingInboundOrder x WHERE x.rfid=p.rfid AND x.id<>p.id AND x.type='pending' AND x.deleted_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM inventory i WHERE i.rfid=p.rfid)
+ AND NOT EXISTS(SELECT 1 FROM inventory_archive a WHERE a.rfid=p.rfid)
+ AND NOT EXISTS(SELECT 1 FROM stock_movement m WHERE m.rfid=p.rfid)
+ AND NOT EXISTS(SELECT 1 FROM inboundAndReturnDetail d WHERE d.rfid=p.rfid) AND NOT EXISTS(SELECT 1 FROM pendingInboundOrder x JOIN legacy_spd_inbox b ON b.kind='in' AND b.order_no=x.orderNo AND b.reason<>''
+ WHERE x.rfid=p.rfid AND x.type='pending' AND x.deleted_at IS NULL) THEN 1 ELSE 0 END AS resolved,
+       CASE WHEN l.id IS NOT NULL THEN '已有消耗或退费记录'
+         WHEN EXISTS(SELECT 1 FROM pendingInboundOrder x JOIN legacy_spd_inbox b ON b.kind='in' AND b.order_no=x.orderNo AND b.reason<>''
+ WHERE x.rfid=p.rfid AND x.type='pending' AND x.deleted_at IS NULL) THEN 'SPD 明细冲突' ELSE '' END AS reason
+       FROM json_each(?) j JOIN pendingInboundOrder p ON p.id=j.value
+       LEFT JOIN consumableLog l ON l.id=(SELECT min(c.id) FROM consumableLog c WHERE c.rfid=p.rfid) WHERE p.type='pending' AND p.deleted_at IS NULL`,
+      args:[JSON.stringify(batch.map(row=>Number(row.id)))]}})||[];
+    const byId=new Map(hits.map(row=>[String(row.pid),row]));
+    batch.forEach(row=>{
+      const hit=byId.get(String(row.id));
+      if (hit && Number(hit.resolved)===1) { row.consumption=hit; return; }
+      row.reviewReason=hit ? hit.reason : "待办已变化，请刷新";
+      row.requiresReview=!!row.reviewReason;
+    });
   }
 }

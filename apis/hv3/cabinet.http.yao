@@ -87,6 +87,15 @@
             }
         },
         {
+            "label": "上报设备连接状态",
+            "method": "POST",
+            "path": "/reportDeviceStatus",
+            "guard": "-",
+            "process": "scripts.hv3.cabinet.cabinet.reportDeviceStatus",
+            "in": [":payload"],
+            "out": { "status": 200, "type": "application/json" }
+        },
+        {
             "label": "根据ID更新货柜信息",
             "method": "POST",
             "path": "/updateCabinetInfoByID",

@@ -35,7 +35,7 @@ function getConsumeConfig() {
       return { shouldRun: false, reason: "未设置视图统一开始时间，跳过消耗拉取" };
     }
   } else {
-    if (!spdUtilsCall("shouldUpdate", lastTime, consumeInterval)) {
+    if (!spdUtilsCall("shouldUpdate", "consume", consumeInterval)) {
       return { shouldRun: false, reason: "没有到更新时间" };
     }
   }
@@ -96,9 +96,9 @@ function syncRows(rows, existingOnly) {
     const movementCount = () => Number(db.Get({sql:{stmt:"SELECT count(*) AS n" + from +
       " JOIN stock_movement m INDEXED BY stock_movement_log_source_id_index ON m.log_source_id='consumable_log&'||c.id",args}})[0].n);
     const before = movementCount();
-    db.Run({sql:{stmt:"INSERT INTO legacy_event(code,rfid,kind,at,existing_only) " +
+    spdUtilsCall("runBusySafe","INSERT INTO legacy_event(code,rfid,kind,at,existing_only) " +
       "SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')," +
-      "json_extract(value,'$[3]'),? FROM json_each(?) ORDER BY key", args:[existingOnly?1:0,args[0]]}});
+      "json_extract(value,'$[3]'),? FROM json_each(?) ORDER BY key", [existingOnly?1:0,args[0]]);
     applied += movementCount()-before;
     if (!existingOnly) batch.forEach((r,i)=>{
       if (!ids.has(i)) { count++; if(list.length<200) list.push(r); }
@@ -117,22 +117,39 @@ function syncRows(rows, existingOnly) {
 function Get() {
   const config = getConsumeConfig();
   if (!config.shouldRun) return config.reason;
-  const result = syncRows(Process("scripts.hv3.connect_db.db.getConsumableLog",config.queryBegin),false);
-  return "消耗日志处理完成: "+result.count+" 条，应用 "+result.applied+" 条";
+  const lock = spdUtilsCall("claimJob","consume");
+  if (!lock) return "消耗任务正在执行";
+  let success = false;
+  try {
+    const raw = Process("scripts.hv3.connect_db.db.getConsumableLog",config.queryBegin);
+    if (!spdUtilsCall("ownsJob",lock)) throw new Error("消耗任务已失效");
+    log.Info("%v","SPD consume read_ms="+(Date.now()-lock.start));
+    const result = syncRows(raw,false);
+    success = true;
+    return "消耗日志处理完成: "+result.count+" 条，应用 "+result.applied+" 条";
+  } finally { spdUtilsCall("finishJob",lock,success); }
 }
 
 function TriggerOnce(startDate) {
+  const lock = spdUtilsCall("claimJob","consume");
+  if (!lock) return Process("scripts.return.Error",null,409,"消耗任务正在执行");
   try {
     const since = startDate || spdUtilsCall("getViewBeginTime");
     if (!since) return Process("scripts.return.Error",null,400,"未设置视图统一开始时间");
+    const cursor = spdUtilsCall("getCursorConfig","lastupdateconsumedate").value;
+    if (cursor && spdUtilsCall("normalizeTimeString",since)>spdUtilsCall("normalizeTimeString",cursor))
+      return Process("scripts.return.Error",null,409,"不能越过现有业务游标");
     const raw = Process("scripts.hv3.connect_db.db.getConsumableLog",spdUtilsCall("getQueryBegin",since,5));
+    if (!spdUtilsCall("ownsJob",lock)) throw new Error("消耗任务已失效");
     return Process("scripts.return.Success",syncRows(raw,false),"消耗记录已拉取并核对");
   } catch(e) {
     return Process("scripts.return.Error",null,500,"消耗同步未完成，请核账并重试");
-  }
+  } finally { spdUtilsCall("finishJob",lock,false); }
 }
 
 function ApplyPending(minutes) {
+  const lock = spdUtilsCall("claimJob","consume");
+  if (!lock) return Process("scripts.return.Error",null,409,"消耗任务正在执行");
   try {
     const win = Number(minutes)>0?Number(minutes):10;
     const end = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
@@ -145,5 +162,5 @@ function ApplyPending(minutes) {
       skipped:result.total-result.applied},"已检查消耗和退费流水");
   } catch(e) {
     return Process("scripts.return.Error",null,500,"补偿未完成，请核账并重试");
-  }
+  } finally { spdUtilsCall("finishJob",lock,false); }
 }
