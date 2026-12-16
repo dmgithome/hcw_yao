@@ -21,7 +21,15 @@ Yao 将 `public/updates/<app>/` 映射为 `<服务器地址>/updates/<app>/`。�
 
 首次切换取决于旧版能力。部分旧 Web 启动时会预下载，仍需人工确认重载。没有内置匹配公钥或更新组件的旧程序，需要先通过可信渠道安装兼容的正式 APK。遇到旧 Debug 签名或证书冲突，应先保全配置和未补传数据、安排迁移，勿直接卸载。
 
-## 构建配置
+## 在 GitHub Actions 构建和签名
+
+三端正式包统一使用对应仓库的 GitHub Actions 构建和签名。构建成功后从该次运行的 Artifacts 取得产物，记录提交号和运行链接。构建不会更新内网服务器或终端，发布另行执行。
+
+| 应用 | GitHub Actions 工作流 | 版本与产物 |
+| --- | --- | --- |
+| Web 热更新 | `hcw_web_app` 的 `build-ota-bundle.yml` | 默认使用 `package.json` 的三段版本号。取 ZIP 和同次生成的 `latest.json`，核对最低壳版本。 |
+| 领还台安卓壳 | `hcw_web_app` 的 `build-android-apk.yml` | 在 `main` 手动选择 Release，填写递增的壳版本名和版本码。APK 内置的 Web 版本独立于壳版本。 |
+| PDA、门禁 | `PDA`、`AndroidPC-Unified` 各自的 `build-apk.yml` | 推送 `main` 或手动选择 Release。取对应的 APK 和同次生成的 `latest.json`。 |
 
 三个应用各自使用独立、固定的 RSA-3072 清单密钥。Web 壳和后续 OTA 使用同一公钥。已有客户端时沿用原密钥，不能每次发布时重新生成。以下命令仅供新应用首次初始化，在独立安全目录运行一次，最后一行输出公钥。
 
@@ -31,9 +39,10 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out update-signing
 openssl pkey -in update-signing.pem -pubout -outform DER | openssl base64 -A
 ```
 
-- 本地签发时，私钥只保存在仓库外，客户端只内置公钥。工作流使用变量 `UPDATE_PUBLIC_KEY` 读取单行 Base64 编码的 SPKI 公钥，`UPDATE_SIGNING_KEY` 是清单签名用的 PEM 私钥参数。仅限本机使用的私钥不要上传到 CI。更换公钥前须安排可信的客户端换钥升级。
+- 每个仓库单独配置 Actions 变量 `UPDATE_PUBLIC_KEY`（单行 Base64 编码的 SPKI 公钥）和 Actions Secret `UPDATE_SIGNING_KEY`（配对的 PEM 私钥）。客户端只内置公钥。密钥缺失或不匹配时停止正式构建，禁止跳过验签。更换公钥前须安排可信的客户端换钥升级。
+- PDA 和门禁的 Release 构建从各自仓库的 Actions Secret `HCW_INITIAL_API_URL` 读取首次安装的 API 地址，门禁还读取 `HCW_INITIAL_MQTT_URL`。地址会写入 APK，只能包含协议、主机和端口，不能携带账号或密码。应用优先使用设备上已保存的配置。
 - APK 沿用各自原有的正式签名证书，配置 Secrets `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`。清单签名与 APK 签名分别管理。禁止将私钥、密钥库或密码放入仓库或分发目录。
-- 正式发布选择 Release。Debug 仅用于测试，不能放入内网分发目录。Web 资源版本按数值分段比较，例如 `0.10.5+20261214.10` 高于 `0.10.5+20261214.9`。内置资源版本独立于壳版本。每次发布使用唯一且递增的版本和文件名。
+- Debug 仅用于测试，不能放入内网分发目录。Web 新版本使用三段数字，例如 `0.10.6`。每次发布使用唯一且递增的版本和文件名，同版本重新构建的文件不得覆盖已发布的包。
 
 ## 发布与验收
 
