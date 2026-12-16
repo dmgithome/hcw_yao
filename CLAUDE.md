@@ -120,18 +120,3 @@ bash download_plugin.sh
 
 - `AGENTS.md` 含有明显的敏感凭据（不应在代码改动/协作内容中引用；也不应扩散到文档/日志）。
 - `app.sample.yao` 与 `app.yao` 的 hook 配置不一致（sample 使用 `scripts.hook.*`，而当前 `app.yao` 使用 `scripts.startup.run`）。改动启动/钩子逻辑时务必以实际运行的 `app.yao` 为准。
-
-## 业务逻辑清单（logic/manifest.json）约束（必须遵守）
-
-本仓库把 `logic/manifest.json` 视为“业务逻辑说明书”（自然语义），并通过 git hook + CI 强制保持与代码一致：
-
-- 只要改动 `logic/watch.regex` 命中的目录/文件（apis/flows/models/scripts/services/...），就必须同步更新 `logic/manifest.json`
-- 更新必须包含“语义内容变化”（例如模块/流程/规则/实体/数据模型/术语/变更记录等的真实修订）；仅改自动生成的 `code_index` 或 `project.updated_at` 不算
-- `logic/manifest.json` 内的 `code_ref.file` 必须指向真实存在的仓库文件（否则提交/CI 直接失败）
-- 禁止占位词（TODO/待补充/xxx 等），避免“看似有文档，实际没内容”
-
-本地自检命令：
-
-```bash
-node tools/logic/verify-manifest.cjs
-```
