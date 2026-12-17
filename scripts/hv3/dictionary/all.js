@@ -60,7 +60,7 @@ function updateParticipateInventory(params) {
 }
 // 同步更新spd 耗材字典信息,将spd 中的耗材信息同步到本地
 function syncGoodsFromSpd(startDate = null, mode = "") {
-  if (mode && !["missing","previewMissing"].includes(mode))
+  if (mode && !["missing","previewMissing","tolerant"].includes(mode))
     return Process("scripts.return.Error",null,400,"字典同步模式无效");
   let lock;
   try {
@@ -75,13 +75,19 @@ function syncGoodsFromSpd(startDate = null, mode = "") {
     lock=Process("scripts.hv3.spd.utils.claimJob","dictionary");
     if(!lock) return Process("scripts.return.Error",null,409,"字典同步正在运行");
     const response=getGoodsDictionaryMethod1(url, startDate);
-    if(!response || response.code!==200 || !Array.isArray(response.data) || !response.data.length)
-      return Process("scripts.return.Error",null,503,"SPD字典为空或未确认，保留原字典");
+    if(!response || response.code!==200 || !Array.isArray(response.data))
+      return Process("scripts.return.Error",null,503,"SPD字典返回异常，保留原字典");
+    if(!response.data.length) {
+      if(startDate) {
+        return Process("scripts.return.Success",{read:0,unique:0,duplicates:0,inserted:0,updated:0,unchanged:0,conflicts:0,failed:0,issues:[],absent:[]},"字典无变化");
+      }
+      return Process("scripts.return.Error",null,503,"SPD全量字典为空，保留原字典");
+    }
     if(!Process("scripts.hv3.spd.utils.ownsJob",lock)) throw new Error("同步已失效");
     return mergeGoods(response.data,!startDate,mode);
   } catch(e) {
     log.Error("%v","字典同步失败 "+e.message);
-    return Process("scripts.return.Error",null,503,"SPD 字典未完成同步，请核对");
+    return Process("scripts.return.Error",null,503,"SPD 字典未完成同步：" + (e.message || "未知错误"));
   } finally {
     if(lock) Process("scripts.hv3.spd.utils.finishJob",lock,false);
   }
@@ -94,8 +100,11 @@ function invalidGoods(row,prev) {
       return "缺少 "+field;
   }
   for(const field of ["spsId","spmId","sellPkgUnitNum"]) {
-    if(!/^\d+$/.test(String(row[field])) || !Number.isSafeInteger(Number(row[field])) || Number(row[field])<1)
+    const raw=String(row[field]??"").trim();
+    const num=Number(raw);
+    if(!/^\d+(\.0+)?$/.test(raw) || !Number.isSafeInteger(num) || num<1)
       return "无效 "+field;
+    row[field]=num;
   }
   for(const field of ["biddingPrice","salePrice"]) {
     const v=row[field];
@@ -104,9 +113,10 @@ function invalidGoods(row,prev) {
   return "";
 }
 
-// 只有显式选择补缺时才允许跳过有问题的编码，原同步仍按整批校验。
+// 只有显式选择补缺或 tolerant 定时同步模式才跳过个别异常编码，严格模式仍按整批校验。
 function mergeGoods(items,full,mode) {
   const onlyNew=mode==="missing" || mode==="previewMissing";
+  const skipInvalid=onlyNew || mode==="tolerant";
   const db=new Query("default");
   const result={read:items.length,unique:0,duplicates:0,inserted:0,updated:0,unchanged:0,
     conflicts:0,failed:0,issues:[],absent:[]};
@@ -169,15 +179,23 @@ function mergeGoods(items,full,mode) {
   if(full && !onlyNew) for(const r of snapshot) {
     if(!r.deleted_at && r.dictionaryStatus==="enable" && !seen.has(String(r.subCode))) result.absent.push(r.subCode);
   }
-  if(onlyNew) {
+  if(skipInvalid) {
     const held=new Set(result.issues.map(i=>i.subCode));
     for(let i=changes.length-1;i>=0;i--) if(held.has(changes[i].subCode)) changes.splice(i,1);
-    result.plannedCodes=changes.map(r=>r.subCode);
-    if(mode==="previewMissing")
-      return Process("scripts.return.Success",result,"仅预览缺码，未写入字典");
+    if(onlyNew) {
+      result.plannedCodes=changes.map(r=>r.subCode);
+      if(mode==="previewMissing")
+        return Process("scripts.return.Success",result,"仅预览缺码，未写入字典");
+    }
   }
-  if(result.failed && !onlyNew) return {status:409,message:"字典含缺项或冲突，整批未写入，请核对差异清单",data:result};
-  if(result.failed && !changes.length) return {status:409,message:"没有可安全新增的编码，请核对差异清单",data:result};
+  if(result.failed && !skipInvalid) return {status:409,message:"字典含缺项或冲突，整批未写入，请核对差异清单",data:result};
+  if(result.failed && !changes.length) {
+    if(mode==="tolerant") {
+      log.Warn("%v","字典同步合规项无变化，跳过异常编码 "+result.failed+" 条: "+JSON.stringify(result.issues.slice(0,10)));
+      return {status:207,message:"合规字典无变化，已跳过 "+result.failed+" 条异常编码",data:result};
+    }
+    return {status:409,message:"没有可安全新增的编码，请核对差异清单",data:result};
+  }
   if(!changes.length) return Process("scripts.return.Success",result,"字典无变化");
   // A single SQLite statement is atomic. Abort via the NOT NULL subCode
   // constraint on a stale match. Local flags and created_at stay untouched.
@@ -201,7 +219,10 @@ function mergeGoods(items,full,mode) {
   }
   result.inserted=changes.filter(r=>!r.id).length;
   result.updated=changes.length-result.inserted;
-  if(result.failed) return {status:207,message:"已新增合规编码，异常编码未写入",data:result};
+  if(result.failed) {
+    log.Warn("%v","字典同步已写入(新增="+result.inserted+",更新="+result.updated+")，跳过异常编码 "+result.failed+" 条: "+JSON.stringify(result.issues.slice(0,10)));
+    return {status:207,message:"已同步合规编码（新增 "+result.inserted+"、更新 "+result.updated+"），跳过 "+result.failed+" 条异常编码",data:result};
+  }
   return Process("scripts.return.Success",result,"耗材字典同步成功");
 }
 
@@ -733,4 +754,118 @@ function testException() {
 // 跨脚本传递普通数组，保留子码与字典项的对应关系。
 function lookupEntries(codes) {
   return Array.from(ensureDictionaryByCodes(codes).entries());
+}
+
+// 入库通过院内码实时查到 SPD 信息但本地字典缺码时，自动创建本地字典记录并返回合法本地主键。
+// 次要字段（如 spmId、包装规格等）留占位值，由后端定时增量/全量同步后续自动补齐。
+function ensureSpdFallbackEntries(items) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const byCode = new Map();
+  for (const raw of items) {
+    const code = String(raw?.code || raw?.subCode || "").trim();
+    if (!code) throw new Error("自动建档失败：缺少耗材子码");
+    const name = String(raw?.name || "").trim() || code;
+    const spec = String(raw?.spec || raw?.specifiacation || "").trim();
+    const unit = String(raw?.unit || "").trim();
+    const manufacturer = String(raw?.manufacturer || "").trim();
+    const brand = String(raw?.brand || "").trim();
+    if (!manufacturer || !unit) {
+      throw new Error("自动建档失败：子码 " + code + " 缺少厂家或单位");
+    }
+    const spsNum = Number(raw?.spsId);
+    const spsId = Number.isSafeInteger(spsNum) && spsNum > 0 ? spsNum : 0;
+    const spmNum = Number(raw?.spmId);
+    const spmId = Number.isSafeInteger(spmNum) && spmNum > 0 ? spmNum : 0;
+    const sellPkgNum = Number(raw?.sellPkgUnitNum);
+    const sellPkgUnitNum = Number.isSafeInteger(sellPkgNum) && sellPkgNum > 0 ? sellPkgNum : 1;
+    const priceRaw = raw?.price != null && String(raw.price).trim() !== "" ? Number(raw.price) : null;
+    const price = priceRaw != null && Number.isFinite(priceRaw) && priceRaw >= 0 ? priceRaw : null;
+    const entry = {
+      subCode: code,
+      spsId,
+      spmId,
+      name,
+      specifiacation: spec,
+      brand,
+      manufacturer,
+      unit,
+      sellPkgSpec: String(raw?.sellPkgSpec || "").trim(),
+      sellPkgUnit: String(raw?.sellPkgUnit || unit).trim(),
+      sellPkgUnitNum,
+      salePrice: price,
+      biddingPrice: price,
+      isImport: 0,
+      dictionaryStatus: "enable",
+      participateInventory: 1,
+    };
+    const prev = byCode.get(code);
+    if (prev) {
+      if (prev.manufacturer !== entry.manufacturer || prev.unit !== entry.unit ||
+          (prev.specifiacation && entry.specifiacation && prev.specifiacation !== entry.specifiacation)) {
+        throw new Error("自动建档失败：同批内子码 " + code + " 的 SPD 属性不一致");
+      }
+      if (!prev.spsId && entry.spsId) prev.spsId = entry.spsId;
+      if (!prev.brand && entry.brand) prev.brand = entry.brand;
+      continue;
+    }
+    byCode.set(code, entry);
+  }
+  const codes = Array.from(byCode.keys());
+  const db = new Query("default");
+  const existing = db.Get({
+    sql: {
+      stmt: "SELECT id, subCode, deleted_at FROM AllConsumablesDictionary WHERE subCode IN (SELECT value FROM json_each(?)) ORDER BY id",
+      args: [JSON.stringify(codes)],
+    },
+  });
+  const result = new Map();
+  const toInsert = [];
+  const existingByCode = new Map();
+  for (const row of existing) {
+    const c = String(row.subCode);
+    if (row.deleted_at) {
+      throw new Error("子码 " + c + " 在本地字典中已删除，请先在后台恢复后再入库");
+    }
+    if (existingByCode.has(c)) {
+      throw new Error("本地字典存在重复子码 " + c + "，请先清理");
+    }
+    existingByCode.set(c, Number(row.id));
+  }
+  for (const [code, entry] of byCode.entries()) {
+    if (existingByCode.has(code)) {
+      result.set(code, existingByCode.get(code));
+    } else {
+      toInsert.push(entry);
+    }
+  }
+  if (toInsert.length > 0) {
+    const stamp = Process("scripts.hv3.utils.time.testCurrentTimeInTimezone");
+    const stmt =
+      "INSERT OR IGNORE INTO AllConsumablesDictionary" +
+      "(spsId,spmId,name,subCode,specifiacation,brand,manufacturer,unit,sellPkgSpec,sellPkgUnit,sellPkgUnitNum,salePrice,biddingPrice,isImport,dictionaryStatus,participateInventory,created_at,updated_at) " +
+      "SELECT json_extract(j.value,'$.spsId'),json_extract(j.value,'$.spmId'),json_extract(j.value,'$.name'),json_extract(j.value,'$.subCode')," +
+      "json_extract(j.value,'$.specifiacation'),json_extract(j.value,'$.brand'),json_extract(j.value,'$.manufacturer'),json_extract(j.value,'$.unit')," +
+      "json_extract(j.value,'$.sellPkgSpec'),json_extract(j.value,'$.sellPkgUnit'),json_extract(j.value,'$.sellPkgUnitNum')," +
+      "json_extract(j.value,'$.salePrice'),json_extract(j.value,'$.biddingPrice'),json_extract(j.value,'$.isImport')," +
+      "json_extract(j.value,'$.dictionaryStatus'),json_extract(j.value,'$.participateInventory'),?,? FROM json_each(?) j";
+    db.Run({ sql: { stmt, args: [stamp, stamp, JSON.stringify(toInsert)] } });
+    const insertedCodes = toInsert.map((x) => x.subCode);
+    const rows = db.Get({
+      sql: {
+        stmt: "SELECT id, subCode FROM AllConsumablesDictionary WHERE deleted_at IS NULL AND subCode IN (SELECT value FROM json_each(?)) ORDER BY id",
+        args: [JSON.stringify(insertedCodes)],
+      },
+    });
+    for (const r of rows) {
+      result.set(String(r.subCode), Number(r.id));
+    }
+    log.Info("%v", "入库实时查SPD自动建档本地字典成功，子码=" + insertedCodes.join(","));
+  }
+  for (const code of codes) {
+    const id = result.get(code);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new Error("自动建档后未能获取子码 " + code + " 的本地字典ID");
+    }
+  }
+  return Array.from(result.entries());
 }
