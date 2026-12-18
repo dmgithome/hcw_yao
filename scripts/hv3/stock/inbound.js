@@ -206,6 +206,49 @@ function hasOrderAddStock(params) {
   return Process("scripts.hv3.stock.pda_operation.submit", "inbound", params);
 }
 
+// 有单入库时，计量单位以 SPD 待入库单（pendingInboundOrder.unit）为准，
+// 避免本地耗材字典单位与 SPD 待办单位口径不一致导致验收被拦截。
+function applySpdPendingUnits(items) {
+  const rfids = Array.from(new Set(items.map((it) => it.rfid).filter(Boolean)));
+  if (!rfids.length) return items;
+  let batchSize = 900;
+  try {
+    batchSize = Process('scripts.hv3.utils.sqlite.getSafeInBatchSize', 50000);
+  } catch (e) {
+    batchSize = 900;
+  }
+  const byRfid = new Map();
+  const db = new Query('default');
+  for (let i = 0; i < rfids.length; i += batchSize) {
+    const chunk = rfids.slice(i, i + batchSize);
+    const rows =
+      db.Get({
+        sql: {
+          stmt:
+            "SELECT rfid, orderNo, unit FROM pendingInboundOrder " +
+            "WHERE type='pending' AND deleted_at IS NULL AND rfid IN (SELECT value FROM json_each(?))",
+          args: [JSON.stringify(chunk)]
+        }
+      }) || [];
+    for (const row of rows) {
+      const tag = String(row.rfid || '').trim();
+      if (!tag) continue;
+      const list = byRfid.get(tag) || [];
+      list.push(row);
+      byRfid.set(tag, list);
+    }
+  }
+  return items.map((item) => {
+    const matches = byRfid.get(item.rfid);
+    if (!matches || matches.length !== 1) return item;
+    const pending = matches[0];
+    if (item.orderNo && String(pending.orderNo || '') !== item.orderNo) return item;
+    const spdUnit = String(pending.unit || '').trim();
+    if (!spdUnit) return item;
+    return { ...item, unit: spdUnit };
+  });
+}
+
 function prepareSubmission(params, legacyClient = false) {
   try {
     const { userID, type, items, target_location_id, bindingId } = params;
@@ -271,11 +314,14 @@ function prepareSubmission(params, legacyClient = false) {
       return Process("scripts.return.Error",null,transient?503:400,e.message || "入库明细补齐失败");
     }
 
-    const checked = enrichedItems.map(item => ({
+    let checked = enrichedItems.map(item => ({
       ...item, orderNo: item.orderNo || params.orderNo || ""
     }));
     if (checked.some(item => params.orderNo && item.orderNo !== params.orderNo))
       return Process("scripts.return.Error", null, 409, "明细和主单的待入库单号不一致");
+    if (type === 'hasOrder') {
+      checked = applySpdPendingUnits(checked);
+    }
     if (legacyClient || Process("scripts.hv3.stock.pda_operation.siteRules")) {
       const review = new Query("default").Get({ sql: {
         stmt: "SELECT DISTINCT j.value AS tag FROM json_each(?) j JOIN consumableLog c ON c.rfid=j.value",

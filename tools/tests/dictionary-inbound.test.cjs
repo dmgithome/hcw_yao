@@ -33,6 +33,15 @@ CREATE TABLE AllConsumablesDictionary (
 );
 CREATE TABLE SmartCabinetBinding (id INTEGER PRIMARY KEY, rpId TEXT, groupType INTEGER);
 INSERT INTO SmartCabinetBinding(id, rpId, groupType) VALUES (2, '84', 2);
+CREATE TABLE pendingInboundOrder (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  orderNo TEXT,
+  rfid TEXT,
+  code TEXT,
+  unit TEXT,
+  type TEXT,
+  deleted_at TEXT
+);
 `);
 
 class MockQuery {
@@ -227,5 +236,31 @@ schedCtx.update();
 assert.strictEqual(syncCalls.length, 2, "Should trigger incremental after 120 minutes");
 assert.strictEqual(syncCalls[1][1], "tolerant");
 assert.ok(typeof syncCalls[1][0] === "string" && syncCalls[1][0].length === 19);
+
+// 6. 有单入库时，计量单位以 SPD 待办单(pendingInboundOrder.unit)为准，覆盖本地字典差异单位
+db.prepare(`
+  INSERT INTO AllConsumablesDictionary
+  (spsId,spmId,name,subCode,specifiacation,brand,manufacturer,unit,sellPkgSpec,sellPkgUnit,sellPkgUnitNum,isImport,dictionaryStatus,participateInventory)
+  VALUES (2001,1001,'一次性皮肤缝合器','00152-0001','JBW/F-AC','金柏威','金柏威','条','20条/盒','条',20,0,'enable',1)
+`).run();
+db.prepare(`
+  INSERT INTO pendingInboundOrder(orderNo,rfid,code,unit,type,deleted_at)
+  VALUES ('SHRK2026121800002','202612180829320001','00152-0001','片','pending',NULL),
+         ('SHRK2026121800002','202612180829320002','00152-0001','片','pending',NULL),
+         ('SHRK2026121800002','202612180829320002','00152-0001','片','pending',NULL)
+`).run();
+const dictItems = inboundCtx.enrichInboundItemsWithDictAndSpd(
+  [
+    { rfid: "202612180829320001", code: "00152-0001", orderNo: "SHRK2026121800002", quantity: 1 },
+    { rfid: "202612180829320002", code: "00152-0001", orderNo: "SHRK2026121800002", quantity: 1 },
+    { rfid: "202612180829320001", code: "00152-0001", orderNo: "OTHER_ORDER", quantity: 1 },
+  ],
+  2
+);
+assert.strictEqual(dictItems[0].unit, "条", "Dictionary enrichment alone still produces dict unit");
+const applied = inboundCtx.applySpdPendingUnits(dictItems);
+assert.strictEqual(applied[0].unit, "片", "Unique matching pending row must override unit with SPD unit");
+assert.strictEqual(applied[1].unit, "条", "Duplicate pending rows must not be overridden");
+assert.strictEqual(applied[2].unit, "条", "Mismatched orderNo must not be overridden");
 
 console.log("ALL_YAO_UNIT_TESTS_PASSED", { autoId, syncCallsCount: syncCalls.length });
