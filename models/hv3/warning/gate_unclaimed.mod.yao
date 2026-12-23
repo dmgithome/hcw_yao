@@ -1,0 +1,162 @@
+{
+  "name": "通道门未取用记录",
+  "table": {
+    "name": "gate_unclaimed_record",
+    "comment": "通道门上报的未取用记录及处理状态"
+  },
+  "columns": [
+    {
+      "label": "ID",
+      "name": "id",
+      "type": "id"
+    },
+    {
+      "label": "事件ID",
+      "name": "event_id",
+      "type": "string",
+      "length": 64,
+      "unique": true
+    },
+    {
+      "label": "通道门标识",
+      "name": "device_id",
+      "type": "string",
+      "length": 128,
+      "index": true
+    },
+    {
+      "label": "批次ID",
+      "name": "batch_id",
+      "type": "bigInteger"
+    },
+    {
+      "label": "RFID",
+      "name": "rfid",
+      "type": "string",
+      "length": 255,
+      "index": true
+    },
+    {
+      "label": "耗材名称",
+      "name": "name",
+      "type": "string",
+      "length": 255,
+      "default": ""
+    },
+    {
+      "label": "耗材子编码",
+      "name": "code",
+      "type": "string",
+      "length": 255,
+      "default": ""
+    },
+    {
+      "label": "规格型号",
+      "name": "spec",
+      "type": "string",
+      "length": 255,
+      "default": ""
+    },
+    {
+      "label": "生产厂家",
+      "name": "manufacturer",
+      "type": "string",
+      "length": 255,
+      "default": ""
+    },
+    {
+      "label": "单位",
+      "name": "unit",
+      "type": "string",
+      "length": 64,
+      "default": ""
+    },
+    {
+      "label": "批号",
+      "name": "batch",
+      "type": "string",
+      "length": 255,
+      "default": ""
+    },
+    {
+      "label": "检测时间",
+      "name": "detected_at",
+      "type": "string",
+      "length": 32,
+      "index": true
+    },
+    {
+      "label": "检测时间戳(毫秒)",
+      "name": "detected_ts",
+      "type": "bigInteger"
+    },
+    {
+      "label": "静默记录",
+      "name": "silent_record_only",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "本批在库数",
+      "name": "batch_in_stock_count",
+      "type": "integer",
+      "default": 1
+    },
+    {
+      "label": "冷却抑制数",
+      "name": "cooldown_suppressed_count",
+      "type": "integer",
+      "default": 0
+    },
+    {
+      "label": "原始详情",
+      "name": "detail_json",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "label": "处理方式",
+      "name": "handling_method",
+      "type": "string",
+      "length": 32,
+      "nullable": true,
+      "index": true
+    },
+    {
+      "label": "处理人ID",
+      "name": "handler_id",
+      "type": "integer",
+      "nullable": true
+    },
+    {
+      "label": "处理人",
+      "name": "handler_name",
+      "type": "string",
+      "length": 128,
+      "nullable": true
+    },
+    {
+      "label": "处理备注",
+      "name": "handle_remark",
+      "type": "string",
+      "length": 500,
+      "nullable": true
+    },
+    {
+      "label": "处理时间",
+      "name": "handled_at",
+      "type": "string",
+      "length": 32,
+      "nullable": true
+    },
+    {
+      "label": "入库时间",
+      "name": "created_at",
+      "type": "string",
+      "length": 32
+    }
+  ],
+  "option": {
+    "timestamps": false
+  }
+}

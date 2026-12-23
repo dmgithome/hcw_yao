@@ -92,6 +92,20 @@
       }
     },
     {
+      "label": "获取通道门未取用记录（分页）",
+      "method": "POST",
+      "path": "/getGateUnclaimedRecords",
+      "description": "按条件查询通道门上报的未取用记录及处理状态（分页）",
+      "process": "scripts.hv3.warning.gate_unclaimed.getGateUnclaimedRecords",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
+    },
+    {
       "label": "获取盘点异常处理记录（分页）",
       "method": "POST",
       "path": "/getCallInventoryErrorHandle",

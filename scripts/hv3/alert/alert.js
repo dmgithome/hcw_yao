@@ -46,6 +46,7 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
             expireNumber: 0,
             InventoryNumber: 0,
             overTakeNumber: 0,
+            gateUnclaimedNumber: 0,
             overTimeNumber: 0
         }
         // 至少选择一个统计类型
@@ -98,7 +99,17 @@ function getAlertCount(isShowExpire, isShowInventory, isShowOverTake, isShowOver
                     ],
                 },
             );
-            data.overTakeNumber = res.length;
+            const gateRows = query.Get({
+                sql: {
+                    stmt: "SELECT count(id) as num FROM gate_unclaimed_record WHERE handling_method IS NULL",
+                    args: [],
+                },
+            });
+            if (!Array.isArray(gateRows) || gateRows.length !== 1) {
+                throw new Error("统计通道门未取用待处理数量失败");
+            }
+            data.gateUnclaimedNumber = Number(gateRows[0].num);
+            data.overTakeNumber = res.length + data.gateUnclaimedNumber;
         }
 
         // 超时未归还统计

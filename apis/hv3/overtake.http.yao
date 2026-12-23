@@ -32,5 +32,19 @@
         "status": 200,
         "type": "application/json"
       }
+    },
+    {
+      "label": "批量处理通道门未取用记录",
+      "method": "POST",
+      "path": "/handleGateUnclaimed",
+      "description": "对一条或多条待处理的通道门未取用记录登记处理方式和备注",
+      "process": "scripts.hv3.warning.gate_unclaimed.handleGateUnclaimed",
+      "in": [
+        ":payload"
+      ],
+      "out": {
+        "status": 200,
+        "type": "application/json"
+      }
     }]
 }

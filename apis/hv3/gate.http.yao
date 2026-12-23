@@ -11,6 +11,14 @@
       "process": "scripts.hv3.stock.gate.lookup",
       "in": [":payload"],
       "out": { "status": 200, "type": "application/json" }
+    },
+    {
+      "label": "上报通道门未取用记录（幂等）",
+      "method": "POST",
+      "path": "/unclaimed-records",
+      "process": "scripts.hv3.stock.gate.uploadUnclaimedRecords",
+      "in": [":payload"],
+      "out": { "status": 200, "type": "application/json" }
     }
   ]
 }
